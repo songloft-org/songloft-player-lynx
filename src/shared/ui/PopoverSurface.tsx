@@ -13,17 +13,12 @@ export interface PopoverSurfaceProps {
   /** Trigger taps (toggle) and backdrop taps (close) both route through here. */
   onShowChange: (show: boolean) => void
   trigger: ReactNode
+  /** Place the trigger inside layout chrome while keeping the overlay outside it. */
+  wrapTrigger?: (trigger: ReactNode) => ReactNode
   triggerClassName?: string
   /** See `PopoverMenuProps.triggerAccessibilityLabel`. */
   triggerAccessibilityLabel?: string
-  /**
-   * Isolate every tappable layer of this popover — the trigger, the panel and
-   * the backdrop — from tappable ancestors with `catchtap`. The mini player
-   * needs this: its root opens the full player, and a bubbling tap would both
-   * run the menu action and navigate away (the panel and backdrop are siblings
-   * of the trigger but still descendants of that root, so the trigger alone is
-   * not enough).
-   */
+  /** Isolate the trigger from a tappable ancestor inside `wrapTrigger`. */
   stopTriggerPropagation?: boolean
   placement: Placement
   /**
@@ -44,17 +39,13 @@ export interface PopoverSurfaceProps {
  * Extracted rather than duplicated because the two differ only in what goes
  * inside the panel, and the parts that are easy to get wrong are all out here:
  *
- *  - **The panel is a sibling of the trigger, not a child.** A child would inherit
- *    the trigger's `overflow`/paint clipping and, worse, its tap handler.
+ *  - **The panel sits beside the trigger's layout.** `wrapTrigger` can place
+ *    the button inside clipped or tappable chrome while the panel and backdrop
+ *    remain in the surrounding hit-test area.
  *  - **The outside-tap catcher is the backdrop, a sibling of the panel** — so a tap
  *    on a menu row cannot reach it. Putting the close handler on a shared root and
  *    relying on `catchtap` in the panel to stop the bubble works on device but is
  *    untestable, since the test env does not implement that interception.
- *  - **Inside a tappable ancestor, all three layers isolate themselves.** Sibling
- *    of the trigger or not, the panel and the backdrop are still *descendants* of
- *    the trigger's ancestors, so their taps bubble there too. With
- *    `stopTriggerPropagation` both switch to `catchtap`; the panel gets a no-op
- *    catcher (only to stop the bubble) while the backdrop keeps closing on tap.
  *  - **The panel's blur is a child of the panel, not of the backdrop.** A popover
  *    is not modal, so there is no scrim to dim and nothing page-sized to blur; the
  *    material is the panel itself. That is the one place the modal mounting rule
@@ -80,6 +71,7 @@ export function PopoverSurface({
   show,
   onShowChange,
   trigger,
+  wrapTrigger,
   triggerClassName,
   triggerAccessibilityLabel,
   stopTriggerPropagation,
@@ -109,41 +101,34 @@ export function PopoverSurface({
     onShowChange(true)
   }
 
+  const triggerView = (
+    <view
+      id={anchorId}
+      className={triggerClassName}
+      {...(stopTriggerPropagation
+        ? { catchtap: onTriggerTap }
+        : { bindtap: onTriggerTap })}
+      accessibility-element={triggerAccessibilityLabel == null ? undefined : true}
+      accessibility-label={triggerAccessibilityLabel}
+    >
+      {trigger}
+    </view>
+  )
+
   return (
     <>
-      <view
-        id={anchorId}
-        className={triggerClassName}
-        {...(stopTriggerPropagation
-          ? { catchtap: onTriggerTap }
-          : { bindtap: onTriggerTap })}
-        accessibility-element={triggerAccessibilityLabel == null ? undefined : true}
-        accessibility-label={triggerAccessibilityLabel}
-      >
-        {trigger}
-      </view>
+      {wrapTrigger ? wrapTrigger(triggerView) : triggerView}
       {show
         ? (
           <>
             <view
               className='popover-backdrop'
-              {...(stopTriggerPropagation
-                ? { catchtap: () => onShowChange(false) }
-                : { bindtap: () => onShowChange(false) })}
+              bindtap={() => onShowChange(false)}
               data-testid='popover-backdrop'
             />
             <view
               className={`${panelClassName} overlay--enter-scale`}
               style={position}
-              /*
-               * `catchtap` when the popover lives inside a tappable ancestor:
-               * a row's `bindtap` bubbles out through the panel, and without
-               * this it reaches that ancestor too (the mini player would
-               * navigate to `/player` while opening a sheet or the equalizer).
-               * The no-op handler is the same pattern as dialog cards; it only
-               * stops the bubble, it does not close anything.
-               */
-              {...(stopTriggerPropagation ? { catchtap: () => {} } : {})}
             >
               {/*
                * Panel-mode blur: the material *is* the panel here, so the layer

@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from '@lynx-js/react'
+import type { ReactNode } from '@lynx-js/react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
@@ -97,9 +98,8 @@ function MiniPlayerBar({ song }: { song: Song }) {
   const subtitle = [song.artist, song.album].filter(Boolean).join(' · ')
   const pct = `${Math.round(progress * 100)}%`
 
-  return (
-    <>
-      <view className='mini-player overlay--enter-scale' bindtap={() => navigate({ to: '/player' })}>
+  const renderCapsule = (moreTrigger: ReactNode) => (
+    <view className='mini-player overlay--enter-scale' bindtap={() => navigate({ to: '/player' })}>
       {/* Panel-mode blur — same reason as the nav capsule below it: this bar
           floats over scrolling content with no scrim of its own. The root's
           `bindtap` still receives taps, since a child bubbles to it. */}
@@ -211,22 +211,27 @@ function MiniPlayerBar({ song }: { song: Song }) {
         >
           <Icon name='queue' size={20} color={ICON_COLORS.content2} />
         </view>
-        <PlayerMoreMenu
-          song={song}
-          onOpenSleepTimer={() => setShowSleepTimer(true)}
-          timerActive={sleepTimer != null}
-          placement='top-end'
-          iconSize={20}
-          triggerClassName='mini-player__btn mini-player__wide-action'
-          triggerTestId='mini-more-btn'
-          // The capsule root opens the full player on tap; a bubbling trigger
-          // would open the menu and navigate away in the same gesture.
-          stopTriggerPropagation={true}
-        />
+        {moreTrigger}
       </view>
     </view>
-    <PlaylistDrawer />
-    <SleepTimerSheet show={showSleepTimer} onClose={() => setShowSleepTimer(false)} />
-  </>
+  )
+
+  return (
+    <>
+      <PlayerMoreMenu
+        song={song}
+        onOpenSleepTimer={() => setShowSleepTimer(true)}
+        timerActive={sleepTimer != null}
+        placement='top-end'
+        iconSize={20}
+        triggerClassName='mini-player__btn mini-player__wide-action'
+        triggerTestId='mini-more-btn'
+        // The menu extends over the plugin surface and needs its own hit area.
+        wrapTrigger={renderCapsule}
+        stopTriggerPropagation
+      />
+      <PlaylistDrawer />
+      <SleepTimerSheet show={showSleepTimer} onClose={() => setShowSleepTimer(false)} />
+    </>
   )
 }

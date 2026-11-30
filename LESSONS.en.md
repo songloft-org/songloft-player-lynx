@@ -1,5 +1,9 @@
 # Lynx Client Development Lessons
 
+### Verify playback popover hit testing with a real mouse
+
+- In Docker Chrome, the More menu was visible over the plugin page and the row received mouse-down. Mouse-up and click failed to reach the menu, while DOM `.click()` ran the action. Mount the panel and backdrop next to the clipped playback bar and stop the trigger's tap inside the bar. Click the menu rows and the backdrop over the plugin, then verify that the iframe keeps its document and remains interactive. Seen 1× (2026-11-30). [songloft-org/songloft#599 verification](docs/project/progress.md#issue-599-mini-menu)
+
 ### Capture the plugin entry when opening fullscreen playback
 
 - The #599 return fixture opens fullscreen from a plugin tab with Home recorded as the shell’s latest page. The baseline resolver returned Home. Fullscreen navigation now carries the plugin identifier and its tab or manager parameters in route state and returns through the typed plugin route. Clicking Close in Docker Chrome 121 returned to the original tab at both viewport widths and preserved the iframe document. Seen 1× (2026-11-27). [songloft-org/songloft#599 verification](docs/project/progress.md#issue-599)
@@ -483,6 +487,7 @@ Include rule, scope, full owner/repo#number, failure/fix commit SHAs, actual val
 - Rule: Lynx `bindtap` bubbles to ancestors. For a popover placed inside an element with its own `bindtap` (such as the mini-player root navigating to `/player`), catching on the trigger alone is not enough: the panel and the backdrop are siblings of the trigger but still descendants of that tappable ancestor. The trigger's catch only protects the toggle; row taps and backdrop taps keep bubbling. Shared overlay components should expose an explicit isolation switch covering trigger, panel and backdrop — a no-op `catchtap` on the panel to stop the bubble, and `catchtap` on the backdrop that also closes — instead of asking callers to wrap the trigger in another view.
 - Failure evidence: The first headless-Chrome run tapping the mini-player "more" button landed on `/player` instead of the menu; the trigger bubbled through `bindtap` to the capsule root's navigation. After that trigger fix, the same batch reported: song info navigated to the full player before its (root-mounted) dialog appeared, the equalizer was overridden by the second `/player` navigation and never opened, and the sleep-timer sheet disappeared with the unmounted shell. In tests `fireEvent.tap` only reaches `bindtap`; call `eventMap['catchEvent:tap']` directly.
 - Done right: `PopoverSurface`'s `stopTriggerPropagation` now switches trigger, panel and backdrop together (the mini player passes `true`; other call sites are unchanged). Headless Chrome at 1024×768 confirms song info opens in place over the list, the equalizer enters its page, the sleep-timer sheet opens, and a backdrop tap closes without navigating (`/home/hanxi/songloft-ui-verify/mini-menu-{song-info,equalizer,sleep-timer}.png`).
+- Update (2026-11-30). The mini-player now mounts its panel and backdrop outside the tappable ancestor. The trigger retains `catchtap` inside the bar. [Follow-up verification](docs/project/progress.md#issue-599-mini-menu)
 - Seen 1× (2026-10-23; the follow-up defect on 2026-10-24 is the same batch and is not counted again). Status: lesson; below the three-date promotion threshold.
 
 ### IOS-001: Async picker results must not depend on a weak delegate

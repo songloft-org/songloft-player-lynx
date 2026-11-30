@@ -1,5 +1,21 @@
 # 进展与交接（PROGRESS）
 
+<a id="issue-599-mini-menu"></a>
+
+## 2026-11-30 · 插件页迷你播放栏菜单 / Mini-player menu on plugin pages
+
+旧版在已安装的 HTML 插件上方显示「更多」菜单，三项都能收到鼠标按下，但收不到松开和点击。对「歌曲信息」调用 DOM `.click()` 可以打开详情。现在面板和遮罩作为播放栏的兄弟节点渲染，栏内的按钮继续拦截冒泡。[songloft-org/songloft#599 跟进反馈](https://github.com/songloft-org/songloft/issues/599#issuecomment-7266930947)
+
+The baseline drew the More menu over an installed HTML plugin. All three rows received mouse-down and missed mouse-up and click. DOM `.click()` on Song info opened the dialog. The panel and backdrop now render as siblings of the bar, and the trigger still stops its tap inside the bar. [songloft-org/songloft#599 follow-up](https://github.com/songloft-org/songloft/issues/599#issuecomment-7266930947)
+
+基线 `d15adfcc924197f2e732b4407f27dded45a756ee`，源码和测试 diff SHA-256 `9caa946bd46ec6072f860e96d576fc9545703e550c6144c35bfd7869c6f2d1b3`。Linux x86_64、Node 22.17.1、Go 1.26.0。结构回归在隔离基线因遮罩仍在栏内失败，修复后通过。 `tsc -b`、Vitest 全量（380 个文件、3964 项）、Rspeedy 构建（Lynx 和 Web）及嵌入式 Web 资源打包通过。
+
+Baseline `d15adfcc924197f2e732b4407f27dded45a756ee` with source and test diff SHA-256 `9caa946bd46ec6072f860e96d576fc9545703e550c6144c35bfd7869c6f2d1b3`. Linux x86_64, Node 22.17.1, and Go 1.26.0. The regression failed on the isolated baseline because the backdrop was still inside the bar. It passed with the fix. `tsc -b`, full Vitest (3,964 tests in 380 files), the Lynx and Web builds, and embedded Web packaging passed.
+
+Docker Chrome 121 对接真实后端，安装声明宿主播放栏的 HTML 测试插件并播放扫描入库的音频。812px 和 1100px 均用鼠标打开歌曲信息、均衡器和睡眠定时，点击插件区域上的遮罩可退出菜单，iframe 文档和按钮状态保留。390px 触摸模拟下，迷你栏播放暂停正常，「更多」入口隐藏。Not run：Edge、Windows/macOS 桌面安装包、移动端真机。
+
+Docker Chrome 121 used a real backend, an installed HTML fixture that opted into the host bar, and a scanned audio file. At 812px and 1100px, mouse clicks opened Song info, Equalizer, and Sleep timer. Clicking the backdrop over the plugin dismissed the menu and preserved the iframe document and button state. A 390px touch simulation confirmed the bar's pause control and hidden More button. Not run: Edge, packaged Windows and macOS clients, and physical mobile devices.
+
 <a id="issue-599"></a>
 
 ## 2026-11-27 · 插件复用宿主播放器 / Host playback UI for plugins

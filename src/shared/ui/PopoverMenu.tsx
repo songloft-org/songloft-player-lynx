@@ -3,6 +3,7 @@ import type { ReactNode } from '@lynx-js/react'
 import { MenuItem } from './MenuItem.js'
 import type { MenuItemSpec } from './MenuItem.js'
 import { PopoverSurface } from './PopoverSurface.js'
+import type { PopoverSurfaceProps } from './PopoverSurface.js'
 import type { Placement } from './anchored-overlay.js'
 import './PopoverMenu.css'
 
@@ -30,6 +31,7 @@ export interface PopoverMenuProps {
    * `<text>`); taps bubble from there to the trigger.
    */
   trigger: ReactNode
+  wrapTrigger?: PopoverSurfaceProps['wrapTrigger']
   triggerClassName?: string
   /**
    * Accessible name for the trigger. Icon-only triggers need one in Lynx:
@@ -37,10 +39,7 @@ export interface PopoverMenuProps {
    * `accessibility-element` (see `a11y-label.test.ts`).
    */
   triggerAccessibilityLabel?: string
-  /**
-   * See `PopoverSurfaceProps.stopTriggerPropagation`: the trigger, panel and
-   * backdrop all stop their taps from reaching a tappable ancestor.
-   */
+  /** See `PopoverSurfaceProps.stopTriggerPropagation`. */
   stopTriggerPropagation?: boolean
   items: PopoverMenuItem[]
   onSelect: (key: string) => void
@@ -63,6 +62,7 @@ export function PopoverMenu({
   show,
   onShowChange,
   trigger,
+  wrapTrigger,
   triggerClassName,
   items,
   onSelect,
@@ -78,6 +78,7 @@ export function PopoverMenu({
       show={show}
       onShowChange={onShowChange}
       trigger={trigger}
+      wrapTrigger={wrapTrigger}
       triggerClassName={triggerClassName}
       triggerAccessibilityLabel={triggerAccessibilityLabel}
       stopTriggerPropagation={stopTriggerPropagation}

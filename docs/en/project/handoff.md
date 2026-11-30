@@ -1,5 +1,9 @@
 # Handoff (2026-10-14)
 
+## 2026-11-30 · #599 Mini-player menu on plugin pages
+
+The More menu and backdrop now sit outside the bar. Docker Chrome verified all three actions and the backdrop. The plugin page received clicks after dismissal. Native desktop verification is pending. [Verification](../../project/progress.md#issue-599-mini-menu)
+
 ## 2026-11-27 · #599 Host playback UI for plugins
 
 Plugins can opt into the host bar and open the fullscreen player or queue from the active page. Docker Chrome verified narrow and wide layouts, queue access, and return to the originating plugin. Native device verification is pending. [Verification](../../project/progress.md#issue-599)

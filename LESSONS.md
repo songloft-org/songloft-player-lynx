@@ -1,5 +1,9 @@
 # Lynx 客户端开发经验
 
+### 用真实鼠标验证播放栏弹层的命中
+
+- 插件页上的「更多」菜单在 Docker Chrome 可见，鼠标按下也命中菜单行，但松开与点击未送达，调用 DOM `.click()` 则能执行菜单动作。将面板和遮罩挂在裁剪播放栏的同层，触发按钮仍在栏内拦截冒泡。回归应实际点击菜单行与插件区域上的遮罩，并验证关闭后 iframe 保留文档和交互状态。Seen 1×（2026-11-30）。[songloft-org/songloft#599 验证记录](docs/project/progress.md#issue-599-mini-menu)
+
 ### 打开全屏播放器时记录插件入口
 
 - #599 的返回用例用插件 Tab 作为打开来源，并把 Shell 的最近页面设为首页。基线解析器返回首页。全屏导航现在随路由状态保存插件标识和 Tab 或管理页参数，返回时走类型化插件路由。Docker Chrome 121 在宽窄布局点击关闭后都回到原 Tab，保留了同一个 iframe 文档。Seen 1×（2026-11-27）。[songloft-org/songloft#599 验证记录](docs/project/progress.md#issue-599)
@@ -483,6 +487,7 @@
 - 规则：Lynx `bindtap` 沿祖先链冒泡。放在自带 `bindtap`（如 mini player 根节点点击导航 `/player`）内的弹层，不只触发器要 `catchtap`：面板与遮罩虽是触发器的兄弟节点，仍是该可点击祖先的后代。触发器的 catch 只保护开关本身，行点击和遮罩点击会继续冒泡。共享弹层组件要显式提供隔离开关，并同时覆盖 trigger / panel / backdrop；面板用 no-op `catchtap` 止冒泡，遮罩用 `catchtap` 关闭，不要靠调用方额外包 view。
 - 失败证据：Docker 无头 Chrome 首次点击 mini player「更多」后截图落在 `/player` 页而非菜单；触发器经 `bindtap` 冒泡到胶囊根的导航。修完触发器后同一批次再报：歌曲信息点开先跳全屏播放器才出弹窗（全局弹窗留在根级），均衡器被 `/player` 的第二次导航覆盖而打不开，睡眠定时面板随 ShellLayout 卸载一起消失。单测里 `fireEvent.tap` 只触达 `bindtap`，必须直接调用 `eventMap['catchEvent:tap']`。
 - Done right：`PopoverSurface` 的 `stopTriggerPropagation` 同时切换 trigger / panel / backdrop（mini player 传 `true`，其它入口不受影响）；无头 Chrome 1024×768 实测歌曲信息在列表页原地打开、均衡器进入 EQ 页、睡眠定时面板弹出、遮罩点击关闭且不导航（`/home/hanxi/songloft-ui-verify/mini-menu-{song-info,equalizer,sleep-timer}.png`）。
+- 2026-11-30 更新：迷你播放栏已将面板和遮罩移出可点击祖先。现在只在栏内保留触发按钮的 `catchtap`。[后续验证](docs/project/progress.md#issue-599-mini-menu)
 - Seen 1× (2026-10-23；同一批次的后续缺陷 2026-10-24 不重复计数)。状态：经验，未达到三日期升级阈值。
 
 ### IOS-001：临时文件选择器的异步结果不能依赖弱引用 delegate

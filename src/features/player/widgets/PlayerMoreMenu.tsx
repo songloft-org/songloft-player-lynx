@@ -10,7 +10,7 @@ import { songRowOverlays } from '../../../shared/ui/song-row-overlays.js'
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog.js'
 import { toast } from '../../../shared/ui/toast-store.js'
 import { PopoverMenu } from '../../../shared/ui/PopoverMenu.js'
-import type { PopoverMenuItem } from '../../../shared/ui/PopoverMenu.js'
+import type { PopoverMenuItem, PopoverMenuProps } from '../../../shared/ui/PopoverMenu.js'
 import type { Placement } from '../../../shared/ui/anchored-overlay.js'
 import { getCacheInfo } from '../data/song-cache.js'
 import { indexedSongCacheAvailable } from '../data/indexed-song-cache.js'
@@ -36,10 +36,8 @@ export interface PlayerMoreMenuProps {
   triggerTestId?: string
   /** Accessible name. Defaults to "More". */
   triggerAccessibilityLabel?: string
-  /**
-   * Keep the trigger, panel and backdrop taps from bubbling to a tappable
-   * ancestor (the mini player, whose root opens the full player).
-   */
+  wrapTrigger?: PopoverMenuProps['wrapTrigger']
+  /** Keep the trigger tap from opening the full player when inside the capsule. */
   stopTriggerPropagation?: boolean
 }
 
@@ -77,6 +75,7 @@ export function PlayerMoreMenu({
   triggerClassName = 'full-player__icon-btn',
   triggerTestId,
   triggerAccessibilityLabel,
+  wrapTrigger,
   stopTriggerPropagation,
 }: PlayerMoreMenuProps) {
   const { t } = useTranslation()
@@ -203,6 +202,7 @@ export function PlayerMoreMenu({
         placement={placement}
         triggerClassName={triggerClassName}
         triggerAccessibilityLabel={triggerAccessibilityLabel ?? t('player.more')}
+        wrapTrigger={wrapTrigger}
         stopTriggerPropagation={stopTriggerPropagation}
         trigger={
           <Icon
