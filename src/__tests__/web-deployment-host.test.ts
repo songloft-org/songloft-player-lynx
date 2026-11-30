@@ -10,6 +10,110 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom') as {
 }
 const html = readFileSync(resolve(__dirname, '../../web/index.html'), 'utf8')
 
+test('the deployment starts Lynx without constructable stylesheets', async () => {
+  const dom = new JSDOM(html, { url: 'http://192.168.1.23/songloft/', runScripts: 'outside-only' })
+  const { document, customElements, HTMLElement } = dom.window
+  dom.window.matchMedia = () => ({ matches: false }) as MediaQueryList
+  Object.defineProperty(dom.window, 'CSS', { value: { supports: () => false } })
+  try {
+    dom.window.eval(document.querySelector('script[data-songloft-deployment]')!.textContent!)
+    class LynxView extends HTMLElement {
+      static observedAttributes = ['url']
+      injectStyleRules?: string[]
+
+      attributeChangedCallback() {
+        if (this.injectStyleRules?.length) return
+        this.attachShadow({ mode: 'open' })
+      }
+    }
+    customElements.define('lynx-view', LynxView)
+    await Promise.resolve()
+    const app = document.querySelector<LynxView>('lynx-view')!
+    expect(app.getAttribute('url')).toBe('http://192.168.1.23/songloft/main.lynx.bundle')
+    expect(app.shadowRoot?.querySelector('style')?.textContent).toContain('x-list::part(content)')
+  } finally { dom.window.close() }
+})
+
+function startupPage() {
+  const dom = new JSDOM(html, { url: 'http://192.168.1.23/?token=private', runScripts: 'outside-only' })
+  const { window } = dom
+  const setTimeout = window.setTimeout.bind(window)
+  let showPanel = () => {}
+  window.setTimeout = ((handler: () => void, delay: number) => {
+    if (delay !== 8000) return setTimeout(handler, delay)
+    showPanel = handler
+    return 0
+  }) as typeof window.setTimeout
+  // Select the first inline script so the test can also run on the old host.
+  window.eval(window.document.querySelector('script:not([src])')!.textContent!)
+  return { window, showPanel: () => showPanel() }
+}
+
+test('a Web Core module failure is visible and copyable over plain HTTP', () => {
+  const { window, showPanel } = startupPage()
+  const { document } = window
+  try {
+    expect(document.querySelector<HTMLElement>('#startup-fallback')?.hidden).toBe(true)
+    document.querySelector('script[src$="/client.js"]')!.dispatchEvent(new window.Event('error'))
+    showPanel()
+    expect(document.querySelector<HTMLElement>('#startup-fallback')?.hidden).toBe(false)
+    expect(document.getElementById('startup-code')?.textContent).toBe('web-core-load-error')
+    document.querySelector<HTMLButtonElement>('#startup-copy')!.click()
+    const details = document.querySelector<HTMLTextAreaElement>('#startup-details')!
+    expect(details.hidden).toBe(false)
+    expect(details.value).toContain('Stage: web-core-load-error\n')
+    expect(details.value).toContain('Protocol: http:\n')
+    expect(details.value).not.toMatch(/192\.168|token|private/)
+    expect(details.selectionEnd).toBe(details.value.length)
+  } finally { window.close() }
+})
+
+test('the fallback follows startup milestones and clears when app content arrives', async () => {
+  const { window, showPanel } = startupPage()
+  const { document, customElements, HTMLElement } = window
+  try {
+    showPanel()
+    const panel = document.querySelector<HTMLElement>('#startup-fallback')!
+    const code = document.getElementById('startup-code')!
+    expect(code.textContent).toBe('web-core-not-defined')
+
+    customElements.define('lynx-view', class extends HTMLElement {})
+    const app = document.getElementById('app')!
+    const root = app.attachShadow({ mode: 'open' })
+    root.innerHTML = '<iframe></iframe><style>.theme-root { color: red; }</style>'
+    app.dispatchEvent(new window.Event('load'))
+    await Promise.resolve()
+    expect(code.textContent).toBe('mts-not-ready')
+    window.dispatchEvent(new window.MessageEvent('message', { data: 'lynx:mtsready', source: window }))
+    expect(code.textContent).toBe('mts-not-ready')
+    const frame = root.querySelector('iframe')!
+    const sourceFrame = document.createElement('iframe')
+    document.body.appendChild(sourceFrame)
+    Object.defineProperty(frame, 'contentWindow', { value: sourceFrame.contentWindow })
+    window.dispatchEvent(new window.MessageEvent('message', {
+      data: 'lynx:mtsready', source: sourceFrame.contentWindow,
+    }))
+    expect(code.textContent).toBe('first-content-timeout')
+    expect(panel.hidden).toBe(false)
+
+    const content = document.createElement('div')
+    content.className = 'theme-root'
+    content.appendChild(document.createElement('x-view'))
+    root.appendChild(content)
+    await Promise.resolve()
+    expect(panel.hidden).toBe(true)
+  } finally { window.close() }
+})
+
+test('a WebAssembly compilation error has its own startup code', () => {
+  const { window, showPanel } = startupPage()
+  try {
+    window.dispatchEvent(new window.ErrorEvent('error', { error: new window.WebAssembly.CompileError() }))
+    showPanel()
+    expect(window.document.getElementById('startup-code')?.textContent).toBe('wasm-error')
+  } finally { window.close() }
+})
+
 test.each([
   ['Mozilla/5.0 Firefox/134.0', true, false],
   ['Mozilla/5.0 Firefox/133.0', false, false],
@@ -43,6 +147,7 @@ test.each(['/', '/songloft/', '/nested/音乐/index.html?preview=1#player'])(
       const dom = new JSDOM(source, { url: pageUrl.href, runScripts: 'outside-only' })
       dom.window.matchMedia = (query: string) => ({ matches: false }) as MediaQueryList
       Object.defineProperty(dom.window, 'CSS', { value: { supports: () => true } })
+      Object.defineProperty(dom.window.ShadowRoot.prototype, 'adoptedStyleSheets', { value: [] })
       try {
         const document = dom.window.document
         const bootstrap = document.querySelector('script[data-songloft-deployment]')

@@ -31,6 +31,12 @@ location / {
 
 Vitest checks local index.html references and a type=module entry. Those checks cannot prove rendering. Historical development and production engine-entry differences caused black screens; the paths are now aligned.
 
+## Web startup diagnostics
+
+If the first screen has yet to render after eight seconds, the host page shows the startup stage and a **Copy diagnostics** button. For example, `web-core-load-error` means the entry module or a dependency failed to load, `wasm-error` means the page observed a WebAssembly error, and `first-content-timeout` means the main-thread realm is ready and the page is still waiting for the workers or first screen. The panel closes when the first screen renders.
+
+The panel works over LAN HTTP. If the browser denies clipboard access, the panel selects the diagnostics so they can be copied manually. The report includes the startup stage, browser version, protocol, and timings. It omits the page address, request parameters, and raw errors.
+
 ## Browser file uploads
 
 Local plugin installation, cover uploads and backup uploads share a main-thread file control. After requesting an upload, use the visible file control in the panel to open the system picker; Cancel ends the operation. A hidden input clicked from a Worker RPC cannot reliably carry Safari's picker gesture. A blocked attempt may produce neither change nor cancel, leaving the page waiting. File selection has no deadline; the HTTP upload is limited to four minutes after selection and is aborted on timeout or cancellation. Failed uploads can be retried. Text JSON methods still receive no server URL or token.

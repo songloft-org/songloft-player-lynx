@@ -1,5 +1,10 @@
 # Lynx 客户端开发经验
 
+### Web 启动样式按浏览器能力注入
+
+- 对 v2.13.13 禁用 constructable stylesheet API 后，Lynx 在加载首屏前抛出 `CSSStyleSheet is not constructable`。Safari 自 16.4 起提供这项能力。使用普通 `<style>` 注入滚动修正规则，在相同浏览器夹具中恢复登录页。[WebKit 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/)
+- 启动诊断放在 HTML 宿主页，独立于 Lynx 模块和 IndexedDB。用入口 404、无效 WASM 和延迟 Worker 验证阶段，再验证迟到的首屏可关闭提示。Seen 1× (2026-11-30)。[songloft-org/songloft#601 验证](docs/project/progress.md#issue-601-web-startup)
+
 ### 路由返回策略只依赖纯导航数据
 
 - 导航混排提交 `d9ee2548` 让 `destinations.ts` 导入插件配置查询模块。歌单详情经路由返回策略读取导航项，Vitest 的异步 mock 导入因此卡住。单跑歌单详情文件超过 30 秒仍未开始测试。[songloft-org/songloft#598](https://github.com/songloft-org/songloft/issues/598)

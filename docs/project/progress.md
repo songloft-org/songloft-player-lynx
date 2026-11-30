@@ -1,5 +1,21 @@
 # 进展与交接（PROGRESS）
 
+<a id="issue-601-web-startup"></a>
+
+## 2026-11-30 · Web 启动白屏 / Blank Web startup screen
+
+缺少可构造样式表 API 时，宿主页使用普通样式节点注入滚动规则。首屏等待超过 8 秒时，宿主页显示启动阶段及复制诊断入口，首屏出现后自动收起。浏览器拒绝写入剪贴板时可手动复制选中的文本。[songloft-org/songloft#601](https://github.com/songloft-org/songloft/issues/601)
+
+The host uses a regular style element for the scroll rules when constructable stylesheets are unavailable. After eight seconds without the first screen, it shows a startup stage and a copyable report. The panel closes when content appears and offers selected text if the clipboard write fails. [songloft-org/songloft#601](https://github.com/songloft-org/songloft/issues/601)
+
+Lynx 基线 `b9b295a784b87944e4b3f0920eb8514179190a23`，源码与测试 diff SHA-256 `a2377630e1c4ef647c7521d2efb5981d58fac90df79327394e9c0114d8d80eec`。Go 主仓库基线 `c43bbb0fa4eb4be144dc87e63eadf15dae3ef34d`。Linux amd64、Node 22.17.1、Go 1.26.0。四项新增回归在隔离的旧宿主页上失败，修复后通过。全量 Vitest 通过 380 个文件、3970 项测试。`tsc -b`、Lynx/Web 构建和本地 Go 内嵌包编译通过。
+
+Lynx baseline `b9b295a784b87944e4b3f0920eb8514179190a23` with source and test diff SHA-256 `a2377630e1c4ef647c7521d2efb5981d58fac90df79327394e9c0114d8d80eec`. Go repository baseline `c43bbb0fa4eb4be144dc87e63eadf15dae3ef34d`. Linux amd64, Node 22.17.1, and Go 1.26.0. Four added regressions failed against the isolated old host page and passed with the fix. Vitest passed 3,970 tests in 380 files. `tsc -b`, the Lynx and Web builds, and a local embedded Go build passed.
+
+Docker Chrome 121 在非安全 LAN HTTP 下禁用样式表 API。v2.13.13 发布二进制出现白屏，当前内嵌候选从 `/songloft/` 打开登录页。独立部署验证了入口 404、损坏的 WASM、延迟 Worker 和迟到首屏。内嵌部署实际点击复制及重新加载后进入登录页。Linux WebKit 16.4、17.0、17.4 可打开发布版及两种候选部署的登录页，禁用样式表 API 后候选仍能启动。17.4 还用鼠标验证了入口 404 后的手动复制与重新加载。Not run：报告人的 iPhone、iOS Safari/Chrome/夸克真机。
+
+On non-secure LAN HTTP, disabling the stylesheet API in Docker Chrome 121 left the v2.13.13 release binary blank. The embedded candidate opened Login at `/songloft/` with the same fixture. The standalone candidate covered an entry 404, invalid WASM, a delayed worker, and late content. Real Copy and Reload clicks on the embedded candidate returned to Login. Linux WebKit 16.4, 17.0, and 17.4 opened Login in the release and both candidate deployments. The candidate also started with the stylesheet API disabled. Mouse clicks in 17.4 exercised the manual copy and reload paths after an entry 404. Physical iPhones running Safari, Chrome, or Quark remain untested.
+
 <a id="issue-599-mini-menu"></a>
 
 ## 2026-11-30 · 插件页迷你播放栏菜单 / Mini-player menu on plugin pages

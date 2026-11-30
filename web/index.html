@@ -85,7 +85,7 @@
     lines into `frontend.log` at export time. Kept to plain ES5 with no imports —
     it must not depend on anything that could itself fail to load.
   -->
-  <script>
+  <script data-songloft-startup>
     (function () {
       var DB = 'songloft', VER = 1, STORE = 'kv', KEY = 'prefs.__mainlog', MAX = 400
       var lines = [], timer = null
@@ -153,39 +153,124 @@
         return String(v)
       }
 
-      /*
-        Startup stage marks, in ms since navigation start.
-
-        Why the host page and not the app: a blank screen means the app never got
-        to paint, so anything measured from inside it cannot report on the gap.
-        Every boundary below is observable ONLY from the main thread — web-core's
-        MTS iframe handshake, the <lynx-view> upgrade, and the moment content
-        first lands in the shadow root (the app renders into the shadow root, so
-        the light DOM stays empty and is not a usable signal — measuring it is how
-        a fast page can look like a dead one).
-
-        These ride the same IndexedDB channel as the crash capture above, so they
-        come out in Settings → Diagnostics → export log with no extra wiring.
-        A blank-screen report is then a matter of reading which gap is large,
-        instead of guessing: `mts-ready` covers web-core booting its engine,
-        `first-content` closes when the app's first frame is actually on screen.
-      */
+      // The HTML fallback has its own startup marks so it can report failures
+      // even when the module graph or IndexedDB is unavailable.
+      var marks = {}
+      var panel = null
+      var zh = /^zh\b/i.test(navigator.language || '')
+      function local(zhText, enText) { return zh ? zhText : enText }
+      var stages = {
+        'wasm-error': local('WebAssembly 启动失败。', 'WebAssembly failed during startup.'),
+        'web-core-load-error': local('client.js 或其依赖加载失败。', 'client.js or one of its dependencies failed to load.'),
+        'web-core-not-defined': local('client.js 尚未注册 Lynx 组件。', 'client.js has not registered the Lynx component.'),
+        'mts-not-ready': local('Lynx 主线程尚未就绪。', 'The Lynx main-thread realm is still starting.'),
+        'lynx-render-error': local('Lynx 渲染首屏时出错。', 'Lynx reported an error before rendering the first screen.'),
+        'first-content-timeout': local('正在等待 Worker 或首屏内容。', 'Still waiting for the workers or the first screen.')
+      }
+      function stage() {
+        if ('wasm-error' in marks) return 'wasm-error'
+        if ('web-core-load-error' in marks) return 'web-core-load-error'
+        if (!window.customElements || !window.customElements.get('lynx-view')) return 'web-core-not-defined'
+        if ('lynx-render-error' in marks) return 'lynx-render-error'
+        if (!('mts-ready' in marks)) return 'mts-not-ready'
+        return 'first-content-timeout'
+      }
+      function updatePanel() {
+        if (!panel) return
+        panel.hidden = 'first-content' in marks
+        if (panel.hidden) return
+        var code = stage()
+        document.getElementById('startup-stage').textContent = stages[code]
+        document.getElementById('startup-code').textContent = code
+      }
       function mark(name) {
-        push('I', 'boot ' + name + ' +' + Math.round(performance.now()) + 'ms')
+        if (name in marks) return
+        marks[name] = Math.round(performance.now())
+        push('I', 'boot ' + name + ' +' + marks[name] + 'ms')
+        updatePanel()
+      }
+      function markWasmError(error) {
+        var wasm = window.WebAssembly
+        if (wasm && (error instanceof wasm.CompileError || error instanceof wasm.LinkError
+          || error instanceof wasm.RuntimeError)) mark('wasm-error')
+      }
+      function showStartupPanel() {
+        if ('first-content' in marks) return
+        panel = document.getElementById('startup-fallback')
+        panel.lang = zh ? 'zh-CN' : 'en'
+        document.getElementById('startup-title').textContent = local('Songloft 启动时间过长', 'Songloft is taking longer than expected')
+        document.getElementById('startup-reload').textContent = local('重新加载', 'Reload')
+        document.getElementById('startup-reload').onclick = function () { location.reload() }
+        var copy = document.getElementById('startup-copy')
+        var details = document.getElementById('startup-details')
+        var feedback = document.getElementById('startup-copy-status')
+        copy.textContent = local('复制诊断信息', 'Copy diagnostics')
+        details.setAttribute('aria-label', copy.textContent)
+        copy.onclick = function () {
+          // Export structured data only. Raw errors and resource URLs may include
+          // addresses or credentials and stay out of the shareable report.
+          var report = [
+            'Songloft Web startup',
+            'Stage: ' + stage(),
+            'Browser: ' + navigator.userAgent,
+            'Protocol: ' + location.protocol,
+            'Secure context: ' + (window.isSecureContext === true),
+            'Timings: ' + Object.keys(marks).map(function (key) {
+              return key + '=' + marks[key] + 'ms'
+            }).join(', ')
+          ].join('\n')
+          function copied() {
+            details.hidden = true
+            feedback.textContent = local('已复制', 'Copied')
+          }
+          function selectDetails() {
+            details.value = report
+            details.hidden = false
+            details.focus()
+            details.select()
+            try {
+              if (document.execCommand('copy')) {
+                copy.focus()
+                copied()
+                return
+              }
+            } catch (err) { /* keep the report selected for manual copy */ }
+            feedback.textContent = local('请手动复制选中的信息。', 'Copy the selected text manually.')
+          }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(report).then(copied, selectDetails)
+          } else {
+            selectDetails()
+          }
+        }
+        updatePanel()
       }
       mark('host-script')
-      window.addEventListener('load', function () { mark('window-load') })
+      var startupTimeout = setTimeout(showStartupPanel, 8000)
+      document.addEventListener('load', function (e) {
+        if (e.target.id === 'songloft-web-core') mark('web-core-script-loaded')
+      }, true)
+      if (window.customElements) {
+        window.customElements.whenDefined('lynx-view').then(function () { mark('lynx-view-defined') })
+      }
+      window.addEventListener('load', function (e) {
+        if (e.target === document) mark('window-load')
+      })
       // web-core signals its main-thread realm is up by postMessage-ing from the
       // sandboxed srcdoc iframe it puts in the shadow root.
       window.addEventListener('message', function (e) {
-        if (e.data === 'lynx:mtsready') mark('mts-ready')
+        if (e.data !== 'lynx:mtsready' || 'first-content' in marks) return
+        var v = document.getElementById('app')
+        var frame = v && v.shadowRoot && v.shadowRoot.querySelector('iframe')
+        if (frame && frame.contentWindow && e.source === frame.contentWindow) mark('mts-ready')
       })
       // First paint of app content. The shadow root is created during the
       // <lynx-view> upgrade, so poll briefly for it, then observe.
       ;(function () {
         var started = performance.now()
-        var seen = false
+        var shadow = null
         function watch() {
+          if (shadow) return
           var v = document.getElementById('app')
           var sr = v && v.shadowRoot
           if (!sr) {
@@ -194,10 +279,10 @@
             else setTimeout(watch, 50)
             return
           }
+          shadow = sr
           var check = function () {
-            if (seen) return
-            if ((sr.textContent || '').trim().length === 0) return
-            seen = true
+            if ('first-content' in marks || !sr.querySelector('.theme-root > *')) return
+            clearTimeout(startupTimeout)
             mark('first-content')
             if (obs) obs.disconnect()
           }
@@ -225,7 +310,7 @@
             if (text.indexOf('登录以继续') !== -1) return 'login'
             if (sr.querySelector('[data-testid="splash"]')) return 'splash'
             if (sr.querySelector('[data-testid="home-greeting"]')) return 'home'
-            return text.trim() ? 'other' : 'empty'
+            return sr.querySelector('.theme-root > *') ? 'other' : 'empty'
           }
           function sample() {
             var s = stateOf()
@@ -256,23 +341,36 @@
             }
             setTimeout(recPoll, 100)
           })()
-          // MutationObserver misses text committed inside nested shadow roots,
-          // so keep a slow poll as the backstop until content is seen.
+          // Keep a bounded poll as a backstop for the observer.
           ;(function poll() {
-            if (seen) return
+            if ('first-content' in marks) return
             if (performance.now() - started > 30000) { mark('no-content-30s'); return }
             check()
             setTimeout(poll, 100)
           })()
         }
+        // A late engine can still render after the initial shadow-root poll.
+        document.addEventListener('load', function (e) {
+          if (e.target.id === 'app') watch()
+        }, true)
         watch()
       })()
 
+      window.addEventListener('error', function (e) {
+        if ('first-content' in marks) return
+        if (e.target.id === 'songloft-web-core') mark('web-core-load-error')
+        if (e.target.id === 'app' && e.detail && e.detail.error) {
+          mark('lynx-render-error')
+          markWasmError(e.detail.error)
+        }
+        markWasmError(e.error)
+      }, true)
       window.addEventListener('error', function (e) {
         push('E', 'uncaught ' + (e.error ? describe(e.error) : e.message)
           + (e.filename ? ' @' + e.filename + ':' + (e.lineno || 0) : ''))
       })
       window.addEventListener('unhandledrejection', function (e) {
+        if (!('first-content' in marks)) markWasmError(e.reason)
         push('E', 'unhandled rejection ' + describe(e.reason))
       })
       // console.error is wrapped as well: web-core reports the wasm failure
@@ -288,6 +386,7 @@
               var parts = []
               for (var j = 0; j < arguments.length; j++) {
                 var a = arguments[j]
+                if (m === 'error' && !('first-content' in marks)) markWasmError(a)
                 parts.push(a && a.stack ? describe(a) : String(a))
               }
               push(m === 'error' ? 'E' : 'W', parts.join(' '))
@@ -333,9 +432,53 @@
       position: relative;
       z-index: 1;
     }
+    #startup-fallback {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      overflow: auto;
+      box-sizing: border-box;
+      padding: calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));
+      display: grid;
+      align-items: center;
+      justify-items: center;
+      color-scheme: light dark;
+      background: Canvas;
+      color: CanvasText;
+      font: 16px/1.5 system-ui, sans-serif;
+    }
+    #startup-fallback [hidden], #startup-fallback[hidden] { display: none; }
+    #startup-fallback > div { width: 100%; max-width: 32rem; }
+    #startup-title { font-size: 1.4rem; margin: 0 0 0.75rem; }
+    #startup-stage { margin: 0; }
+    #startup-code { display: block; margin: 0.4rem 0 1rem; overflow-wrap: anywhere; }
+    #startup-fallback button {
+      font: inherit;
+      padding: 0.55rem 0.8rem;
+      margin: 0 0.35rem 0.4rem 0;
+      border-radius: 0.5rem;
+      border: 1px solid GrayText;
+      background: ButtonFace;
+      color: ButtonText;
+    }
+    #startup-copy-status { margin: 0.25rem 0; }
+    #startup-details { box-sizing: border-box; width: 100%; font: inherit; }
   </style>
 </head>
 <body>
+  <section id="startup-fallback" aria-labelledby="startup-title" hidden>
+    <div>
+      <h1 id="startup-title"></h1>
+      <div role="status">
+        <p id="startup-stage"></p>
+        <code id="startup-code"></code>
+      </div>
+      <button id="startup-reload" type="button"></button>
+      <button id="startup-copy" type="button"></button>
+      <p id="startup-copy-status" role="status"></p>
+      <textarea id="startup-details" rows="6" readonly hidden></textarea>
+    </div>
+  </section>
   <!-- Remove transform-vh/vw: they cause content height mismatch and pull-to-refresh -->
   <!--
     `global-props` is read synchronously when web-core upgrades this element
@@ -394,14 +537,23 @@
       customElements.whenDefined('lynx-view').then(function () {
         // WebKit can skip this slotted scroll container during page append and
         // clamp scrollTop to 0. Keep the viewport laid out; rows still virtualize.
-        app.injectStyleRules = (app.injectStyleRules || []).concat(
+        var rules = [
           'x-list::part(content) { content-visibility: visible !important; }',
           // web-core omits boolean false attributes, so recyclable=false never
           // reaches the footer. Keep its real inset height through page append;
           // the default skipped placeholder would reserve a whole viewport.
           'x-list > list-item[item-key="__footer__"] { content-visibility: visible !important; contain: initial !important; }'
-        )
+        ]
+        var canAdopt = 'adoptedStyleSheets' in ShadowRoot.prototype
+        if (canAdopt) app.injectStyleRules = (app.injectStyleRules || []).concat(rules)
         app.setAttribute('url', new URL('main.lynx.bundle', base).href)
+        // web-core's hook uses constructable stylesheets (Safari 16.4+).
+        // Setting url creates the shadow root synchronously on first render.
+        if (!canAdopt && app.shadowRoot) {
+          var style = document.createElement('style')
+          style.textContent = rules.join('\n')
+          app.shadowRoot.appendChild(style)
+        }
       })
     })()
   </script>
@@ -504,7 +656,7 @@
     is why `web:dev` used to work while `build:web` did not.) Modules are deferred
     by default, so the old `defer` attribute is now redundant.
   -->
-  <script type="module" src="./web-core/static/js/client.js"></script>
+  <script type="module" id="songloft-web-core" src="./web-core/static/js/client.js"></script>
   <script>
     (function() {
       var lynxView = document.getElementById('app');

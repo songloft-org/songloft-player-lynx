@@ -1,5 +1,9 @@
 # Handoff (2026-10-14)
 
+## 2026-11-30 · #601 Blank Web startup screen
+
+Browsers without constructable stylesheets use a regular style element. If the first screen takes over eight seconds, the page displays a startup code and lets users copy diagnostics. LAN HTTP browser checks have run. Retesting on the reporter’s iPhone is pending. [Verification](../../project/progress.md#issue-601-web-startup)
+
 ## 2026-11-30 · #599 Mini-player menu on plugin pages
 
 The More menu and backdrop now sit outside the bar. Docker Chrome verified all three actions and the backdrop. The plugin page received clicks after dismissal. Native desktop verification is pending. [Verification](../../project/progress.md#issue-599-mini-menu)

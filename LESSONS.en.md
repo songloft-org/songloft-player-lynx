@@ -1,5 +1,10 @@
 # Lynx Client Development Lessons
 
+### Check browser support before injecting Web startup styles
+
+- Disabling the constructable stylesheet API in v2.13.13 caused Lynx to throw `CSSStyleSheet is not constructable` before the first screen. Safari shipped the API in 16.4. An ordinary `<style>` element applies the scroll rules and restored the login screen in the same browser fixture. [WebKit 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/)
+- Keep startup diagnostics in the host HTML so they work independently of the Lynx module and IndexedDB. Test an entry module 404, invalid WASM, a delayed worker, and dismissal after a late first screen. Seen 1× (2026-11-30). [songloft-org/songloft#601 verification](docs/project/progress.md#issue-601-web-startup)
+
 ### Keep route-back policy dependent on pure navigation data
 
 - Navigation ordering commit `d9ee2548` made `destinations.ts` import the plugin configuration query module. Playlist details reads destinations through the route-back policy, and the Vitest async mock import stalled. The isolated playlist detail suite hit a 30-second timeout before running a test. [songloft-org/songloft#598](https://github.com/songloft-org/songloft/issues/598)
