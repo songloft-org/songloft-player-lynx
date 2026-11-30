@@ -1,5 +1,10 @@
 # Lynx 客户端开发经验
 
+### 路由返回策略只依赖纯导航数据
+
+- 导航混排提交 `d9ee2548` 让 `destinations.ts` 导入插件配置查询模块。歌单详情经路由返回策略读取导航项，Vitest 的异步 mock 导入因此卡住。单跑歌单详情文件超过 30 秒仍未开始测试。[songloft-org/songloft#598](https://github.com/songloft-org/songloft/issues/598)
+- 把排序函数放在无运行时导入的导航模块，目的地只通过类型引用接收插件配置。改动后歌单详情、导航目的地与导航设置共 65 项测试通过。Seen 1×（2026-11-30）。
+
 ### 用真实鼠标验证播放栏弹层的命中
 
 - 插件页上的「更多」菜单在 Docker Chrome 可见，鼠标按下也命中菜单行，但松开与点击未送达，调用 DOM `.click()` 则能执行菜单动作。将面板和遮罩挂在裁剪播放栏的同层，触发按钮仍在栏内拦截冒泡。回归应实际点击菜单行与插件区域上的遮罩，并验证关闭后 iframe 保留文档和交互状态。Seen 1×（2026-11-30）。[songloft-org/songloft#599 验证记录](docs/project/progress.md#issue-599-mini-menu)

@@ -6,7 +6,8 @@
  * Library and plugin tabs in user order, with Settings last. `path` values map directly to the TanStack Router
  * routes mounted under the shell.
  */
-import { orderedNavigationKeys, pluginNavigationKey, type ShellPluginTabEntry } from '../../features/jsplugin/data/tab-config.js'
+import type { ShellPluginTabEntry } from '../../features/jsplugin/data/tab-config.js'
+import { orderedNavigationKeys, pluginNavigationKey } from './navigation-order.js'
 import type { IconName } from '../ui/icons.js'
 
 export interface NavDestination {

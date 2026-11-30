@@ -11,7 +11,8 @@ import { appConfig } from '../../../core/config/app-config.js'
 import { useAppSessionStore } from '../../../store/app-session.js'
 import { getSettingsApi } from '../../settings/api/index.js'
 import { getJSPluginApi } from '../api/index.js'
-import { filterActivePluginTabs, orderedNavigationKeys, pluginNavigationKey, type TabConfig } from './tab-config.js'
+import { orderedNavigationKeys, pluginNavigationKey } from '../../../shared/nav/navigation-order.js'
+import { filterActivePluginTabs, type TabConfig } from './tab-config.js'
 import type { JSPlugin } from '../../../models/jsplugin.js'
 
 export const MAX_NAVIGATION_TABS = 12

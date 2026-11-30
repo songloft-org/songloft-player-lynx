@@ -2,7 +2,8 @@ import { useTranslation } from 'react-i18next'
 import { SortableRoot, SortableItem, SortableItemArea } from '@lynx-js/lynx-ui-sortable'
 
 import type { JSPlugin } from '../../../models/jsplugin.js'
-import { orderedNavigationKeys, pluginNavigationKey, type TabConfig } from '../data/tab-config.js'
+import { orderedNavigationKeys, pluginNavigationKey } from '../../../shared/nav/navigation-order.js'
+import type { TabConfig } from '../data/tab-config.js'
 import {
   maxVisibleNavTabs,
   navigationTabCount,

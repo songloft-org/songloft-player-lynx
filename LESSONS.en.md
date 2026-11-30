@@ -1,5 +1,10 @@
 # Lynx Client Development Lessons
 
+### Keep route-back policy dependent on pure navigation data
+
+- Navigation ordering commit `d9ee2548` made `destinations.ts` import the plugin configuration query module. Playlist details reads destinations through the route-back policy, and the Vitest async mock import stalled. The isolated playlist detail suite hit a 30-second timeout before running a test. [songloft-org/songloft#598](https://github.com/songloft-org/songloft/issues/598)
+- Keep ordering in a navigation module with zero runtime imports and pass plugin configuration to destinations through a type-only import. All 65 tests across playlist details, navigation destinations, and navigation settings passed after the change. Seen 1× (2026-11-30).
+
 ### Verify playback popover hit testing with a real mouse
 
 - In Docker Chrome, the More menu was visible over the plugin page and the row received mouse-down. Mouse-up and click failed to reach the menu, while DOM `.click()` ran the action. Mount the panel and backdrop next to the clipped playback bar and stop the trigger's tap inside the bar. Click the menu rows and the backdrop over the plugin, then verify that the iframe keeps its document and remains interactive. Seen 1× (2026-11-30). [songloft-org/songloft#599 verification](docs/project/progress.md#issue-599-mini-menu)

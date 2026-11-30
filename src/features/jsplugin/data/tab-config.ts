@@ -25,17 +25,6 @@ export interface TabConfig {
   navigationOrder?: string[]
 }
 
-export const pluginNavigationKey = (entryPath: string) => `plugin:${entryPath}`
-
-export function orderedNavigationKeys(config: {
-  navigationOrder?: readonly string[]
-  pluginTabs: readonly PluginTabEntry[]
-}): string[] {
-  const defaults = ['home', 'library', ...config.pluginTabs.map((tab) => pluginNavigationKey(tab.entryPath))]
-  const known = new Set(defaults)
-  return [...new Set([...(config.navigationOrder ?? []), ...defaults])].filter((key) => known.has(key))
-}
-
 export function parseTabConfig(data: unknown): TabConfig {
   const obj = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>
   const pluginTabs = Array.isArray(obj.plugin_tabs)
