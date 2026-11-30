@@ -15,7 +15,7 @@ import type { SongloftStorage } from '../../../core/storage/types.js'
 import { getQueryClient } from '../../../lib/query/index.js'
 import { applyInsecureTls } from '../../../native/native-platform.js'
 import { usePlayerStore } from '../../player/store/index.js'
-import { useAppSessionStore } from '../../../store/index.js'
+import { duringAuthTransition, useAppSessionStore } from '../../../store/app-session.js'
 import { AuthApi } from '../api/auth-api.js'
 import type { AuthStatus } from './guard.js'
 import { offlineIdentity, OfflineIdentityStore, readOfflineAddress } from '../../player/data/offline-identity.js'
@@ -162,7 +162,7 @@ export function createAuthStore(deps: AuthStoreDeps = defaultAuthStoreDeps()) {
     isLoading: false,
     error: undefined,
 
-    hydrate: async (options) => {
+    hydrate: (options) => duringAuthTransition(async () => {
       const [serverUrl, insecure] = await Promise.all([
         tryReadPref(storage, PREF_SERVER_URL),
         tryReadPref(storage, PREF_INSECURE_TLS),
@@ -181,7 +181,7 @@ export function createAuthStore(deps: AuthStoreDeps = defaultAuthStoreDeps()) {
         const has = await tokenStore.hasTokens()
         useAppSessionStore.getState().setUsername(has ? await tryReadPref(storage, PREF_LAST_USERNAME) : null)
       } catch { useAppSessionStore.getState().setUsername(null) }
-    },
+    }),
 
     checkAuth: async () => {
       try {
@@ -196,7 +196,7 @@ export function createAuthStore(deps: AuthStoreDeps = defaultAuthStoreDeps()) {
       }
     },
 
-    login: async ({ username, password, apiBaseUrl, insecureTls, bundle = false }) => {
+    login: ({ username, password, apiBaseUrl, insecureTls, bundle = false }) => duringAuthTransition(async () => {
       const previousUsername = useAppSessionStore.getState().username
       const previousServer = appConfig.baseUrl
       set({ isLoading: true, error: undefined })
@@ -247,9 +247,9 @@ export function createAuthStore(deps: AuthStoreDeps = defaultAuthStoreDeps()) {
           error: messageOf(e),
         })
       }
-    },
+    }),
 
-    logout: async (options) => {
+    logout: (options) => duringAuthTransition(async () => {
       const address = await sessionAddress()
       // Revoke offline visibility before asynchronous token/server work. Files stay on device.
       const revoke = identity.revoke(address)
@@ -295,9 +295,9 @@ export function createAuthStore(deps: AuthStoreDeps = defaultAuthStoreDeps()) {
       } catch {
         // ignore
       }
-    },
+    }),
 
-    expireSession: async () => {
+    expireSession: () => duringAuthTransition(async () => {
       const address = await sessionAddress()
       identity.invalidatePending()
       useAppSessionStore.getState().setUsername(null)
@@ -313,7 +313,7 @@ export function createAuthStore(deps: AuthStoreDeps = defaultAuthStoreDeps()) {
       } catch { /* Early startup. */ }
       await Promise.all([tokenStore.clearTokens(), clearProfileSession(address.profile)].map(request => request.catch(() => {})))
       try { getQueryClient().clear() } catch { /* Early startup. */ }
-    },
+    }),
 
     reset: () => set({ status: 'unknown', isLoading: false, error: undefined }),
   }))

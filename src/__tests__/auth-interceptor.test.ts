@@ -163,3 +163,35 @@ describe('getSharedApiBundle (P2-1 singleton)', () => {
     expect(a).not.toBe(b)
   })
 })
+
+test('a refresh finishing after its request scope changes cannot replace the next server tokens', async () => {
+  const tokens = new TokenStore(createMemoryStorage().secure)
+  await seedTokens(tokens)
+  let finishRefresh: (value: Awaited<ReturnType<Transport>>) => void = () => {}
+  let markRefreshStarted: () => void = () => {}
+  const refreshStarted = new Promise<void>(resolve => { markRefreshStarted = resolve })
+  const transport: Transport = async req => {
+    if (req.url.endsWith(REFRESH)) {
+      return new Promise(resolve => {
+        finishRefresh = resolve
+        markRefreshStarted()
+      })
+    }
+    return { status: 401, headers: {}, body: '' }
+  }
+  const expire = vi.fn()
+  const { client } = createApiClient({ transport, tokens, onTokenExpired: expire })
+  let current = true
+  const request = client.get(SONGS, {
+    assertCurrent: () => { if (!current) throw new Error('session replaced') },
+  })
+  const rejected = expect(request).rejects.toThrow('session replaced')
+  await refreshStarted
+  current = false
+  await tokens.saveTokens({ accessToken: 'server-b-access', refreshToken: 'server-b-refresh', expiresIn: 3600, tokenType: 'Bearer' })
+  finishRefresh({ status: 200, headers: {}, body: newTokens('server-a-renewed') })
+  await rejected
+  expect(await tokens.getAccessToken()).toBe('server-b-access')
+  expect(await tokens.getRefreshToken()).toBe('server-b-refresh')
+  expect(expire).not.toHaveBeenCalled()
+})

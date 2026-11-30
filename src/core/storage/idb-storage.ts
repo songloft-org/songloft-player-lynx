@@ -193,8 +193,59 @@ export function createIndexedDBStorage(factory?: Factory): SongloftStorage {
   const secure = namespaced(SECURE_PREFIX)
 
   return {
-    prefs,
-    secure: { get: secure.get, set: secure.set, remove: secure.remove },
+    prefs: {
+      ...prefs,
+      async update(key, update) {
+        const full = PREFS_PREFIX + key
+        const db = await database()
+        if (!db) {
+          const value = update(mirror.get(full) ?? null)
+          mirror.set(full, value)
+          return value
+        }
+        return new Promise<string>((resolve, reject) => {
+          const tx = db.transaction(STORE_NAME, 'readwrite')
+          const store = tx.objectStore(STORE_NAME)
+          let value: string
+          const read = store.get(full)
+          read.onsuccess = () => {
+            value = update(typeof read.result === 'string' ? read.result : null)
+            store.put(value, full)
+          }
+          tx.oncomplete = () => resolve(value)
+          tx.onabort = () => reject(tx.error ?? new Error('Could not save player preference'))
+        })
+      },
+    },
+    secure: {
+      get: secure.get,
+      set: secure.set,
+      remove: secure.remove,
+      async getOrSet(key, value) {
+        const db = await database()
+        if (!db) {
+          const full = SECURE_PREFIX + key
+          const existing = mirror.get(full)
+          if (existing != null) return existing
+          mirror.set(full, value)
+          return value
+        }
+        const full = SECURE_PREFIX + key
+        // The write transaction serializes initialization across worker tabs.
+        return new Promise<string>((resolve, reject) => {
+          const tx = db.transaction(STORE_NAME, 'readwrite')
+          const store = tx.objectStore(STORE_NAME)
+          let selected = value
+          const read = store.get(full)
+          read.onsuccess = () => {
+            if (typeof read.result === 'string') selected = read.result
+            else store.put(value, full)
+          }
+          tx.oncomplete = () => resolve(selected)
+          tx.onabort = () => reject(tx.error ?? new Error('Could not save device identity'))
+        })
+      },
+    },
     paths: {
       async appData() {
         return '/songloft/app-data'

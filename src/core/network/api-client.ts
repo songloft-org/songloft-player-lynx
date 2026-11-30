@@ -64,10 +64,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClientBundle
   const interceptor = new AuthInterceptor({
     tokens,
     onTokenExpired: options.onTokenExpired,
-    refresh: async (refreshToken): Promise<AuthTokens | null> => {
+    refresh: async (refreshToken, assertCurrent): Promise<AuthTokens | null> => {
       const res = await refreshClient.post<unknown>(
         `${apiPrefix}/auth/refresh`,
         { refresh_token: refreshToken },
+        { assertCurrent },
       )
       const parsed = safeParseAuthTokens(res.data)
       return parsed.success ? parsed.data : null

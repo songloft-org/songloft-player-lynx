@@ -182,6 +182,7 @@ export interface RequestContext {
   path: string
   method: string
   headers: Record<string, string>
+  assertCurrent?: () => void
 }
 
 export interface HttpInterceptor {
@@ -213,6 +214,8 @@ export interface RequestOptions {
   receiveTimeoutMs?: number
   /** Reject an obsolete operation before sending or entering auth recovery. */
   assertCurrent?: () => void
+  /** Capture the actual Authorization header dispatched to the bound endpoint. */
+  onSendAuthorization?: (header: string | undefined) => void
   signal?: AbortSignal
 }
 
@@ -286,7 +289,8 @@ export class HttpClient {
       bodyStr = typeof options.body === 'string' ? options.body : JSON.stringify(options.body)
     }
 
-    const ctx: RequestContext = { path, method, headers }
+    const ctx: RequestContext = { path, method, headers, assertCurrent: options.assertCurrent }
+    options.assertCurrent?.()
     const useInterceptor = this.interceptor && !options.skipInterceptor
 
     if (useInterceptor) await this.interceptor!.onRequest?.(ctx)
@@ -296,6 +300,7 @@ export class HttpClient {
     // could hang forever. Pass it to the transport so the promise always settles.
     const send = (h: Record<string, string>): Promise<TransportResponse> => {
       options.assertCurrent?.()
+      options.onSendAuthorization?.(h.Authorization)
       return this.transport({
         url,
         method,

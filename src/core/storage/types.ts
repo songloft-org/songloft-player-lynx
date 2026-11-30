@@ -11,6 +11,8 @@
  * the web implementation is synchronous underneath.
  */
 export interface SongloftPrefs {
+  /** Atomically change a value shared across browser tabs. */
+  update?(key: string, update: (current: string | null) => string): Promise<string>
   get(key: string): Promise<string | null>
   set(key: string, value: string): Promise<void>
   remove(key: string): Promise<void>
@@ -18,6 +20,8 @@ export interface SongloftPrefs {
 }
 
 export interface SongloftSecure {
+  /** Set a shared value once when multiple browser tabs can initialize it. */
+  getOrSet?(key: string, value: string): Promise<string>
   get(key: string): Promise<string | null>
   set(key: string, value: string): Promise<void>
   remove(key: string): Promise<void>

@@ -67,6 +67,9 @@ import { endPluginPlayback, startPluginPlayback } from './plugin-audio-effects.j
  * decision logic (next/prev index, sleep-timer countdown, queue edits) delegates
  * to the pure functions in `../domain/*` so it is unit-tested without a render.
  */
+type AuthorizePlayback = () => Promise<void>
+class RemotePlaybackCancelled extends Error {}
+
 export interface PlayerState extends PlayerData {
   confirmedSongId?: number
   queueHydrating?: boolean
@@ -92,9 +95,9 @@ export interface PlayerState extends PlayerData {
    * the caller passes (single-song taps, queue/history jumps, plugin `setQueue`).
    */
   playAll: (songs: Song[], context?: PlaybackContext, options?: { pluginOwner?: string }) => Promise<void>
-  togglePlay: () => Promise<void>
-  playNext: () => Promise<void>
-  playPrev: () => Promise<void>
+  togglePlay: (authorize?: AuthorizePlayback) => Promise<void>
+  playNext: (authorize?: AuthorizePlayback) => Promise<void>
+  playPrev: (authorize?: AuthorizePlayback) => Promise<void>
   seek: (positionMs: number) => Promise<void>
   seekBy: (deltaMs: number) => Promise<void>
 
@@ -490,7 +493,7 @@ async function resolvePlaybackSource(song: Song): Promise<PlaybackSource> {
 
 // Queue metadata can resolve URLs, but only the active playback request may
 // allocate a live HLS session.
-async function resolveActivePlaybackSource(song: Song, generation: number): Promise<PlaybackSource> {
+async function resolveActivePlaybackSource(song: Song, generation: number, authorize?: AuthorizePlayback): Promise<PlaybackSource> {
   const source = await resolvePlaybackSource(song)
   if (generation !== _loadGeneration || source.cached || song.type !== 'radio' || !isFlvRadioPath(song.url)) return source
   const platform = getPlatformTarget()
@@ -503,7 +506,10 @@ async function resolveActivePlaybackSource(song: Song, generation: number): Prom
   if (!playback.request) {
     const controller = playback.controller = new AbortController()
     playback.request = (async () => {
+      if (authorize) await authorize()
+      if (generation !== _loadGeneration) throw new SourceLoadCancelled()
       await audio.stop()
+      if (authorize) await authorize()
       if (generation !== _loadGeneration) throw new SourceLoadCancelled()
       const session = await createRadioHlsSession(song.id, controller.signal)
       if (generation !== _loadGeneration) {
@@ -796,7 +802,7 @@ function scheduleRetry(song: Song, { positionMs, autoplay }: { positionMs: numbe
 
 export const usePlayerStore = create<PlayerState>((set, get) => {
   /** Load + play the song at `index` (index/currentSong already computable). */
-  async function playAtIndex(index: number, initialPositionMs = 0): Promise<void> {
+  async function playAtIndex(index: number, initialPositionMs = 0, authorize?: AuthorizePlayback): Promise<void> {
     const song = get().playlist[index]
     if (!song) return
     _completedSongId = undefined
@@ -832,7 +838,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         return
       }
       let source: PlaybackSource
-      try { source = await resolveActivePlaybackSource(song, generation) }
+      try { source = await resolveActivePlaybackSource(song, generation, authorize) }
       catch (error) {
         if (generation === _loadGeneration && cachedSongIdentity(song)) {
           await audio.stop()
@@ -849,10 +855,12 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       // title/artwork — the "点下一曲偶尔不及时更新" symptom.
       await syncQueueWindow(get().playlist, get().currentIndex)
       if (generation !== _loadGeneration) return
+      if (authorize) await authorize()
+      if (generation !== _loadGeneration) return
       if (initialPositionMs > 0) {
         _awaitingPlayback = { song, generation }
         await loadAudioSource(audio, { url: source.url, load: {
-          durationMs: durationMsOf(song), hls: source.hls, initialPositionMs, autoplay: true,
+          durationMs: durationMsOf(song), hls: source.hls, initialPositionMs, autoplay: !authorize,
         } })
       } else {
         await audio.load(source.url, { durationMs: durationMsOf(song), hls: source.hls })
@@ -861,12 +869,15 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       if (song.isLive && _retryTimer != null) return
       _loadedSongId = song.id
       _loadedSourceKind = source.cached ? 'cache' : 'stream'
+      if (authorize) await authorize()
+      if (generation !== _loadGeneration) return
       _awaitingPlayback = { song, generation }
       await audio.play()
       if (generation !== _loadGeneration) return
       if (cachedSongIdentity(song)) void audio.setFavorite(false)
       else syncFavoriteToNative(song.id)
     } catch (error) {
+      if (error instanceof RemotePlaybackCancelled) throw error
       if (generation !== _loadGeneration && song.type === 'radio' && isFlvRadioPath(song.url)) return
       if (generation === _loadGeneration && _flvPlayback?.useHls && !_flvPlayback.session) {
         stopFailedFlvHls(error)
@@ -1054,7 +1065,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
      * which is why no test caught it. `_loadedSongId` tracks what the engine
      * actually holds so we can load on demand.
      */
-    togglePlay: async () => {
+    togglePlay: async (authorize) => {
       if (useDlnaStore.getState().activeDevice) {
         await useDlnaStore.getState().togglePlay()
         return
@@ -1085,21 +1096,21 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         // A completed track still displays its final position. Replay starts
         // at zero, independently of whether the whole playlist completed.
         const resumeMs = _completedSongId === s.currentSong.id ? 0 : s.currentTime
-        await playAtIndex(s.currentIndex >= 0 ? s.currentIndex : 0, resumeMs)
+        await playAtIndex(s.currentIndex >= 0 ? s.currentIndex : 0, resumeMs, authorize)
         return
       }
       await audio.play()
     },
 
-    playNext: async () => {
+    playNext: async (authorize) => {
       const s = get()
       if (s.playlist.length === 0) return
       const idx = _navigation.next(s.currentIndex, s.playlist.length)
       if (idx == null) return
-      await playAtIndex(idx)
+      await playAtIndex(idx, 0, authorize)
     },
 
-    playPrev: async () => {
+    playPrev: async (authorize) => {
       const s = get()
       if (s.playlist.length === 0) return
       // Non-random playback keeps the > 3s restart behavior.
@@ -1112,7 +1123,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         await get().seek(0)
         return
       }
-      await playAtIndex(idx)
+      await playAtIndex(idx, 0, authorize)
     },
 
     seek: async (positionMs) => {
@@ -1308,29 +1319,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       else await syncQueueWindow(result.playlist, result.currentIndex)
     },
 
-    clearPlaylist: () => {
-      endPluginPlayback()
-      invalidateSourceLoad()
-      _queueLoader.invalidate()
-      _navigation.reset(get().playMode)
-      cancelRetry()
-      void audio.stop()
-      set({
-        playlist: [],
-        currentIndex: -1,
-        currentSong: undefined,
-        isPlaying: false,
-        currentTime: 0,
-        duration: 0,
-        hasPriorityNext: false,
-        hasHistoryPrevious: false,
-        nextQueueIndex: null,
-        audioTrack: null,
-        audioTrackPending: undefined,
-        isAudioTrackSwitching: false,
-        audioTrackError: undefined,
-      })
-    },
+    clearPlaylist: () => { void stopAndClearPlaylist() },
 
     toggleFullPlayer: () => set((s) => ({ showFullPlayer: !s.showFullPlayer })),
     closeFullPlayer: () => set({ showFullPlayer: false }),
@@ -1586,6 +1575,92 @@ audio.on('error', (e) => {
   if (currentSong) scheduleRetry(currentSong, { positionMs: currentTime, autoplay: isPlaying })
   else finishIOSPlaybackGap()
 })
+
+function stopAndClearPlaylist(): Promise<void> {
+  endPluginPlayback()
+  invalidateSourceLoad()
+  _queueLoader.invalidate()
+  _navigation.reset(usePlayerStore.getState().playMode)
+  cancelRetry()
+  const stopped = audio.stop()
+  usePlayerStore.setState({
+    playlist: [],
+    currentIndex: -1,
+    currentSong: undefined,
+    isPlaying: false,
+    isBuffering: false,
+    currentTime: 0,
+    duration: 0,
+    hasPriorityNext: false,
+    hasHistoryPrevious: false,
+    nextQueueIndex: null,
+    audioTrack: null,
+    audioTrackPending: undefined,
+    isAudioTrackSwitching: false,
+    audioTrackError: undefined,
+  })
+  return stopped
+}
+
+/** Execute a remote command against this client's own playback queue. */
+export async function executeRemotePlaybackAction(
+  action: string,
+  volume: number | undefined,
+  authorize: AuthorizePlayback,
+): Promise<'accepted' | 'conflict' | 'unavailable' | 'interaction_required'> {
+  const verify = async () => {
+    try {
+      await authorize()
+    } catch {
+      throw new RemotePlaybackCancelled()
+    }
+    if (useDlnaStore.getState().activeDevice) throw new RemotePlaybackCancelled()
+  }
+  let blocked = false
+  const unsubscribe = audio.on('error', event => {
+    if (event.code === 'play_blocked') blocked = true
+  })
+  try {
+    await verify()
+    const player = usePlayerStore.getState()
+    switch (action) {
+      case 'play':
+        if (!player.currentSong) return 'conflict'
+        if (!player.isPlaying) await player.togglePlay(verify)
+        break
+      case 'pause':
+        if (!player.currentSong) return 'conflict'
+        cancelLivePlayback()
+        if (player.isPlaying || player.isBuffering) await audio.pause()
+        break
+      case 'stop':
+        if (!player.currentSong) return 'conflict'
+        await stopAndClearPlaylist()
+        break
+      case 'next':
+      case 'previous':
+        if (player.playlist.length < 2) return 'conflict'
+        if (action === 'next') {
+          if (player.nextQueueIndex == null) return 'conflict'
+          await player.playNext(verify)
+        } else await player.playPrev(verify)
+        break
+      case 'set_volume':
+        if (typeof volume !== 'number' || volume < 0 || volume > 1) return 'conflict'
+        await player.setVolume(Math.round(100 * volume))
+        break
+      default:
+        return 'conflict'
+    }
+    return blocked ? 'interaction_required' : 'accepted'
+  } catch (error) {
+    return blocked || (error as Error | null)?.name === 'NotAllowedError'
+      ? 'interaction_required'
+      : 'unavailable'
+  } finally {
+    unsubscribe()
+  }
+}
 
 /**
  * Media-notification remote commands (Android media3 `RemoteCommandForwardingPlayer` /

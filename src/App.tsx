@@ -1,3 +1,4 @@
+import { useEffect } from '@lynx-js/react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider } from '@tanstack/react-router'
 
@@ -8,6 +9,7 @@ import { RouterProvider } from '@tanstack/react-router'
 // library feature reads this provider's client.
 import { initI18n } from './i18n/index.js'
 import { configureQueryGlobals, getQueryClient } from './lib/query/index.js'
+import { startRemotePlayer } from './features/player/data/remote-player.js'
 import { router } from './router.js'
 
 // Initialise i18next synchronously (default language) before the first render
@@ -18,6 +20,7 @@ configureQueryGlobals()
 const queryClient = getQueryClient()
 
 export function App() {
+  useEffect(startRemotePlayer, [])
   return (
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />

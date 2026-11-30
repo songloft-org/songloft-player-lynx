@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { getFloatingLyricModule } from '../../../native/floating-lyric.js'
 import { getPlatformCapabilities } from '../../../native/platform-capabilities.js'
 import { setAudioQualityCache, setNormalizeEnabled } from '../../player/store/player-store.js'
+import { remotePlayer, setRemotePlayerEnabled } from '../../player/data/remote-player.js'
 import { useLyricStore } from '../../player/store/lyric-store.js'
 import { resetShortcutBindings, webShortcuts } from '../../player/data/web-shortcuts.js'
 import { SHORTCUT_ACTIONS, shortcutLabel } from '../../player/domain/shortcut-bindings.js'
@@ -86,6 +87,7 @@ export function PlaybackPage() {
   const [audioQuality, setAudioQuality] = useState<AudioQuality>('original')
   const [autoResume, setAutoResume] = useState(false)
   const [normalize, setNormalize] = useState(false)
+  const { enabled: remoteEnabled, status: remoteStatus } = useSyncExternalStore(remotePlayer.subscribe, remotePlayer.getState)
   useEffect(() => {
     let alive = true
     const stop = subscribePreferencesApplied(() => {
@@ -189,6 +191,14 @@ export function PlaybackPage() {
           checked={autoResume}
           onChange={(next) => { setAutoResume(next); void writeAutoResume(next) }}
           testId='settings-auto-resume'
+        />
+        <SwitchRow
+          icon='music'
+          title={t('settings.remotePlayer')}
+          subtitle={t(`settings.remotePlayerStatus.${remoteStatus}`)}
+          checked={remoteEnabled}
+          onChange={setRemotePlayerEnabled}
+          testId='settings-remote-player'
         />
         <SwitchRow
           icon='volume'

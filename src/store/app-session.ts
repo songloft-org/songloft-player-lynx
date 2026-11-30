@@ -19,6 +19,7 @@ export interface AppSessionState {
   baseUrl: string
   /** Logged-in username, or null when signed out. */
   username: string | null
+  pendingAuthTransitions: number
   setBaseUrl: (url: string) => void
   setUsername: (name: string | null) => void
   reset: () => void
@@ -27,7 +28,19 @@ export interface AppSessionState {
 export const useAppSessionStore = create<AppSessionState>((set) => ({
   baseUrl: appConfig.baseUrl,
   username: null,
+  pendingAuthTransitions: 0,
   setBaseUrl: (baseUrl) => set({ baseUrl }),
   setUsername: (username) => set({ username }),
   reset: () => set({ baseUrl: appConfig.baseUrl, username: null }),
 }))
+
+// Suspend session-bound requests before changing either the endpoint or the
+// credentials. Some transitions update secure storage before updating the URL.
+export async function duringAuthTransition<T>(operation: () => Promise<T>): Promise<T> {
+  useAppSessionStore.setState(state => ({ pendingAuthTransitions: state.pendingAuthTransitions + 1 }))
+  try {
+    return await operation()
+  } finally {
+    useAppSessionStore.setState(state => ({ pendingAuthTransitions: state.pendingAuthTransitions - 1 }))
+  }
+}

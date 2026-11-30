@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import { appConfig } from '../../../core/config/app-config.js'
 import { getSongloftStorage } from '../../../core/storage/index.js'
 import { getQueryClient } from '../../../lib/query/index.js'
+import { duringAuthTransition } from '../../../store/app-session.js'
 import { useAppSessionStore } from '../../../store/index.js'
 import { ServerProfileList, type ServerProfile } from '../../../models/server-profile.js'
 import { normalizeServerUrl, PREF_SERVER_URL, PREF_LAST_USERNAME } from '../../auth/store/index.js'
@@ -239,7 +240,7 @@ export const useServerStore = create<ServerStoreState>((set, get) => ({
     void storage.prefs.remove(`device_cache_actor_v1:${id}`).catch(() => {})
   },
 
-  async switchTo(id) {
+  switchTo: (id) => duringAuthTransition(async () => {
     const { profiles, activeProfileId } = get()
     const target = profiles.find((p) => p.id === id)
     if (!target) return { hasToken: false }
@@ -325,7 +326,7 @@ export const useServerStore = create<ServerStoreState>((set, get) => ({
     try { getQueryClient().clear() } catch { /* */ }
 
     return { hasToken }
-  },
+  }),
 
   async probeProfile(url: string) {
     try {

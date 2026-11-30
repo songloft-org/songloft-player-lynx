@@ -22,31 +22,42 @@ const EXPIRES_AT_KEY = 'token_expires_at'
 export class TokenStore {
   private cachedAccess: string | null = null
   private cachedRefresh: string | null = null
+  private generation = 0
 
   constructor(private readonly secure: SongloftSecure = getSongloftStorage().secure) {}
 
   /** Forget cached tokens; the next read re-reads storage. */
   invalidateCache(): void {
+    this.generation++
     this.cachedAccess = null
     this.cachedRefresh = null
   }
 
-  async getAccessToken(): Promise<string | null> {
+  async getAccessToken(assertCurrent?: () => void): Promise<string | null> {
+    assertCurrent?.()
+    const generation = this.generation
     if (this.cachedAccess) return this.cachedAccess
     const token = await this.secure.get(ACCESS_TOKEN_KEY)
+    assertCurrent?.()
+    if (generation !== this.generation) return this.getAccessToken(assertCurrent)
     this.cachedAccess = token
     setCachedAccessToken(token)
     return token
   }
 
-  async getRefreshToken(): Promise<string | null> {
+  async getRefreshToken(assertCurrent?: () => void): Promise<string | null> {
+    assertCurrent?.()
+    const generation = this.generation
     if (this.cachedRefresh) return this.cachedRefresh
     const token = await this.secure.get(REFRESH_TOKEN_KEY)
+    assertCurrent?.()
+    if (generation !== this.generation) return this.getRefreshToken(assertCurrent)
     this.cachedRefresh = token
     return token
   }
 
   async saveTokens(tokens: AuthTokens): Promise<void> {
+    this.generation++
     this.cachedAccess = tokens.accessToken
     this.cachedRefresh = tokens.refreshToken
     setCachedAccessToken(tokens.accessToken)
@@ -59,6 +70,7 @@ export class TokenStore {
   }
 
   async clearTokens(): Promise<void> {
+    this.generation++
     this.cachedAccess = null
     this.cachedRefresh = null
     setCachedAccessToken(null)
