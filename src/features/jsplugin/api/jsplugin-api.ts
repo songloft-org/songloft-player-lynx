@@ -1,6 +1,8 @@
 import { apiPrefix, appConfig } from '../../../core/config/app-config.js'
 import { getCachedAccessToken } from '../../../core/network/token-cache.js'
 import type { HttpClient, RequestOptions } from '../../../core/network/http-client.js'
+import { getPlatformTarget } from '../../../native/platform-target.js'
+import { isWebPlatform } from '../../../native/web-platform.js'
 
 import {
   parseJSPlugin,
@@ -72,8 +74,15 @@ export class JSPluginApi {
     options: Pick<RequestOptions, 'assertCurrent' | 'signal'>,
   ): Promise<boolean> {
     const path = `${apiPrefix}/jsplugin/${encodeURIComponent(entryPath)}/`
+    // Installed Android hosts attach a body to HEAD, which OkHttp rejects.
+    // GET also keeps this probe compatible with JavaScript-only app updates.
+    const android = !isWebPlatform() && getPlatformTarget() === 'android'
     const response = await this.client.request(path + (bundle ? `static/${bundle}` : ''), {
-      ...options, method: 'HEAD', parseJson: false, receiveTimeoutMs: 2500,
+      ...options,
+      method: android ? 'GET' : 'HEAD',
+      ...(android && bundle ? { headers: { Range: 'bytes=0-0' } } : {}),
+      parseJson: false,
+      receiveTimeoutMs: 2500,
     })
     const contentType = Object.entries(response.headers)
       .find(([name]) => name.toLowerCase() === 'content-type')?.[1] ?? ''

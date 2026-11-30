@@ -1,5 +1,10 @@
 # Lynx 客户端开发经验
 
+### 启动探测要覆盖已安装的 Android HTTP 桥
+
+- Lynx 基线 `02cd2c9d` 在插件排第一时发送 `HEAD`。现有 Android HTTP 桥为该方法创建空请求体，OkHttp 4.9.0 在构建请求时就拒绝，启动因此误判插件不可用。用同版 OkHttp 在 JVM 复现了拒绝，新回归在旧实现下也失败。[songloft-org/songloft#598](https://github.com/songloft-org/songloft/issues/598)
+- Android 原生启动探测使用已有的 `GET` 路径，Lynx bundle 请求带 `Range: bytes=0-0`。Android 14 模拟器上的 Lynx 4.0 调试宿主换入本次 JS 后，正式 MIoT `2026.11.30.1` 返回 206 和 1 字节，冷启动进入智能音箱。临时移除 bundle 时，服务端返回 HTML，客户端回退到首页，恢复文件后再次冷启动可进入 MIoT。Seen 1×（2026-11-30）。
+
 ### Web 启动样式按浏览器能力注入
 
 - 对 v2.13.13 禁用 constructable stylesheet API 后，Lynx 在加载首屏前抛出 `CSSStyleSheet is not constructable`。Safari 自 16.4 起提供这项能力。使用普通 `<style>` 注入滚动修正规则，在相同浏览器夹具中恢复登录页。[WebKit 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/)

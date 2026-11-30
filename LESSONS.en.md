@@ -1,5 +1,10 @@
 # Lynx Client Development Lessons
 
+### Test startup probes with the installed Android HTTP bridge
+
+- Lynx baseline `02cd2c9d` used `HEAD` to probe a plugin ordered first. The installed Android HTTP bridge attached an empty request body, and OkHttp 4.9.0 rejected the request before sending it. The client then treated the plugin as unavailable. The same OkHttp version reproduced the rejection on the JVM, and the regression tests failed on the old client. [songloft-org/songloft#598](https://github.com/songloft-org/songloft/issues/598)
+- Use the existing `GET` path for native Android startup probes and send `Range: bytes=0-0` for a Lynx bundle. An Android 14 emulator running the Lynx 4.0 debug host with the updated JS received 206 and one byte from the published MIoT `2026.11.30.1` bundle and cold-started into the plugin. Removing the bundle produced the HTML fallback and opened Home. Restoring it opened MIoT on the next cold start. Seen 1× (2026-11-30).
+
 ### Check browser support before injecting Web startup styles
 
 - Disabling the constructable stylesheet API in v2.13.13 caused Lynx to throw `CSSStyleSheet is not constructable` before the first screen. Safari shipped the API in 16.4. An ordinary `<style>` element applies the scroll rules and restored the login screen in the same browser fixture. [WebKit 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/)
