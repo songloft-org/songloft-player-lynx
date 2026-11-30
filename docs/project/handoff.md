@@ -1,5 +1,9 @@
 # 工作交接（2026-10-14）
 
+## 2026-11-30 · 曲库自定义视图拖动越界
+
+歌单、歌曲和分类各自限制拖动行的位置与绘制范围。官方 Android dev APK 复现了第三次上拖覆盖歌单，Android 14 模拟器换入候选 bundle 后通过同一序列。Docker Chrome 也验证了双向拖动、滚动后排序及保存。[验证记录](progress.md#library-editor-sort-boundaries)
+
 ## 2026-11-30 · #601 Web 启动白屏
 
 缺少可构造样式表的浏览器改用普通样式节点。首屏等待超过 8 秒可查看阶段码并复制诊断。局域网 HTTP 的浏览器验收已运行，报告人的 iPhone 待复测。[验证记录](progress.md#issue-601-web-startup)

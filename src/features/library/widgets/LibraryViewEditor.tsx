@@ -40,9 +40,10 @@ export interface LibraryViewEditorProps {
  * before the optimistic PUT.
  *
  * Reorder uses one `SortableRoot` per group (default `as` = plain view, nested
- * in the page scroll-view). Each handle consumes native slides and disables
- * browser panning, while touch events still bubble to SortableItemArea. The
- * rest of each row remains available for normal page scrolling.
+ * in the page scroll-view). The group's row container limits how far its rows
+ * can move. Each handle consumes native slides and disables browser panning,
+ * while touch events still bubble to SortableItemArea. The rest of each row
+ * remains available for normal page scrolling.
  */
 export function LibraryViewEditor({ initialConfig, onCancel, onSaved }: LibraryViewEditorProps) {
   const { t } = useTranslation()
@@ -141,6 +142,7 @@ export function LibraryViewEditor({ initialConfig, onCancel, onSaved }: LibraryV
         <view className='library-editor__content'>
           {buckets.map((bucket, i) => {
             const rows = bucket.keys.map((k) => viewByKey.get(k)!).filter(Boolean)
+            const boundaryId = `library-editor-rows-${bucket.group}`
             const isFirst = i === 0
             const isLast = i === buckets.length - 1
             return (
@@ -189,53 +191,57 @@ export function LibraryViewEditor({ initialConfig, onCancel, onSaved }: LibraryV
                   </view>
                 </view>
 
-                <SortableRoot<LibraryBrowseView>
-                  key={`${bucket.group}:${scrollGeneration}`}
-                  data={rows.map((v) => ({ getSortingKey: () => v.key, dataItem: v }))}
-                  onSortStart={() => setIsDragging(true)}
-                  onSortEnd={(sorted) => {
-                    setIsDragging(false)
-                    reorder(
-                      bucket.group,
-                      sorted.map((d) => d.dataItem.key),
-                    )
-                  }}
-                >
-                  {(item) => (
-                    <SortableItem
-                      key={item.dataItem.key}
-                      sortingKey={item.dataItem.key}
-                      as='DraggableRoot'
-                      className='library-editor__row'
-                    >
-                      <SortableItemArea>
-                        <DragHandle
-                          className='library-editor__drag'
-                          testId={`library-editor-drag-${item.dataItem.key}`}
-                        >
-                          <Icon name='menu' size={18} color={ICON_COLORS.content2} />
-                        </DragHandle>
-                      </SortableItemArea>
-                      <Icon
-                        name={LIBRARY_VIEW_ICON[item.dataItem.key]}
-                        size={18}
-                        color={ICON_COLORS.content2}
-                      />
-                      <text className='library-editor__row-label'>
-                        {t(LIBRARY_VIEW_LABEL_KEY[item.dataItem.key])}
-                      </text>
-                      <view
-                        className='library-editor__row-switch'
-                        data-testid={`library-editor-switch-${item.dataItem.key}`}
+                {/* Keep the elevated drag row in this group's stacking context. */}
+                <view id={boundaryId} flatten={false} style={{ zIndex: '0', overflow: 'hidden' }}>
+                  <SortableRoot<LibraryBrowseView>
+                    key={`${bucket.group}:${scrollGeneration}`}
+                    boundaryId={boundaryId}
+                    data={rows.map((v) => ({ getSortingKey: () => v.key, dataItem: v }))}
+                    onSortStart={() => setIsDragging(true)}
+                    onSortEnd={(sorted) => {
+                      setIsDragging(false)
+                      reorder(
+                        bucket.group,
+                        sorted.map((d) => d.dataItem.key),
+                      )
+                    }}
+                  >
+                    {(item) => (
+                      <SortableItem
+                        key={item.dataItem.key}
+                        sortingKey={item.dataItem.key}
+                        as='DraggableRoot'
+                        className='library-editor__row'
                       >
-                        <AppSwitch
-                          checked={item.dataItem.visible}
-                          onChange={() => toggleVisible(item.dataItem.key)}
+                        <SortableItemArea>
+                          <DragHandle
+                            className='library-editor__drag'
+                            testId={`library-editor-drag-${item.dataItem.key}`}
+                          >
+                            <Icon name='menu' size={18} color={ICON_COLORS.content2} />
+                          </DragHandle>
+                        </SortableItemArea>
+                        <Icon
+                          name={LIBRARY_VIEW_ICON[item.dataItem.key]}
+                          size={18}
+                          color={ICON_COLORS.content2}
                         />
-                      </view>
-                    </SortableItem>
-                  )}
-                </SortableRoot>
+                        <text className='library-editor__row-label'>
+                          {t(LIBRARY_VIEW_LABEL_KEY[item.dataItem.key])}
+                        </text>
+                        <view
+                          className='library-editor__row-switch'
+                          data-testid={`library-editor-switch-${item.dataItem.key}`}
+                        >
+                          <AppSwitch
+                            checked={item.dataItem.visible}
+                            onChange={() => toggleVisible(item.dataItem.key)}
+                          />
+                        </view>
+                      </SortableItem>
+                    )}
+                  </SortableRoot>
+                </view>
               </view>
             )
           })}

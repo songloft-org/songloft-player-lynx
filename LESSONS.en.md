@@ -1,5 +1,10 @@
 # Lynx Client Development Lessons
 
+### Check for overlap while dragging across sortable groups
+
+- With Android dev `5fde538f`, moving the last playlist, Radio, and the last song view to the tops of their groups made the song row cover the playlists during the gesture. A check after release misses that frame. Adding `boundaryId` alone still let a dragged row cover the editor toolbar on Android.
+- Give each group of rows its own boundary, stacking context, and clipping. Verify the row position and neighboring group during the gesture, then read back the saved order. Seen 1× (2026-11-30). [Verification](docs/project/progress.md#library-editor-sort-boundaries)
+
 ### Test startup probes with the installed Android HTTP bridge
 
 - Lynx baseline `02cd2c9d` used `HEAD` to probe a plugin ordered first. The installed Android HTTP bridge attached an empty request body, and OkHttp 4.9.0 rejected the request before sending it. The client then treated the plugin as unavailable. The same OkHttp version reproduced the rejection on the JVM, and the regression tests failed on the old client. [songloft-org/songloft#598](https://github.com/songloft-org/songloft/issues/598)

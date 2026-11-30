@@ -1,5 +1,25 @@
 # 进展与交接（PROGRESS）
 
+<a id="library-editor-sort-boundaries"></a>
+
+## 2026-11-30 · 曲库自定义视图拖动越界 / Dragging across library view groups
+
+在 Android dev `5fde538ffd9e2b24429a6f94f63d70b2e1ae8317` 中，先把「本地歌单」和「电台」分别拖到各自分组的第一项，再向上拖动歌曲组的最后一项「网络」。拖动中的歌曲行能盖住歌单，松手后按歌曲组内的顺序保存。修复让每组的行容器独立限制排序距离和绘制区域。仅增加距离限制的版本在 Android 上仍出现过跨组绘制。
+
+On Android dev `5fde538ffd9e2b24429a6f94f63d70b2e1ae8317`, moving Local Playlists and Radio to the tops of their groups, then dragging the last Songs row (Remote) up, drew that row over the playlists. Releases and saves kept the order within each group. The fix gives each row container its own sort boundary, stacking context, and clip. The distance limit alone still allowed a row to be drawn outside its group on Android.
+
+Android 14 x86_64 模拟器使用同一发布版宿主换入候选 Lynx bundle，安装后的 APK SHA-256 与本地文件一致。按原顺序复测，第三次手势的六张采样截图中，被拖的「网络」留在歌曲区域，歌单区域保持原位。松手后「本地歌单」排在歌单组第一项，「网络」「电台」「音乐」「本地」依次排在歌曲组。另一次滚动后把「标签」拖到分类首项，拖动行留在分类区域。两次保存均通过真实 HTTP 接口读回预期顺序和原可见性。
+
+The Android 14 x86_64 emulator used the same released native host with the candidate Lynx bundle. The installed APK matched the locally packaged checksum. In six sampled frames during the third gesture, Remote stayed in Songs and the playlist rows stayed in place. After release, Local Playlists was first in Playlists, and Songs read Remote, Radio, Music, Local. After scrolling, Tags stayed in Categories while it moved to the first row. HTTP readback confirmed the expected order and visibility after both saves.
+
+Linux x86_64、Node 22.17.1、Docker Chrome 121 对接临时 SQLite 后端。旧版触摸拖动越过目标时可把行带入相邻组。候选版使用触摸试了连续三次末项上移及滚动后的分类排序，并用鼠标验证首项下移。拖动时无跨组覆盖，松手换位与后端读回一致。
+
+Linux x86_64, Node 22.17.1, and Docker Chrome 121 used a temporary SQLite backend. Touch-dragging past a destination could put the baseline row into a neighboring group. The candidate covered three consecutive upward moves and category sorting after a scroll with touch, plus a downward move with the mouse. Rows stayed within their groups during movement, and saved order matched each drop.
+
+代码与测试 diff SHA-256 为 `1d1a62775427841804ec0a4afb9befb24f23cd5f5438c6ecac54dad25983504b`。旧实现的新增边界回归失败，另九项编辑器测试通过。最终 `tsc -b`、Lynx/Web 构建、内嵌 Web 打包、112 项定向测试通过。全量初跑因漏执行 Web Core 安装补丁及并发重建产物失败四项。补齐夹具后，全量 Vitest 381 个文件、3975 项全部通过。Android 真机及其他原生平台未测。
+
+The source and test diff SHA-256 is `1d1a62775427841804ec0a4afb9befb24f23cd5f5438c6ecac54dad25983504b`. The new boundary regression failed on the old implementation, with the other nine editor tests passing. The final `tsc -b`, Lynx/Web build, embedded Web packaging, and all 112 focused tests passed. A missing Web Core postinstall patch and a concurrent rebuild caused four failures on the first full run. After restoring the fixtures, the full Vitest run passed all 3,975 tests in 381 files. Physical Android devices and other native platforms were not tested.
+
 <a id="issue-601-web-startup"></a>
 
 ## 2026-11-30 · Web 启动白屏 / Blank Web startup screen

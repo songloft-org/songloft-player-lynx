@@ -36,9 +36,17 @@ vi.mock('@lynx-js/lynx-ui-switch', async () =>
   (await import('../../../__tests__/_render-mocks.js')).mockLynxUiSwitch(),
 )
 
-vi.mock('@lynx-js/lynx-ui-sortable', async () =>
-  (await import('../../../__tests__/_render-mocks.js')).mockLynxUiSortable(),
-)
+vi.mock('@lynx-js/lynx-ui-sortable', async () => {
+  const mock = (await import('../../../__tests__/_render-mocks.js')).mockLynxUiSortable()
+  return {
+    ...mock,
+    SortableRoot: (props: Parameters<typeof mock.SortableRoot>[0]) => (
+      <view data-testid={`library-sortable-root-${String(props.boundaryId ?? '')}`}>
+        <mock.SortableRoot {...props} />
+      </view>
+    ),
+  }
+})
 
 vi.mock('../data/library-browse-query.js', () => ({
   useUpdateLibraryBrowseMutation: () => ({
@@ -99,6 +107,28 @@ test('only drag handles consume native swipes; rows and the page remain scrollab
     'false',
   )
   expect(elementTree.root!.querySelector('.library-editor__nav-inset')).toBeInTheDocument()
+})
+
+test('each sort is bounded by the rows of its own group', async () => {
+  const { getAllByTestId } = await renderEditor()
+  const roots = getAllByTestId(/^library-sortable-root-/)
+  expect(roots).toHaveLength(3)
+  const ids = roots.map(
+    (root) => root.getAttribute('data-testid')!.slice('library-sortable-root-'.length),
+  )
+  expect(new Set(ids).size).toBe(3)
+
+  for (const [index, root] of roots.entries()) {
+    const group = root.closest('.library-editor__group')!
+    const boundary = group.querySelector<HTMLElement>(`#${ids[index]}`)
+    expect(boundary).toContainElement(root)
+    expect(boundary?.style.zIndex).toBe('0')
+    expect(boundary?.style.overflow).toBe('hidden')
+    expect(boundary?.querySelectorAll('[data-testid^="library-editor-drag-"]')).toHaveLength(
+      group.querySelectorAll('[data-testid^="library-editor-drag-"]').length,
+    )
+    expect(boundary?.querySelector('.library-editor__group-header')).toBeNull()
+  }
 })
 
 test.each([false, true])(

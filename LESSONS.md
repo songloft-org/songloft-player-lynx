@@ -1,5 +1,10 @@
 # Lynx 客户端开发经验
 
+### 分组排序要检查拖动中的跨组覆盖
+
+- Android dev `5fde538f` 连续把歌单末项、电台和歌曲末项拖到各组顶部时，被拖的歌曲行盖住了歌单。只看松手后的数据会漏掉这一帧。仅设置 `boundaryId` 时，Android 仍出现过拖动行盖住编辑器工具栏。
+- 给各组的行容器指定独立边界，并在该容器内建立层叠上下文和裁剪。验证时检查拖动中的行位置、邻组画面和保存后顺序。Seen 1×（2026-11-30）。[验证记录](docs/project/progress.md#library-editor-sort-boundaries)
+
 ### 启动探测要覆盖已安装的 Android HTTP 桥
 
 - Lynx 基线 `02cd2c9d` 在插件排第一时发送 `HEAD`。现有 Android HTTP 桥为该方法创建空请求体，OkHttp 4.9.0 在构建请求时就拒绝，启动因此误判插件不可用。用同版 OkHttp 在 JVM 复现了拒绝，新回归在旧实现下也失败。[songloft-org/songloft#598](https://github.com/songloft-org/songloft/issues/598)

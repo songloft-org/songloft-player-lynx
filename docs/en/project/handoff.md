@@ -1,5 +1,9 @@
 # Handoff (2026-10-14)
 
+## 2026-11-30 · Dragging across library view groups
+
+Each of Playlists, Songs, and Categories confines dragged rows to its own bounds. The official Android dev APK reproduced a song row overlapping the playlists on the third upward drag. The same sequence passed on an Android 14 emulator with the candidate bundle. Docker Chrome also verified both directions, sorting after scrolling, and saving. [Verification](../../project/progress.md#library-editor-sort-boundaries)
+
 ## 2026-11-30 · #601 Blank Web startup screen
 
 Browsers without constructable stylesheets use a regular style element. If the first screen takes over eight seconds, the page displays a startup code and lets users copy diagnostics. LAN HTTP browser checks have run. Retesting on the reporter’s iPhone is pending. [Verification](../../project/progress.md#issue-601-web-startup)
