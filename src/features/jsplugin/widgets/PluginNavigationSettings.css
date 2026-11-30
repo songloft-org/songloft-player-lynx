@@ -45,8 +45,8 @@
   display: flex;
   flex-direction: row;
   align-items: center;
-  padding: var(--space-2) var(--space-2);
-  gap: var(--space-3);
+  padding-right: var(--space-2);
+  gap: var(--space-2);
   border-radius: var(--radius-sm);
   background-color: var(--secondary-system-background);
   margin-bottom: var(--space-1);
@@ -54,10 +54,9 @@
   transition: transform var(--duration-fast) var(--ease-default);
 }
 
-.tab-config__order-name {
+.tab-config__order-control {
   flex: 1;
-  color: var(--label);
-  font-size: var(--font-callout);
+  min-width: 0;
 }
 
 .tab-config__order-handle {

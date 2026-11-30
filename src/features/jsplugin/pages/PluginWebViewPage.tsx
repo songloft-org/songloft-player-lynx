@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from '@lynx-js/react'
+import { useContext, useEffect, useRef, useState } from '@lynx-js/react'
 import type { NodesRef } from '@lynx-js/types'
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
@@ -8,6 +8,7 @@ import { performRouteBack } from '../../../core/navigation/route-back-action.js'
 import { continueHostBack } from '../../../core/navigation/back-controller.js'
 import { useBackHandler } from '../../../shared/nav/use-back-handler.js'
 import { dispatchBack } from '../../../shared/nav/back-stack.js'
+import { StartupPluginFailure } from '../../../shared/nav/startup-plugin.js'
 import { getSongloftStorage } from '../../../core/storage/index.js'
 import { Icon, ICON_COLORS } from '../../../shared/ui/Icon.js'
 import { getAppTheme, resolveTheme, subscribeAppTheme } from '../../../shared/theme/theme-model.js'
@@ -123,6 +124,7 @@ export function PluginWebViewPage() {
   const { t } = useTranslation()
   const params = useParams({ strict: false }) as { entryPath?: string }
   const entryPath = params.entryPath ?? ''
+  const reportStartupFailure = useContext(StartupPluginFailure)
 
   /*
    * `?tab=true` — this navigation came through the nav tab (bar / rail / More
@@ -150,6 +152,12 @@ export function PluginWebViewPage() {
   const [browserUrl, setBrowserUrl] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const initialLoadSettled = useRef(false)
+  const reportInitialFailure = () => {
+    if (initialLoadSettled.current) return
+    initialLoadSettled.current = true
+    reportStartupFailure(entryPath)
+  }
   const webviewRef = useRef<NodesRef>(null)
   const nativePageGeneration = useRef(0)
   const nativeReplies = useRef(createPluginReplyGate()).current
@@ -246,6 +254,7 @@ export function PluginWebViewPage() {
 
   /** A (re)load resets the page to its entry point, so there is no internal history. */
   const onWebViewLoad = () => {
+    initialLoadSettled.current = true
     // This is load *completion*. SDK calls made during document startup may
     // still be awaiting the host; invalidating here would discard their replies.
     // A new document ignores old replies through common.js's pending request IDs.
@@ -372,6 +381,7 @@ export function PluginWebViewPage() {
   })
 
   useEffect(() => {
+    initialLoadSettled.current = false
     void (async () => {
       try {
         const token = await getAccessToken()
@@ -388,6 +398,10 @@ export function PluginWebViewPage() {
       }
     })()
   }, [entryPath, isTabEntry])
+
+  useEffect(() => {
+    if (error) reportInitialFailure()
+  }, [error, entryPath])
 
   useEffect(() => {
     if (!src) return
@@ -549,6 +563,7 @@ export function PluginWebViewPage() {
             'background only'
             backBridgeRef.current?.connect()
           }}
+          onOpenFailed={reportInitialFailure}
         />
       </view>
     )
@@ -565,6 +580,7 @@ export function PluginWebViewPage() {
         use-osr={desktop ? desktop.os === 'darwin' : undefined}
         bindopenwindow={desktop ? event => { if (event.detail?.url) openURL(event.detail.url) } : undefined}
         bindload={onWebViewLoad}
+        binderror={reportInitialFailure}
         bindlocationchange={onLocationChange}
         bindmessage={onMessage}
         data-testid='plugin-webview-frame'
@@ -594,11 +610,12 @@ export function PluginWebViewPage() {
  *  - plugin → host: `songloft-host-call` `{id, ns, method, params}`, replied to
  *    with `songloft-host-reply` `{id, ok, data|error}`.
  */
-function WebPluginFrame({ src, frameKey, onBackMessage, onConnectBack }: {
+function WebPluginFrame({ src, frameKey, onBackMessage, onConnectBack, onOpenFailed }: {
   src: string
   frameKey: string
   onBackMessage: (payload: unknown) => boolean
   onConnectBack: () => void
+  onOpenFailed: () => void
 }) {
   const { t } = useTranslation()
   const [failed, setFailed] = useState(false)
@@ -609,10 +626,12 @@ function WebPluginFrame({ src, frameKey, onBackMessage, onConnectBack }: {
       // Stale host page (no SongloftWebview module) or a non-Web host: fall
       // back to the old message rather than a silent blank area.
       setFailed(true)
+      onOpenFailed()
       return
     }
 
     let closed = false
+    let loaded = false
     const replies = createPluginReplyGate()
     const callerContext = Object.create(hostContext) as PluginHostContext
     callerContext.pluginEntryPath = frameKey
@@ -670,6 +689,7 @@ function WebPluginFrame({ src, frameKey, onBackMessage, onConnectBack }: {
       },
       onOpenFailed: () => {
         setFailed(true)
+        if (!loaded) onOpenFailed()
       },
       /*
        * The iframe finished loading — re-send the theme AND player-state
@@ -680,6 +700,7 @@ function WebPluginFrame({ src, frameKey, onBackMessage, onConnectBack }: {
        * branch's `bindload` re-push and Flutter's `onLoadStop`.
        */
       onLoad: () => {
+        loaded = true
         onConnectBack()
         send(buildThemeMessage())
         send({ type: 'songloft-player-state', state: playerStateToJson() })

@@ -2,12 +2,11 @@ import { useTranslation } from 'react-i18next'
 import { SortableRoot, SortableItem, SortableItemArea } from '@lynx-js/lynx-ui-sortable'
 
 import type { JSPlugin } from '../../../models/jsplugin.js'
-import type { PluginTabEntry, TabConfig } from '../data/tab-config.js'
-import { filterActivePluginTabs } from '../data/tab-config.js'
+import { orderedNavigationKeys, pluginNavigationKey, type TabConfig } from '../data/tab-config.js'
 import {
   maxVisibleNavTabs,
   navigationTabCount,
-  reorderActivePluginTabs,
+  reorderNavigation,
   type NavigationSettings,
 } from '../data/navigation-settings.js'
 import { SwitchRow } from '../../settings/widgets/SwitchRow.js'
@@ -22,7 +21,7 @@ export function saveNavigation(settings: NavigationSettings, next: TabConfig): v
     .catch((error) => toast.error(error instanceof Error ? error.message : String(error)))
 }
 
-export function PluginNavigationToggle({
+function PluginNavigationToggle({
   plugin,
   settings,
   busy,
@@ -41,7 +40,7 @@ export function PluginNavigationToggle({
   const disabled = !settings.ready || busy || !plugin.isActive || (!checked && atLimit)
   return (
     <SwitchRow
-      title={t('jsplugin.showInNavigation')}
+      title={plugin.displayName}
       subtitle={t(
         !plugin.isActive ? 'jsplugin.navigationDisabledHint' : 'jsplugin.showInNavigationHint',
       )}
@@ -90,7 +89,7 @@ export function NavigationReadState({ settings }: { settings: NavigationSettings
   )
 }
 
-export function PluginNavigationOrder({
+export function NavigationOrder({
   settings,
   busy,
 }: {
@@ -98,95 +97,62 @@ export function PluginNavigationOrder({
   busy: boolean
 }) {
   const { t } = useTranslation()
-  const { config } = settings
-  const tabs = config ? filterActivePluginTabs(config.pluginTabs, settings.plugins) : []
+  const { config, plugins } = settings
+  const byKey = new Map(
+    plugins.filter((plugin) => plugin.entryPath).map((plugin) => [pluginNavigationKey(plugin.entryPath!), plugin]),
+  )
+  const keys = config ? orderedNavigationKeys(config) : []
+  const configured = new Set(keys)
+  const sortable = keys.filter((key) => key === 'home' || key === 'library' || byKey.get(key)?.isActive)
   const disabled = !settings.ready || busy
-  if (!config || tabs.length === 0) return null
+  const atLimit = config && navigationTabCount(config, plugins) >= maxVisibleNavTabs(config)
+
   return (
     <view className='tab-config__section' data-testid='plugin-navigation-order'>
       <text className='tab-config__section-title'>{t('jsplugin.navigationOrder')}</text>
-      <SortableRoot<PluginTabEntry>
-        // Recreate MTS size caches when enabling a plugin changes the visible list.
-        key={JSON.stringify(tabs.map((tab) => tab.entryPath))}
-        data={tabs.map((tab) => ({ getSortingKey: () => tab.entryPath, dataItem: tab }))}
-        enableSorting={!disabled}
-        onSortEnd={(sorted) => {
-          if (!disabled)
-            saveNavigation(
-              settings,
-              reorderActivePluginTabs(
-                config,
-                settings.plugins,
-                sorted.map((item) => item.dataItem.entryPath),
-              ),
-            )
-        }}
-      >
-        {(item) => (
-          <SortableItem
-            key={item.dataItem.entryPath}
-            sortingKey={item.dataItem.entryPath}
-            as='DraggableRoot'
-            className='tab-config__order-row'
-            disabled={disabled}
-          >
-            <text className='tab-config__order-name'>
-              {settings.plugins.find(
-                (plugin) => plugin.entryPath === item.dataItem.entryPath,
-              )?.displayName ?? item.dataItem.name}
-            </text>
-            <SortableItemArea>
-              <DragHandle
-                className='tab-config__order-handle'
-                disabled={disabled}
-                testId={`tab-order-handle-${item.dataItem.entryPath}`}
-              >
-                <Icon name='menu' size={18} color={ICON_COLORS.content2} />
-              </DragHandle>
-            </SortableItemArea>
-          </SortableItem>
-        )}
-      </SortableRoot>
-    </view>
-  )
-}
-
-export function BuiltInNavigationSettings({
-  settings,
-  busy,
-}: {
-  settings: NavigationSettings
-  busy: boolean
-}) {
-  const { t } = useTranslation()
-  const { config } = settings
-  const atLimit = config
-    ? navigationTabCount(config, settings.plugins) >= maxVisibleNavTabs(config)
-    : false
-  const disabled = !settings.ready || busy || (!config?.showLibrary && atLimit)
-  return (
-    <view className='tab-config__section' data-testid='built-in-navigation'>
-      <text className='tab-config__section-title'>{t('jsplugin.tabBuiltIn')}</text>
+      <text className='tab-config__limit-hint'>{t('jsplugin.navigationStartHint')}</text>
       <NavigationReadState settings={settings} />
-      <SwitchRow
-        title={t('jsplugin.showHomeInNavigation')}
-        checked={config?.showHome ?? true}
-        disabled={!settings.ready || busy}
-        testId='tab-toggle-home'
-        onChange={(showHome) => {
-          if (settings.ready && !busy && config) saveNavigation(settings, { ...config, showHome })
-        }}
-      />
-      <SwitchRow
-        title={t('jsplugin.showLibraryInNavigation')}
-        subtitle={t('jsplugin.libraryNavigationHint')}
-        checked={config?.showLibrary ?? false}
-        disabled={disabled}
-        testId='tab-toggle-library'
-        onChange={(showLibrary) => {
-          if (!disabled && config) saveNavigation(settings, { ...config, showLibrary })
-        }}
-      />
+      {config ? (
+        <SortableRoot<string>
+          key={JSON.stringify(sortable)}
+          data={sortable.map((key) => ({ getSortingKey: () => key, dataItem: key }))}
+          enableSorting={!disabled}
+          onSortEnd={(sorted) => {
+            if (!disabled) saveNavigation(settings, reorderNavigation(config, sorted.map((item) => item.dataItem)))
+          }}
+        >
+          {({ dataItem: key }) => {
+            const plugin = byKey.get(key)
+            const home = key === 'home'
+            return (
+              <SortableItem key={key} sortingKey={key} as='DraggableRoot' className='tab-config__order-row' disabled={disabled}>
+                <view className='tab-config__order-control'>
+                  {plugin ? <PluginNavigationToggle plugin={plugin} settings={settings} busy={busy} /> : (
+                    <SwitchRow
+                      title={t(home ? 'nav.home' : 'nav.library')}
+                      icon={home ? 'home' : 'library'}
+                      checked={home ? config.showHome : config.showLibrary}
+                      disabled={disabled || (!home && !config.showLibrary && atLimit === true)}
+                      testId={home ? 'tab-toggle-home' : 'tab-toggle-library'}
+                      onChange={(visible) => {
+                        saveNavigation(settings, home ? { ...config, showHome: visible } : { ...config, showLibrary: visible })
+                      }}
+                    />
+                  )}
+                </view>
+                <SortableItemArea>
+                  <DragHandle className='tab-config__order-handle' disabled={disabled} testId={`tab-order-handle-${plugin?.entryPath ?? key}`}>
+                    <Icon name='menu' size={18} color={ICON_COLORS.content2} />
+                  </DragHandle>
+                </SortableItemArea>
+              </SortableItem>
+            )
+          }}
+        </SortableRoot>
+      ) : null}
+      {[...byKey].map(([key, plugin]) => !configured.has(key) || !plugin.isActive
+        ? <PluginNavigationToggle key={key} plugin={plugin} settings={settings} busy={busy} />
+        : null)}
     </view>
   )
 }

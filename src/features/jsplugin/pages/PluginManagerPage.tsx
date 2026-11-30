@@ -34,9 +34,7 @@ import { PluginUpdateDialog } from '../widgets/PluginUpdateDialog.js'
 import { PluginBatchUpdateDialog } from '../widgets/PluginBatchUpdateDialog.js'
 import { useNavigationSettings, type NavigationSettings } from '../data/navigation-settings.js'
 import {
-  PluginNavigationToggle,
-  PluginNavigationOrder,
-  BuiltInNavigationSettings,
+  NavigationOrder,
   NavigationSummary,
 } from '../widgets/PluginNavigationSettings.js'
 import './PluginManagerPage.css'
@@ -422,8 +420,7 @@ export function PluginManagerPage({ onOpenStore }: { onOpenStore?: () => void })
                 ))}
               </view>
             )}
-      <BuiltInNavigationSettings settings={navigation} busy={openingBlocked || isFetching || isError} />
-      <PluginNavigationOrder settings={navigation} busy={openingBlocked || isFetching || isError} />
+      <NavigationOrder settings={navigation} busy={openingBlocked || isFetching || isError} />
       <NavigationSummary settings={navigation} />
     </SubPageShell>
   )
@@ -542,7 +539,6 @@ function PluginRow({
         onChange={() => onToggleActive(plugin)}
         testId={`plugin-enabled-${plugin.id}`}
       />
-      <PluginNavigationToggle plugin={plugin} settings={navigation} busy={navigationBusy} />
     </view>
   )
 }

@@ -47,10 +47,10 @@ vi.mock('@lynx-js/lynx-ui-sortable', async () =>
   (await import('../../../__tests__/_render-mocks.js')).mockLynxUiSortable(),
 )
 
-const { navigationTabCount, reorderActivePluginTabs, useNavigationSettings } = await import(
+const { navigationTabCount, reorderNavigation, useNavigationSettings } = await import(
   '../data/navigation-settings.js'
 )
-const { PluginNavigationToggle, PluginNavigationOrder, BuiltInNavigationSettings, NavigationSummary } = await import(
+const { NavigationOrder, NavigationSummary } = await import(
   '../widgets/PluginNavigationSettings.js'
 )
 const { useUpdatePluginMutation, useUpdateAllPluginsMutation } = await import(
@@ -120,16 +120,15 @@ test('only installed active entries consume navigation slots', () => {
   expect(navigationTabCount(config(['a', 'b'], false), [plugin('a'), plugin('b', false)])).toBe(3)
 })
 
-test('reorder retains disabled slots, library preference and unreported active entries', () => {
-  const initial = config(['a', 'b', 'c', 'd'], false)
-  const next = reorderActivePluginTabs(
-    initial,
-    [plugin('a'), plugin('b', false), plugin('c'), plugin('d')],
-    ['c', 'c', 'unknown', 'a'],
-  )
-  expect(next.pluginTabs.map((tab) => tab.entryPath)).toEqual(['c', 'b', 'a', 'd'])
+test('moving a plugin across built-ins retains inactive plugin slots and saved visibility', () => {
+  const initial = {
+    ...config(['a', 'b', 'c'], false),
+    navigationOrder: ['home', 'plugin:b', 'library', 'plugin:a', 'plugin:c'],
+  }
+  const next = reorderNavigation(initial, ['plugin:c', 'home', 'library', 'plugin:a'])
+  expect(next.navigationOrder).toEqual(['plugin:c', 'plugin:b', 'home', 'library', 'plugin:a'])
   expect(next.showLibrary).toBe(false)
-  expect(initial.pluginTabs.map((tab) => tab.entryPath)).toEqual(['a', 'b', 'c', 'd'])
+  expect(initial.navigationOrder[0]).toBe('home')
 })
 
 test('a save keeps the saved config and locks every mounted editor, including immediate duplicate taps', async () => {
@@ -308,18 +307,11 @@ test('old server save cannot replace new server config or unlock its pending wri
   expect(result.current.config).toEqual(config(['new', 'a'], false))
 })
 
-function Controls({ empty = false, path = 'a' }: { empty?: boolean; path?: string }) {
+function Controls() {
   const settings = useNavigationSettings()
   return (
     <>
-      <PluginNavigationToggle
-        plugin={empty ? { ...plugin(path), entryPath: '' } : plugin(path)}
-        settings={settings}
-        busy={false}
-      />
-      <PluginNavigationToggle plugin={plugin('b', false)} settings={settings} busy={false} />
-      <BuiltInNavigationSettings settings={settings} busy={false} />
-      <PluginNavigationOrder settings={settings} busy={false} />
+      <NavigationOrder settings={settings} busy={false} />
       <NavigationSummary settings={settings} />
     </>
   )
@@ -336,7 +328,7 @@ test('active tab drag handles consume native swipes without locking the surround
     ).toBeInTheDocument(),
   )
   const handles = getQueriesForElement(elementTree.root!).queryAllByTestId(/^tab-order-handle-/)
-  expect(handles).toHaveLength(2)
+  expect(handles).toHaveLength(4)
   for (const handle of handles) {
     expect(handle).toHaveAttribute('consume-slide-event', JSON.stringify([[-180, 180]]))
   }
@@ -429,7 +421,7 @@ test('full navigation blocks additions but allows removing an active tab', async
     plugins: paths.map((path) => plugin(path)).concat(plugin('a'), plugin('b', false)),
   })
   const { wrapper } = clientAndWrapper()
-  const rendered = render(<Controls />, { wrapper })
+  render(<Controls />, { wrapper })
   await waitFor(() =>
     expect(getQueriesForElement(elementTree.root!).queryByText('12/12')).toBeInTheDocument(),
   )
@@ -438,9 +430,6 @@ test('full navigation blocks additions but allows removing an active tab', async
     fireEvent.tap(getByTestId('plugin-navigation-97').querySelector('.app-switch')!)
   })
   expect(h.write).not.toHaveBeenCalled()
-  await act(async () => {
-    rendered.rerender(<Controls path='0' />)
-  })
   await act(async () => {
     fireEvent.tap(
       getQueriesForElement(elementTree.root!)
@@ -454,7 +443,8 @@ test('full navigation blocks additions but allows removing an active tab', async
 
 test('plugins with empty entry paths have no navigation control', async () => {
   const { wrapper } = clientAndWrapper()
-  render(<Controls empty />, { wrapper })
+  h.plugins.mockResolvedValue({ plugins: [{ ...plugin('a'), entryPath: '' }, plugin('b', false)] })
+  render(<Controls />, { wrapper })
   await waitFor(() =>
     expect(getQueriesForElement(elementTree.root!).queryByText('3/12')).toBeInTheDocument(),
   )
@@ -463,7 +453,7 @@ test('plugins with empty entry paths have no navigation control', async () => {
   ).not.toBeInTheDocument()
 })
 
-test('built-in navigation sits between plugin controls and ordering and preserves their config', async () => {
+test('built-in controls and drag handles share the ordering section', async () => {
   h.read.mockResolvedValue(config(['a', 'b']))
   const { wrapper } = clientAndWrapper()
   render(<Controls />, { wrapper })
@@ -471,10 +461,10 @@ test('built-in navigation sits between plugin controls and ordering and preserve
     expect(getQueriesForElement(elementTree.root!).queryByText('4/12')).toBeInTheDocument(),
   )
   const queries = getQueriesForElement(elementTree.root!)
-  const sections = [...elementTree.root!.querySelectorAll('[data-testid]')].map((node) => node.getAttribute('data-testid'))
-  expect(sections.indexOf('plugin-navigation-98')).toBeLessThan(sections.indexOf('built-in-navigation'))
-  expect(sections.indexOf('built-in-navigation')).toBeLessThan(sections.indexOf('plugin-navigation-order'))
-  expect(sections.indexOf('plugin-navigation-order')).toBeLessThan(sections.indexOf('navigation-summary'))
+  const section = getQueriesForElement(queries.getByTestId('plugin-navigation-order'))
+  for (const id of ['tab-toggle-home', 'tab-toggle-library', 'tab-order-handle-home', 'tab-order-handle-library', 'plugin-navigation-97']) {
+    expect(section.getByTestId(id)).toBeInTheDocument()
+  }
   await act(async () => {
     fireEvent.tap(queries.getByTestId('tab-toggle-library').querySelector('.app-switch')!)
   })
@@ -489,7 +479,7 @@ test('the library switch remains available without installed plugins', async () 
   render(<Controls />, { wrapper })
   await waitFor(() => expect(getQueriesForElement(elementTree.root!).queryByText('3/12')).toBeInTheDocument())
   const queries = getQueriesForElement(elementTree.root!)
-  expect(queries.queryByTestId('plugin-navigation-order')).not.toBeInTheDocument()
+  expect(queries.getByTestId('tab-order-handle-home')).toBeInTheDocument()
   await act(async () => {
     fireEvent.tap(queries.getByTestId('tab-toggle-library').querySelector('.app-switch')!)
   })
@@ -502,7 +492,7 @@ test('at the limit, library additions are blocked until a visible plugin is remo
   h.read.mockResolvedValue(config(paths, false))
   h.plugins.mockResolvedValue({ plugins: paths.map((path) => plugin(path)) })
   const { wrapper } = clientAndWrapper()
-  render(<Controls path='0' />, { wrapper })
+  render(<Controls />, { wrapper })
   const queries = getQueriesForElement(elementTree.root!)
   await waitFor(() => expect(queries.queryByText('12/12')).toBeInTheDocument())
   await act(async () => {

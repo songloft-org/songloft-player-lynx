@@ -179,9 +179,9 @@ async function renderPage() {
 }
 
 test('tapping an installed plugin opens its page with a manager return target', async () => {
-  const { getByText } = await renderPage()
+  const { getByTestId } = await renderPage()
   await act(async () => {
-    fireEvent.tap(getByText('歌曲下载'))
+    fireEvent.tap(getByTestId('plugin-entry-7'))
   })
   expect(h.navigate).toHaveBeenCalledWith({
     to: '/plugin/$entryPath',
@@ -198,9 +198,9 @@ test.each([
   { entryPath: '' },
 ])('a plugin without an active entry does not navigate: %j', async (overrides) => {
   h.plugins = [makePlugin(overrides)]
-  const { getByText } = await renderPage()
+  const { getByTestId } = await renderPage()
   await act(async () => {
-    fireEvent.tap(getByText('歌曲下载'))
+    fireEvent.tap(getByTestId('plugin-entry-7'))
   })
   expect(h.navigate).not.toHaveBeenCalled()
 })
@@ -219,9 +219,9 @@ test('the enable switch and row menu do not open the plugin', async () => {
 test.each(['toggle', 'delete', 'update'] as const)(
   'the entry is blocked during %s and works again when the operation finishes', async (operation) => {
     h.pending[operation] = true
-    const { getByText, rerender } = await renderPage()
+    const { getByTestId, rerender } = await renderPage()
     await act(async () => {
-      fireEvent.tap(getByText('歌曲下载'))
+      fireEvent.tap(getByTestId('plugin-entry-7'))
     })
     expect(h.navigate).not.toHaveBeenCalled()
 
@@ -230,7 +230,7 @@ test.each(['toggle', 'delete', 'update'] as const)(
       rerender()
     })
     await act(async () => {
-      fireEvent.tap(getByText('歌曲下载'))
+      fireEvent.tap(getByTestId('plugin-entry-7'))
     })
     expect(h.navigate).toHaveBeenCalledTimes(1)
   },

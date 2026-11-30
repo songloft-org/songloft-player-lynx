@@ -156,6 +156,7 @@ const rootRoute = createRootRoute({
       location.pathname,
       offlinePlaybackAllowed(),
     )
+    if (target === '/') throw redirect({ to: '/', search: { launch: true }, replace: true })
     if (target) throw redirect({ to: target })
   },
   component: RootRouteView,
@@ -225,6 +226,10 @@ const shellRoute = createRoute({
 const listRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: '/',
+  validateSearch: (search: Record<string, unknown>): { launch?: true; after?: string } =>
+    search.launch === true
+      ? { launch: true, ...(typeof search.after === 'string' && { after: search.after }) }
+      : {},
   component: HomePage,
 })
 
@@ -418,8 +423,9 @@ const githubDiscoveryRoute = createRoute({
 const pluginWebViewRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: '/plugin/$entryPath',
-  validateSearch: (search: Record<string, unknown>): { tab?: boolean; from?: 'manager' } => ({
+  validateSearch: (search: Record<string, unknown>): { tab?: boolean; launch?: true; from?: 'manager' } => ({
     ...(search.tab === true ? { tab: true } : {}),
+    ...(search.tab === true && search.launch === true ? { launch: true as const } : {}),
     ...(search.from === 'manager' ? { from: 'manager' as const } : {}),
   }),
   component: PluginWebViewPage,
@@ -564,7 +570,7 @@ const routeTree = rootRoute.addChildren([
   ]),
 ])
 
-export function createAppRouter(initialEntries: string[] = ['/']) {
+export function createAppRouter(initialEntries: string[] = ['/?launch=true']) {
   // Boot at `/` rather than `/login`: on an authenticated refresh the login
   // subtree then never enters the element tree, so the Web main thread's
   // insert-new-before-remove-old element swap has no login nodes left to

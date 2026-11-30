@@ -2,7 +2,7 @@ import '../../../shims/router-env.js'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { act, fireEvent, getQueriesForElement, render } from '@lynx-js/react/testing-library'
+import { act, fireEvent, getQueriesForElement, render, waitFor } from '@lynx-js/react/testing-library'
 
 import type { PluginTabEntry } from '../../../features/jsplugin/data/tab-config.js'
 
@@ -15,8 +15,13 @@ import type { PluginTabEntry } from '../../../features/jsplugin/data/tab-config.
  */
 
 // The tab-config query — mocked to a static shape the tests vary per case.
-const shellTabs: { data?: { showHome?: boolean, showLibrary: boolean, pluginTabs: PluginTabEntry[] } } = {}
+const shellTabs: { data?: { showHome?: boolean, showLibrary: boolean, pluginTabs: PluginTabEntry[], navigationOrder?: string[] } } = {}
 let pathname = '/'
+let search: { launch?: true } = {}
+const checkNavigationEntry = vi.fn(async () => true)
+vi.mock('../../../features/jsplugin/api/index.js', () => ({
+  getJSPluginApi: () => ({ checkNavigationEntry }),
+}))
 vi.mock('../../../features/jsplugin/index.js', () => ({
   useShellNavTabs: () => shellTabs,
   PluginTabIcon: ({ tab }: { tab: PluginTabEntry }) => tab.name,
@@ -46,7 +51,7 @@ vi.mock('@tanstack/react-router', () => ({
   Outlet: () => <view data-testid='shell-outlet' />,
   useNavigate: () => navigate,
   useRouterState: ({ select }: { select: (s: unknown) => unknown }) =>
-    select({ location: { pathname } }),
+    select({ location: { pathname, search } }),
 }))
 
 const navigate = vi.fn()
@@ -68,6 +73,8 @@ beforeEach(() => {
   clearBackHandlersForTests()
   shellTabs.data = undefined
   pathname = '/'
+  search = {}
+  checkNavigationEntry.mockResolvedValue(true)
 })
 
 describe('the narrow bar without overflow', () => {
@@ -98,7 +105,7 @@ describe('the narrow bar without overflow', () => {
     expect(q.getByTestId('nav-item-settings')).toBeTruthy()
   })
 
-  test('a hidden Home is absent from navigation and root opens the first visible tab', () => {
+  test('a hidden Home is absent from navigation and root opens the first visible tab', async () => {
     shellTabs.data = { showHome: false, showLibrary: false, pluginTabs: [tab('miot')] }
     pathname = '/settings'
     const q = renderShell()
@@ -108,13 +115,45 @@ describe('the narrow bar without overflow', () => {
 
     pathname = '/'
     renderShell()
+    await waitFor(() => expect(navigate).toHaveBeenCalled())
     expect(navigate).toHaveBeenCalledWith({
       to: '/plugin/$entryPath',
       params: { entryPath: 'miot' },
-      search: { tab: true },
+      search: { tab: true, launch: true },
       replace: true,
     })
   })
+})
+
+test('launch opens a plugin ordered ahead of visible Home and Library', async () => {
+  shellTabs.data = {
+    showLibrary: true,
+    pluginTabs: [tab('miot')],
+    navigationOrder: ['plugin:miot', 'home', 'library'],
+  }
+  search = { launch: true }
+  renderShell()
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith({
+    to: '/plugin/$entryPath', params: { entryPath: 'miot' }, search: { tab: true, launch: true }, replace: true,
+  }))
+  navigate.mockClear()
+  search = {}
+  const q = renderShell()
+  expect(q.getByTestId('nav-item-home')).toBeTruthy()
+  expect(q.getByTestId('nav-item-library')).toBeTruthy()
+  expect(navigate).not.toHaveBeenCalled()
+})
+
+test('a failed startup plugin falls back to the next configured destination', async () => {
+  shellTabs.data = {
+    showLibrary: true,
+    pluginTabs: [tab('miot')],
+    navigationOrder: ['plugin:miot', 'library', 'home'],
+  }
+  search = { launch: true }
+  checkNavigationEntry.mockResolvedValue(false)
+  renderShell()
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/library', replace: true }))
 })
 
 describe('the narrow bar with overflow folds into 4 + More', () => {

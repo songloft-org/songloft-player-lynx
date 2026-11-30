@@ -66,6 +66,22 @@ export class JSPluginApi {
     return parseJSPluginListResponse(res.data)
   }
 
+  async checkNavigationEntry(
+    entryPath: string,
+    bundle: string | undefined,
+    options: Pick<RequestOptions, 'assertCurrent' | 'signal'>,
+  ): Promise<boolean> {
+    const path = `${apiPrefix}/jsplugin/${encodeURIComponent(entryPath)}/`
+    const response = await this.client.request(path + (bundle ? `static/${bundle}` : ''), {
+      ...options, method: 'HEAD', parseJson: false, receiveTimeoutMs: 2500,
+    })
+    const contentType = Object.entries(response.headers)
+      .find(([name]) => name.toLowerCase() === 'content-type')?.[1] ?? ''
+    // Static requests may return index.html when a bundle is missing.
+    const isHtml = contentType.includes('text/html')
+    return bundle ? contentType.length > 0 && !isHtml : isHtml
+  }
+
   /**
    * `GET /jsplugin/{entryPath}/static/{path}` as **text**, for SVG icon markup.
    *

@@ -2,12 +2,11 @@
  * Shell navigation destinations.
  *
  * Mirrors the intent of the Flutter app's
- * `songloft-player/lib/shared/layouts/active_destinations.dart`: Home and Library
- * when enabled, followed by one entry per enabled plugin
- * tab, and Settings last. `path` values map directly to the TanStack Router
+ * `songloft-player/lib/shared/layouts/active_destinations.dart`: visible Home,
+ * Library and plugin tabs in user order, with Settings last. `path` values map directly to the TanStack Router
  * routes mounted under the shell.
  */
-import type { ShellPluginTabEntry } from '../../features/jsplugin/data/tab-config.js'
+import { orderedNavigationKeys, pluginNavigationKey, type ShellPluginTabEntry } from '../../features/jsplugin/data/tab-config.js'
 import type { IconName } from '../ui/icons.js'
 
 export interface NavDestination {
@@ -40,28 +39,30 @@ export const NAV_MAX_VISIBLE = 5
 export const NAV_REAL_SLOTS = 4
 
 /**
- * The live destination list: Home and Library when enabled, one per enabled
- * plugin tab, then Settings last — the Flutter `ActiveDestinations.compute`
- * order. Settings stays the tail anchor, so the overflow slice (everything past
- * {@link NAV_REAL_SLOTS}) is always plugin tabs plus, once they run out,
- * Settings.
+ * The visible destinations in the configured order, followed by Settings.
  */
 export function buildNavDestinations(
   showLibrary: boolean,
   pluginTabs: readonly ShellPluginTabEntry[],
   showHome = true,
+  navigationOrder?: string[],
 ): NavDestination[] {
-  const destinations: NavDestination[] = []
-  if (showHome) destinations.push(HOME)
-  if (showLibrary) destinations.push(LIBRARY)
+  const byKey = new Map<string, NavDestination>()
+  if (showHome) byKey.set('home', HOME)
+  if (showLibrary) byKey.set('library', LIBRARY)
   for (const tab of pluginTabs) {
-    destinations.push({
+    byKey.set(pluginNavigationKey(tab.entryPath), {
       path: `/plugin/${tab.entryPath}`,
       labelKey: '',
       icon: 'settings',
       plugin: tab,
     })
   }
-  destinations.push(SETTINGS)
-  return destinations
+  return [
+    ...orderedNavigationKeys({ navigationOrder, pluginTabs }).flatMap((key) => {
+      const destination = byKey.get(key)
+      return destination ? [destination] : []
+    }),
+    SETTINGS,
+  ]
 }

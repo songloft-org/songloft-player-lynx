@@ -1,7 +1,10 @@
-import { useEffect, useSyncExternalStore, useState } from '@lynx-js/react'
+import { useCallback, useEffect, useRef, useSyncExternalStore, useState } from '@lynx-js/react'
 import { Navigate, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { hostAssetUrl } from '../../core/config/app-config.js'
+import { appConfig, hostAssetUrl } from '../../core/config/app-config.js'
+import { isWebPlatform } from '../../native/web-platform.js'
+import { getJSPluginApi } from '../../features/jsplugin/api/index.js'
+import { useAppSessionStore } from '../../store/app-session.js'
 
 // Import MiniPlayer directly (not the player feature barrel) so the shell graph
 // does not eagerly pull in the full player + its lynx-ui gesture leaves.
@@ -21,6 +24,7 @@ import {
   type NavDestination,
 } from '../nav/destinations.js'
 import { MoreTabsSheet } from '../nav/MoreTabsSheet.js'
+import { StartupPluginFailure } from '../nav/startup-plugin.js'
 import { activeNavPath, getShellWidth, setLastContentLocation, setLastShellLocation, setNavPaths, setShellWidth, showsMiniPlayer, subscribeShellWidth } from '../nav/shell-navigation.js'
 import { usePluginPlayerBar } from '../../features/jsplugin/data/jsplugin-query.js'
 import { PlaylistDrawer } from '../../features/player/widgets/PlaylistDrawer.js'
@@ -32,6 +36,7 @@ import { BackdropBlur } from '../ui/BackdropBlur.js'
 import { useCapsuleMaterialStyle } from '../ui/capsule-material.js'
 import { Icon, activeAccentIconColor, ICON_COLORS } from '../ui/Icon.js'
 import { SplashScreen } from '../ui/SplashScreen.js'
+import { toast } from '../ui/toast-store.js'
 import { getBuiltInPalette, subscribeBuiltInPalette } from '../theme/built-in-palette-model.js'
 import { getActiveThemePack, subscribeActiveThemePack } from '../theme/theme-pack-model.js'
 import './ShellLayout.css'
@@ -79,6 +84,15 @@ export function ShellLayout() {
   const { width, breakpoint, isWide, onLayoutChange } = useBreakpoint(cachedWidth, '.shell')
   const pathname = useRouterState({ select: s => s.location.pathname })
   const search = useRouterState({ select: s => s.location.search })
+  const launchSearch = search as { launch?: true; after?: string } | undefined
+  const startupPlugin = useRef<string | null>(null)
+  startupPlugin.current = launchSearch?.launch && pathname.startsWith('/plugin/') ? pathname : null
+  const onStartupPluginFailed = useCallback((entryPath: string) => {
+    const path = `/plugin/${encodeURIComponent(entryPath)}`
+    if (startupPlugin.current !== path) return
+    startupPlugin.current = null
+    void navigate({ to: '/', search: { launch: true, after: path }, replace: true })
+  }, [navigate])
   const shellTabs = useShellNavTabs()
   // The inset follows the same visibility rule as the mini-player.
   const hasSong = usePlayerStore((s) => s.currentSong != null)
@@ -96,20 +110,26 @@ export function ShellLayout() {
     g.__E2E_SHELL__ = obj
     return () => { delete obj.setShowMoreTabs }
   }, [])
-  // Hold the launch frame until local storage has supplied the previous tabs.
-  if (shellTabs.isRestoring || (pathname === '/' && shellTabs.isResolvingStart)) return <SplashScreen />
+  const launch = pathname === '/' && (launchSearch?.launch || shellTabs.data?.showHome === false)
+  if (shellTabs.isRestoring || (launch && shellTabs.isResolvingStart)) return <SplashScreen />
 
   const destinations = buildNavDestinations(
     shellTabs.data?.showLibrary ?? true,
     shellTabs.data?.pluginTabs ?? [],
     shellTabs.data?.showHome,
+    shellTabs.data?.navigationOrder,
   )
-  if (pathname === '/' && shellTabs.data?.showHome === false) {
-    const first = destinations[0]!
-    if (first.plugin) {
-      return <Navigate to='/plugin/$entryPath' params={{ entryPath: first.plugin.entryPath }} search={{ tab: true }} replace />
-    }
-    return <Navigate to={first.path === '/library' ? '/library' : '/settings'} replace />
+  if (launch) {
+    const after = launchSearch?.after
+    const remaining = after ? destinations.slice(destinations.findIndex((entry) => entry.path === after) + 1) : destinations
+    const candidates = remaining.map(({ path, plugin }) => ({
+      path,
+      entryPath: plugin?.entryPath,
+      bundle: plugin?.renderEngine === 'lynx'
+        ? (isWebPlatform() ? 'main.web.bundle' : 'main.lynx.bundle')
+        : undefined,
+    }))
+    return <StartupDestination key={JSON.stringify([after, candidates])} candidates={candidates} failed={Boolean(after)} />
   }
   // The `shell--with-mini` class: while the floating mini-player is up, the
   // pages' `--nav-inset` grows to clear it (see ShellLayout.css) — without
@@ -313,7 +333,9 @@ export function ShellLayout() {
 
       <view className='shell__content'>
         <view className='shell__body' id='songloft-backdrop' flatten={false}>
-          <RetainedPluginTabs><Outlet /></RetainedPluginTabs>
+          <StartupPluginFailure.Provider value={onStartupPluginFailed}>
+            <RetainedPluginTabs><Outlet /></RetainedPluginTabs>
+          </StartupPluginFailure.Provider>
         </view>
 
         {/* The mini-player owns its queue drawer when mounted. A plugin can
@@ -354,4 +376,54 @@ export function ShellLayout() {
         )}
     </view>
   )
+}
+
+interface StartupCandidate {
+  path: string
+  entryPath?: string
+  bundle?: string
+}
+
+function StartupDestination({ candidates, failed }: { candidates: StartupCandidate[]; failed: boolean }) {
+  const { t } = useTranslation()
+  // Shell keys this transition by destination identity, independent of icon updates.
+  const [initialCandidates] = useState(candidates)
+  const [result, setResult] = useState<{ target: StartupCandidate; skipped: boolean }>()
+  useEffect(() => {
+    let cancelled = false
+    const owner = () => JSON.stringify([appConfig.resolvedBaseUrl, appConfig.basePath, useAppSessionStore.getState().username])
+    const scope = owner()
+    const assertCurrent = () => {
+      if (cancelled || owner() !== scope) throw new Error('Navigation session changed')
+    }
+    void (async () => {
+      let skipped = failed
+      for (const target of initialCandidates) {
+        if (cancelled || owner() !== scope) return
+        if (target.entryPath) {
+          const available = await getJSPluginApi().checkNavigationEntry(target.entryPath, target.bundle, { assertCurrent })
+            .catch(() => false)
+          if (!available) {
+            skipped = true
+            continue
+          }
+        }
+        if (!cancelled && owner() === scope) setResult({ target, skipped })
+        return
+      }
+    })()
+    return () => { cancelled = true }
+  }, [initialCandidates, failed])
+
+  useEffect(() => {
+    if (result?.skipped) toast.error(t('jsplugin.navigationStartFailed'))
+  }, [result, t])
+
+  if (!result) return <SplashScreen />
+  const { entryPath, path } = result.target
+  if (entryPath) {
+    return <Navigate to='/plugin/$entryPath' params={{ entryPath }} search={{ tab: true, launch: true }} replace />
+  }
+  if (path === '/') return <Navigate to='/' search={{}} replace />
+  return <Navigate to={path === '/library' ? '/library' : '/settings'} replace />
 }

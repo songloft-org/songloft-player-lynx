@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from '@lynx-js/react'
+import { useContext, useEffect, useMemo, useRef, useState } from '@lynx-js/react'
+import { StartupPluginFailure } from '../shared/nav/startup-plugin.js'
 import type { NodesRef } from '@lynx-js/types'
 import { useTranslation } from 'react-i18next'
 import { appConfig } from '../core/config/app-config.js'
@@ -35,6 +36,7 @@ export function DesktopHtmlPluginFrame({
   isTabEntry: boolean
 }) {
   const { t } = useTranslation()
+  const reportStartupFailure = useContext(StartupPluginFailure)
   const node = useRef<NodesRef>(null)
   const activeRef = useRef(active)
   activeRef.current = active
@@ -42,6 +44,13 @@ export function DesktopHtmlPluginFrame({
   const [src, setSrc] = useState('')
   const [canBack, setCanBack] = useState(false)
   const [failed, setFailed] = useState(false)
+  const initialLoadSettled = useRef(false)
+  const onLoadFailed = () => {
+    setFailed(true)
+    if (initialLoadSettled.current) return
+    initialLoadSettled.current = true
+    reportStartupFailure(entryPath)
+  }
   const generation = useRef(0)
   const replies = useRef(createPluginReplyGate()).current
   const evaluate = (func: string) => {
@@ -93,7 +102,9 @@ export function DesktopHtmlPluginFrame({
           `${appConfig.baseUrl}${appConfig.basePath}/api/v1/jsplugin/${encodeURIComponent(entryPath)}/?${params}`,
         )
       })
-      .catch(() => setFailed(true))
+      .catch(() => {
+        if (alive) onLoadFailed()
+      })
     const emitter = readLynxGlobal()?.getJSModule?.('GlobalEventEmitter')
     const onVisibility = (event: { visible?: boolean }) => {
       windowVisible.current = event.visible !== false
@@ -176,6 +187,7 @@ export function DesktopHtmlPluginFrame({
       use-osr={useOffscreenRenderer}
       bindlayoutchange={repaint}
       bindload={() => {
+        initialLoadSettled.current = true
         // CEF's frame-created hook does not consistently run its init script
         // in the committed document. Safe to repeat when it already ran.
         evaluate(initScript)
@@ -183,7 +195,7 @@ export function DesktopHtmlPluginFrame({
         back.connect()
       }}
       bindmessage={onMessage}
-      binderror={() => setFailed(true)}
+      binderror={onLoadFailed}
       bindopenwindow={(event) => {
         if (event.detail?.url) openURL(event.detail.url)
       }}

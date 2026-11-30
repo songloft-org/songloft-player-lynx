@@ -210,7 +210,7 @@ export function LoginPage() {
             password,
           })
       }
-      navigate({ to: '/' })
+      navigate({ to: '/', search: { launch: true }, replace: true })
     }
   }
 
@@ -225,7 +225,7 @@ export function LoginPage() {
       if (!(await switchBundleMode(target, { chooseMusicDirectory }))) return
       setRunMode(target)
       if (target === 'local' && useAuthStore.getState().status === 'authenticated') {
-        navigate({ to: '/' })
+        navigate({ to: '/', search: { launch: true }, replace: true })
       }
     } catch {
       setLocalModeError(true)

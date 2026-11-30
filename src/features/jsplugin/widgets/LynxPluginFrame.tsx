@@ -7,7 +7,8 @@ import {
 } from '../../../native/native-modules.js'
 import { desktopConfig } from '../../../desktop/client.js'
 import { openURL } from '../../../native/native-platform.js'
-import { useEffect, useMemo, useRef, useState } from '@lynx-js/react'
+import { useContext, useEffect, useMemo, useRef, useState } from '@lynx-js/react'
+import { StartupPluginFailure } from '../../../shared/nav/startup-plugin.js'
 
 import { appConfig } from '../../../core/config/app-config.js'
 import { getSongloftStorage } from '../../../core/storage/index.js'
@@ -63,6 +64,8 @@ interface Props {
  * explicit module configuration from the main thread).
  */
 export function LynxPluginFrame({ entryPath, isTabEntry, active }: Props) {
+  const reportStartupFailure = useContext(StartupPluginFailure)
+  const initialLoadSettled = useRef(false)
   const activeRef = useRef(active !== false)
   const desktopWindowVisible = useRef(desktopConfig()?.windowVisible !== false)
   activeRef.current = active !== false
@@ -254,7 +257,10 @@ export function LynxPluginFrame({ entryPath, isTabEntry, active }: Props) {
   useEffect(() => {
     if (!isWeb) return
     const mod = getLynxFrameModule()
-    if (!mod.available) return
+    if (!mod.available) {
+      reportStartupFailure(entryPath)
+      return
+    }
 
     mod.open(
       bundleUrl,
@@ -272,6 +278,9 @@ export function LynxPluginFrame({ entryPath, isTabEntry, active }: Props) {
 
     // Handle host calls from the child frame
     setLynxFrameBridgeHandlers({
+      onOpenFailed: () => {
+        if (active) reportStartupFailure(entryPath)
+      },
       onMessage: (payload: LynxFrameHostCallPayload) => {
         if (!active || payload.frameId !== frameId) return
         if (payload.ns === 'lifecycle' && payload.method === HOST_REPLY_RECEIVED) {
@@ -393,6 +402,14 @@ export function LynxPluginFrame({ entryPath, isTabEntry, active }: Props) {
     <frame
       src={bundleUrl}
       global-props={globalProps}
+      bindload={(event) => {
+        if (initialLoadSettled.current) return
+        initialLoadSettled.current = true
+        const status = event.detail?.statusCode
+        if (typeof status === 'number' && status !== 0 && status !== 200) {
+          reportStartupFailure(entryPath)
+        }
+      }}
       className="plugin-webview__frame"
       data-testid="plugin-lynx-frame"
     />
