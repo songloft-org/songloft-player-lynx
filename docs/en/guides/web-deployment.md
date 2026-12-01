@@ -33,7 +33,7 @@ Vitest checks local index.html references and a type=module entry. Those checks 
 
 ## Web startup diagnostics
 
-If the first screen has yet to render after eight seconds, the host page shows the startup stage and a **Copy diagnostics** button. For example, `web-core-load-error` means the entry module or a dependency failed to load, `wasm-error` means the page observed a WebAssembly error, and `first-content-timeout` means the main-thread realm is ready and the page is still waiting for the workers or first screen. The panel closes when the first screen renders.
+If the first screen has yet to render after eight seconds, the host page shows the startup stage and a **Copy diagnostics** button. The report times the engine's bundle request, response, and decoding, and includes the HTTP status once a response arrives. `bundle-fetch-error` indicates a request or response failure. `bundle-decode-error` indicates that reading or decoding failed after a readable HTTP 200 response. `bundle-worker-error` and `background-worker-error` identify the decoder and application workers respectively. The timeline identifies errors, message deserialization failures, and unhandled promise rejections. The panel closes when the first screen renders.
 
 The panel works over LAN HTTP. If the browser denies clipboard access, the panel selects the diagnostics so they can be copied manually. The report includes the startup stage, browser version, protocol, and timings. It omits the page address, request parameters, and raw errors.
 

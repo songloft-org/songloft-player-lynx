@@ -33,7 +33,7 @@ location / {
 
 ## Web 启动诊断
 
-页面打开 8 秒后仍未渲染首屏时，宿主页会显示启动阶段和「复制诊断信息」按钮。例如，`web-core-load-error` 表示入口模块或依赖加载失败，`wasm-error` 表示捕获到了 WebAssembly 错误，`first-content-timeout` 表示主线程已就绪并仍在等待 Worker 或首屏。首屏随后出现时，提示会自动收起。
+页面打开 8 秒后仍未渲染首屏时，宿主页会显示启动阶段和「复制诊断信息」按钮。诊断记录实际 bundle 请求的开始、响应及解码完成时间，并在收到响应后附上 HTTP 状态码。`bundle-fetch-error` 表示请求或响应失败，`bundle-decode-error` 表示收到可读的 HTTP 200 响应后读取或解码失败。`bundle-worker-error` 和 `background-worker-error` 分别指向解码 Worker 和运行应用的 Worker，时间线会进一步标明异常、消息反序列化失败或未处理的 Promise 拒绝。首屏随后出现时，提示会自动收起。
 
 局域网 HTTP 也能打开诊断面板。浏览器拒绝写入剪贴板时，面板会选中诊断文本供手动复制。报告包含启动阶段、浏览器版本、协议和耗时，不包含页面地址、请求参数和原始错误。
 

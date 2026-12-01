@@ -20,6 +20,22 @@ Linux x86_64, Node 22.17.1, and Docker Chrome 121 used a temporary SQLite backen
 
 The source and test diff SHA-256 is `1d1a62775427841804ec0a4afb9befb24f23cd5f5438c6ecac54dad25983504b`. The new boundary regression failed on the old implementation, with the other nine editor tests passing. The final `tsc -b`, Lynx/Web build, embedded Web packaging, and all 112 focused tests passed. A missing Web Core postinstall patch and a concurrent rebuild caused four failures on the first full run. After restoring the fixtures, the full Vitest run passed all 3,975 tests in 381 files. Physical Android devices and other native platforms were not tested.
 
+<a id="issue-601-web-worker-startup"></a>
+
+## 2026-11-30 · #601 Web Worker 启动 / Web worker startup
+
+Linux WebKit 15.4 在 HTTPS 下复现首屏超时。主线程就绪后，bundle 返回 200 并完成解码。后台 Worker 加载 `lynx-core-chunk.js` 时抛出 `SyntaxError: Unexpected token '{'`。将该分块中的 8 处单一赋值改为静态字段后，Linux WebKit 15.4 打开登录页。复制诊断记录实际 bundle 请求、HTTP 状态、解码和 Worker 错误。 [真机跟进](https://github.com/songloft-org/songloft/issues/601#issuecomment-7274788263)
+
+Linux WebKit 15.4 reproduced the timeout over HTTPS. The main-thread realm was ready and the bundle returned 200 and decoded. The background worker threw `SyntaxError: Unexpected token '{'` while loading `lynx-core-chunk.js`. Replacing the eight simple assignments with static fields restored Login in Linux WebKit 15.4. The copyable diagnostics record the actual request, HTTP status, decoding, and worker errors. [Device follow-up](https://github.com/songloft-org/songloft/issues/601#issuecomment-7274788263)
+
+Lynx 基线 `5fde538ffd9e2b24429a6f94f63d70b2e1ae8317`，源码与测试 diff SHA-256 `383eb529d9d9f74a9f467843f5fbdcc3676da0e798951d1c4a90beda0145efe0`。主仓库基线 `59ebad74ce2932ed152a6a4fb836894f8246d982`。Linux amd64、Node 22.17.1、Go 1.26.0。5 项宿主诊断断言和 1 项产物断言在隔离基线按预期失败。候选的 23 项定向 Vitest、95 项发布检查、类型检查、Lynx/Web 构建及 Go 内嵌编译均通过。
+
+Lynx baseline `5fde538ffd9e2b24429a6f94f63d70b2e1ae8317`, with source and test diff SHA-256 `383eb529d9d9f74a9f467843f5fbdcc3676da0e798951d1c4a90beda0145efe0`. Go repository baseline `59ebad74ce2932ed152a6a4fb836894f8246d982`. Linux amd64, Node 22.17.1, and Go 1.26.0. Five host diagnostics assertions and one packaged-output assertion failed as expected on the isolated baseline. The candidate passed 23 targeted Vitest checks, 95 release checks, type checking, the Lynx and Web builds, and the embedded Go build.
+
+Linux WebKit 15.4、16.4、17.4 与 Docker Chrome 121 均从 HTTPS 子路径打开内嵌版登录页。Linux WebKit 15.4 另外验证了独立版。Docker Chrome 实际点击复制，区分了 bundle 404、HTTP 200 后解码失败、Worker 入口 404 和 bundle 响应延迟。延迟的首屏渲染后，提示自动收起。Not run：iPhone 设备复测，报告中的 iOS 17 个案原因待确认。
+
+Linux WebKit 15.4, 16.4, and 17.4 and Docker Chrome 121 opened embedded Login from an HTTPS subpath. Linux WebKit 15.4 also opened standalone Login. Real Copy clicks in Docker Chrome distinguished a bundle 404, failed decoding after HTTP 200, a worker entry 404, and a delayed bundle response. The panel closed when the late screen rendered. Not run: iPhone retesting. The cause of the reported iOS 17 case remains open.
+
 <a id="issue-601-web-startup"></a>
 
 ## 2026-11-30 · Web 启动白屏 / Blank Web startup screen

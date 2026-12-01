@@ -514,6 +514,13 @@ test('actual embedded Web output retains the bundle and engine after clearing st
   assert.ok(
     readFileSync(join(directory, 'web-core/static/js/client.js')).length > 0,
   )
+  // The background runtime must parse before Safari 16.4. The app bundle can
+  // download and decode successfully while this separate chunk fails to load.
+  const backgroundCore = readFileSync(
+    join(directory, 'web-core/static/js/async/lynx-core-chunk.js'),
+    'utf8',
+  )
+  assert.doesNotMatch(backgroundCore, /\bstatic\s*\{/)
   assert.ok(
     !readFileSync(join(directory, 'index.html'), 'utf8').includes(
       'global-props=\'{"deployMode":"standalone"}\'',

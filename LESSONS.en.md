@@ -15,6 +15,11 @@
 - Disabling the constructable stylesheet API in v2.13.13 caused Lynx to throw `CSSStyleSheet is not constructable` before the first screen. Safari shipped the API in 16.4. An ordinary `<style>` element applies the scroll rules and restored the login screen in the same browser fixture. [WebKit 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/)
 - Keep startup diagnostics in the host HTML so they work independently of the Lynx module and IndexedDB. Test an entry module 404, invalid WASM, a delayed worker, and dismissal after a late first screen. Seen 1× (2026-11-30). [songloft-org/songloft#601 verification](docs/project/progress.md#issue-601-web-startup)
 
+### Check separate worker chunks on the older engine
+
+- Linux WebKit 15.4 reproduced the #601 follow-up over HTTPS. The main-thread realm was ready and the bundle returned 200 and decoded. The background worker failed to parse class static initialization blocks in the separate `lynx-core-chunk.js`. [Device report](https://github.com/songloft-org/songloft/issues/601#issuecomment-7274788263)
+- Inspect both the app bundle and the runtime chunks in the build output. Converting the eight simple assignments to static fields restored the standalone login screen in Linux WebKit 15.4. The diagnostics record the existing worker request, decoding, and worker errors. Seen 1× (2026-11-30). [WebKit 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/)
+
 ### Keep route-back policy dependent on pure navigation data
 
 - Navigation ordering commit `d9ee2548` made `destinations.ts` import the plugin configuration query module. Playlist details reads destinations through the route-back policy, and the Vitest async mock import stalled. The isolated playlist detail suite hit a 30-second timeout before running a test. [songloft-org/songloft#598](https://github.com/songloft-org/songloft/issues/598)

@@ -3,10 +3,9 @@
  *
  * Several fixes, all applied the same way — a literal string replacement on the
  * minified bundle — because a unified diff over a single-line 100 KB file would
- * embed two whole lines in the patch. The non-minified twin of each fix lives
- * in `patches/@lynx-js__web-core@0.26.9.patch` (applied by pnpm), which covers
- * the dev-middleware path; this script covers what serve.mjs and
- * copy-bundle-web.mjs actually ship.
+ * embed two whole lines in the patch. Fixes shared with the dev middleware also
+ * live in `patches/@lynx-js__web-core@0.26.9.patch`. This script covers the
+ * production assets used by serve.mjs and copy-bundle-web.mjs.
  *
  * 1. `client.js` — `nativeModulesMap` is a plain class field on LynxViewElement
  *    (no initializer), overwriting any value set on the element before the
@@ -104,8 +103,116 @@ function watchSongloftLayoutStyles(root, stylesheet) {
 }
 `
 
+const WEB_CORE_JS = join('dist', 'client_prod', 'static', 'js')
+const START_OBSERVED_WORKER = `function startObservedSongloftWorker(url, options, role) {
+  function report(code, url, status) {
+    window.dispatchEvent(new CustomEvent('songloft-web-startup', {
+      detail: { code, url, status },
+    }));
+  }
+  let worker;
+  try {
+    worker = new Worker(url, options);
+  } catch (error) {
+    report(role + '-error');
+    throw error;
+  }
+  report(role + '-created');
+  worker.addEventListener('error', () => report(role + '-error'));
+  worker.addEventListener('messageerror', () => report(role + '-message-error'));
+  worker.addEventListener('message', ({ data }) => {
+    if (!data) return;
+    if (data.songloftStartup) {
+      report(data.songloftStartup === 'unhandled-rejection'
+        ? role + '-unhandled-rejection' : data.songloftStartup, data.url, data.status);
+    } else if (role === 'bundle-worker') {
+      if (data.type === 'ready') report('bundle-worker-ready');
+      if (data.type === 'done') report('bundle-decoded', data.url);
+    }
+  });
+  return worker;
+}`
+
+// Worker rejections do not propagate to the document's unhandledrejection handler.
+const OBSERVE_WORKER_REJECTIONS = `
+self.addEventListener('unhandledrejection', () => {
+  self.postMessage({ songloftStartup: 'unhandled-rejection' });
+});
+`
+
+// Safari added class static initialization blocks in 16.4. The background
+// runtime uses them for simple assignments that can be expressed as fields.
+const LYNX_CORE_STATIC_FIELDS = [
+  ['count', '0'],
+  ['nodePool', '{}'],
+  ['__registerSharedDataCounter', '0'],
+  ['EXECUTE_LOADED_SCRIPT', '"executeLoadedScript"'],
+  ['kDefaultSourceMapURL', '"default"'],
+  ['kGetSourceMapReleaseErrorName', 'Ee'],
+  ['_$factoryCache', '{}'],
+  ['_$loadScriptCache', '{}'],
+]
+
 /** A single minified-bundle replacement. `marker` is the patched form. */
 const REPLACEMENTS = [
+  ...LYNX_CORE_STATIC_FIELDS.map(([name, value]) => ({
+    file: join(WEB_CORE_JS, 'async', 'lynx-core-chunk.js'),
+    marker: `static ${name}=${value};`,
+    oldText: `static{this.${name}=${value}}`,
+    newText: `static ${name}=${value};`,
+  })),
+  {
+    file: join(WEB_CORE_JS, 'client.js'),
+    marker: 'startObservedSongloftWorker',
+    oldText: 'new Worker(new URL(r.p+r.u("d"),r.b),Object.assign({},{type:"module"},{type:"module"}))',
+    newText: `(${START_OBSERVED_WORKER})(new URL(r.p+r.u("d"),r.b), { type: 'module' }, 'bundle-worker')`,
+  },
+  {
+    file: join(WEB_CORE_JS, 'async', 'web-core-main-chunk.js'),
+    marker: 'startObservedSongloftWorker',
+    oldText: 'new Worker(new URL(n.p+n.u("t"),n.b),Object.assign({},{type:"module",name:"lynx-bg"},{type:"module"}))',
+    newText: `(${START_OBSERVED_WORKER})(new URL(n.p+n.u("t"),n.b), { type: 'module', name: 'lynx-bg' }, 'background-worker')`,
+  },
+  {
+    file: join(WEB_CORE_JS, 'async', 'web-core-template-loader-thread.js'),
+    marker: 'songloftStartup',
+    oldText: 'var b=u("C");await b;',
+    newText: `${OBSERVE_WORKER_REJECTIONS}var b=u("C");await b;`,
+  },
+  {
+    file: join(WEB_CORE_JS, 'async', 'web-core-template-loader-thread.js'),
+    marker: "songloftStartup: 'bundle-fetch-start'",
+    oldText: 'transformREM:d}=t;try{let t=await fetch(s,{headers:{Accept:"application/octet-stream, application/json"}});if(!t.body||200!==t.status)throw Error(`Failed to fetch template: ${t.statusText}`);',
+    newText: `transformREM:d}=t;
+      let responseStatus, decoding = false;
+      postMessage({ songloftStartup: 'bundle-fetch-start', url: e });
+      try {
+        let t = await fetch(s, { headers: { Accept: "application/octet-stream, application/json" } });
+        responseStatus = t.status;
+        if (!t.body || responseStatus !== 200) throw Error(\`Failed to fetch template: \${t.statusText}\`);
+        decoding = true;
+        postMessage({ songloftStartup: 'bundle-fetch-ok', url: e, status: responseStatus });`,
+  },
+  {
+    file: join(WEB_CORE_JS, 'async', 'web-core-template-loader-thread.js'),
+    marker: "'bundle-decode-error'",
+    oldText: 'catch(t){postMessage({type:"error",url:e,error:t.message})}',
+    newText: `catch(t) {
+        postMessage({
+          songloftStartup: decoding ? 'bundle-decode-error' : 'bundle-fetch-error',
+          url: e,
+          status: responseStatus,
+        });
+        postMessage({type:"error",url:e,error:t.message});
+      }`,
+  },
+  {
+    file: join(WEB_CORE_JS, 'async', 'web-core-worker-chunk.js'),
+    marker: "'background-worker-ready'",
+    oldText: 'i("Tw");',
+    newText: `${OBSERVE_WORKER_REJECTIONS}i("Tw");
+self.postMessage({ songloftStartup: 'background-worker-ready' });`,
+  },
   {
     // Input/textarea event bindings can arrive before their custom element is
     // upgraded. The optional call silently lost those enables. Replay queued

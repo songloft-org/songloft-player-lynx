@@ -8,6 +8,8 @@
 
 缺少可构造样式表的浏览器改用普通样式节点。首屏等待超过 8 秒可查看阶段码并复制诊断。局域网 HTTP 的浏览器验收已运行，报告人的 iPhone 待复测。[验证记录](progress.md#issue-601-web-startup)
 
+修复了旧 WebKit 解析后台运行时分块时的语法错误，并为 bundle 请求、解码和 Worker 异常增加诊断。Linux WebKit 15.4 已在 HTTPS 下复现白屏并验证修复后进入登录页。iPhone 真机和 iOS 17 的个案待复测。[跟进验证](progress.md#issue-601-web-worker-startup)
+
 ## 2026-11-30 · #599 插件页迷你播放栏菜单
 
 「更多」菜单和遮罩已移到播放栏外侧。Docker Chrome 实测三个菜单入口和遮罩，关闭后插件页面继续接收点击。桌面原生客户端待验收。[验证记录](progress.md#issue-599-mini-menu)

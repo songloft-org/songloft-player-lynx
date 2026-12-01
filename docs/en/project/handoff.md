@@ -8,6 +8,8 @@ Each of Playlists, Songs, and Categories confines dragged rows to its own bounds
 
 Browsers without constructable stylesheets use a regular style element. If the first screen takes over eight seconds, the page displays a startup code and lets users copy diagnostics. LAN HTTP browser checks have run. Retesting on the reporter’s iPhone is pending. [Verification](../../project/progress.md#issue-601-web-startup)
 
+The follow-up fixes a syntax error while older WebKit parses the background runtime chunk and adds diagnostics for the bundle request, decoding, and worker errors. Linux WebKit 15.4 reproduced the timeout over HTTPS and verified Login with the fix. The iPhone retest and reported iOS 17 case remain open. [Follow-up verification](../../project/progress.md#issue-601-web-worker-startup)
+
 ## 2026-11-30 · #599 Mini-player menu on plugin pages
 
 The More menu and backdrop now sit outside the bar. Docker Chrome verified all three actions and the backdrop. The plugin page received clicks after dismissal. Native desktop verification is pending. [Verification](../../project/progress.md#issue-599-mini-menu)

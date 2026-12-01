@@ -96,12 +96,62 @@ test('the fallback follows startup milestones and clears when app content arrive
     expect(code.textContent).toBe('first-content-timeout')
     expect(panel.hidden).toBe(false)
 
+    const bundleUrl = 'https://private.example/songloft/main.lynx.bundle?token=private'
+    app.setAttribute('url', bundleUrl)
+    function milestone(code: string, url?: string) {
+      window.dispatchEvent(new window.CustomEvent('songloft-web-startup', {
+        detail: { code, url },
+      }))
+    }
+    milestone('bundle-worker-created')
+    expect(code.textContent).toBe('bundle-worker-not-ready')
+    milestone('bundle-worker-ready')
+    expect(code.textContent).toBe('bundle-fetch-not-started')
+    milestone('bundle-fetch-start', 'https://plugins.example/main.lynx.bundle')
+    expect(code.textContent).toBe('bundle-fetch-not-started')
+    milestone('bundle-fetch-start', bundleUrl)
+    expect(code.textContent).toBe('bundle-fetch-timeout')
+    milestone('bundle-fetch-ok', bundleUrl)
+    expect(code.textContent).toBe('bundle-decode-timeout')
+    milestone('background-worker-created')
+    milestone('bundle-decoded', bundleUrl)
+    expect(code.textContent).toBe('background-worker-not-ready')
+    milestone('background-worker-ready')
+    expect(code.textContent).toBe('first-content-timeout')
+
     const content = document.createElement('div')
     content.className = 'theme-root'
     content.appendChild(document.createElement('x-view'))
     root.appendChild(content)
     await Promise.resolve()
     expect(panel.hidden).toBe(true)
+  } finally { window.close() }
+})
+
+test.each([
+  ['bundle-fetch-error', 404, 'bundle-fetch-error'],
+  ['bundle-decode-error', 200, 'bundle-decode-error'],
+  ['bundle-worker-error', undefined, 'bundle-worker-error'],
+  ['background-worker-unhandled-rejection', undefined, 'background-worker-error'],
+])('copies structured startup diagnostics for %s', async (eventCode, status, stage) => {
+  const { window, showPanel } = startupPage()
+  const { document } = window
+  try {
+    window.customElements.define('lynx-view', class extends window.HTMLElement {})
+    await Promise.resolve()
+    const bundleUrl = 'https://private.example/main.lynx.bundle?token=secret'
+    document.getElementById('app')!.setAttribute('url', bundleUrl)
+    window.dispatchEvent(new window.CustomEvent('songloft-web-startup', {
+      detail: { code: eventCode, url: bundleUrl, status },
+    }))
+    showPanel()
+    document.querySelector<HTMLButtonElement>('#startup-copy')!.click()
+    const report = document.querySelector<HTMLTextAreaElement>('#startup-details')!.value
+    expect(report).toContain('Stage: ' + stage + '\n')
+    expect(report).toContain(eventCode + '=')
+    if (status !== undefined) expect(report).toContain('Bundle HTTP status: ' + status + '\n')
+    else expect(report).not.toContain('Bundle HTTP status:')
+    expect(report).not.toMatch(/private\.example|token=|secret/)
   } finally { window.close() }
 })
 

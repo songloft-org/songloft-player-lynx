@@ -156,6 +156,7 @@
       // The HTML fallback has its own startup marks so it can report failures
       // even when the module graph or IndexedDB is unavailable.
       var marks = {}
+      var bundleStatus = null
       var panel = null
       var zh = /^zh\b/i.test(navigator.language || '')
       function local(zhText, enText) { return zh ? zhText : enText }
@@ -164,15 +165,37 @@
         'web-core-load-error': local('client.js 或其依赖加载失败。', 'client.js or one of its dependencies failed to load.'),
         'web-core-not-defined': local('client.js 尚未注册 Lynx 组件。', 'client.js has not registered the Lynx component.'),
         'mts-not-ready': local('Lynx 主线程尚未就绪。', 'The Lynx main-thread realm is still starting.'),
+        'bundle-worker-error': local('加载 bundle 的 Worker 出错。', 'The bundle worker reported an error.'),
+        'bundle-worker-not-ready': local('加载 bundle 的 Worker 尚未就绪。', 'The bundle worker is still starting.'),
+        'bundle-fetch-error': local('应用 bundle 请求失败。', 'The app bundle request failed.'),
+        'bundle-fetch-not-started': local('应用 bundle 请求尚未开始。', 'The app bundle request has yet to start.'),
+        'bundle-fetch-timeout': local('正在等待应用 bundle 响应。', 'Still waiting for the app bundle response.'),
+        'bundle-decode-error': local('读取或解码应用 bundle 时出错。', 'Reading or decoding the app bundle failed.'),
+        'bundle-decode-timeout': local('正在读取或解码应用 bundle。', 'Still reading or decoding the app bundle.'),
+        'background-worker-error': local('运行应用的 Worker 出错。', 'The app worker reported an error.'),
+        'background-worker-not-ready': local('运行应用的 Worker 尚未就绪。', 'The app worker is still starting.'),
         'lynx-render-error': local('Lynx 渲染首屏时出错。', 'Lynx reported an error before rendering the first screen.'),
         'first-content-timeout': local('正在等待 Worker 或首屏内容。', 'Still waiting for the workers or the first screen.')
+      }
+      function workerFailed(role) {
+        return (role + '-error') in marks || (role + '-message-error') in marks
+          || (role + '-unhandled-rejection') in marks
       }
       function stage() {
         if ('wasm-error' in marks) return 'wasm-error'
         if ('web-core-load-error' in marks) return 'web-core-load-error'
+        if (workerFailed('bundle-worker')) return 'bundle-worker-error'
         if (!window.customElements || !window.customElements.get('lynx-view')) return 'web-core-not-defined'
+        if ('bundle-fetch-error' in marks) return 'bundle-fetch-error'
+        if ('bundle-decode-error' in marks) return 'bundle-decode-error'
+        if (workerFailed('background-worker')) return 'background-worker-error'
         if ('lynx-render-error' in marks) return 'lynx-render-error'
         if (!('mts-ready' in marks)) return 'mts-not-ready'
+        if ('bundle-worker-created' in marks && !('bundle-worker-ready' in marks)) return 'bundle-worker-not-ready'
+        if ('bundle-worker-ready' in marks && !('bundle-fetch-start' in marks)) return 'bundle-fetch-not-started'
+        if ('bundle-fetch-start' in marks && !('bundle-fetch-ok' in marks)) return 'bundle-fetch-timeout'
+        if ('bundle-fetch-ok' in marks && !('bundle-decoded' in marks)) return 'bundle-decode-timeout'
+        if ('background-worker-created' in marks && !('background-worker-ready' in marks)) return 'background-worker-not-ready'
         return 'first-content-timeout'
       }
       function updatePanel() {
@@ -194,6 +217,11 @@
         if (wasm && (error instanceof wasm.CompileError || error instanceof wasm.LinkError
           || error instanceof wasm.RuntimeError)) mark('wasm-error')
       }
+      function markRenderError(error) {
+        if ('first-content' in marks) return
+        mark('lynx-render-error')
+        markWasmError(error)
+      }
       function showStartupPanel() {
         if ('first-content' in marks) return
         panel = document.getElementById('startup-fallback')
@@ -214,11 +242,13 @@
             'Stage: ' + stage(),
             'Browser: ' + navigator.userAgent,
             'Protocol: ' + location.protocol,
-            'Secure context: ' + (window.isSecureContext === true),
-            'Timings: ' + Object.keys(marks).map(function (key) {
-              return key + '=' + marks[key] + 'ms'
-            }).join(', ')
-          ].join('\n')
+            'Secure context: ' + (window.isSecureContext === true)
+          ]
+          if (bundleStatus !== null) report.push('Bundle HTTP status: ' + bundleStatus)
+          report.push('Timings: ' + Object.keys(marks).map(function (key) {
+            return key + '=' + marks[key] + 'ms'
+          }).join(', '))
+          report = report.join('\n')
           function copied() {
             details.hidden = true
             feedback.textContent = local('已复制', 'Copied')
@@ -247,6 +277,20 @@
       }
       mark('host-script')
       var startupTimeout = setTimeout(showStartupPanel, 8000)
+      // The production engine forwards milestones from its actual workers.
+      // The bundle URL only scopes the event to this view and stays out of logs.
+      function onStartupWorkerEvent(e) {
+        var info = e.detail
+        if (!info || !/^(?:bundle-(?:fetch-(?:start|ok|error)|decoded|decode-error)|(?:bundle|background)-worker-(?:created|ready|error|message-error|unhandled-rejection))$/.test(info.code)) return
+        var app = document.getElementById('app')
+        if (info.url && (!app || app.getAttribute('url') !== info.url)) return
+        var status = info.status
+        if (typeof status === 'number' && status >= 100 && status <= 599 && Math.floor(status) === status) {
+          bundleStatus = status
+        }
+        mark(info.code)
+      }
+      window.addEventListener('songloft-web-startup', onStartupWorkerEvent)
       document.addEventListener('load', function (e) {
         if (e.target.id === 'songloft-web-core') mark('web-core-script-loaded')
       }, true)
@@ -262,7 +306,14 @@
         if (e.data !== 'lynx:mtsready' || 'first-content' in marks) return
         var v = document.getElementById('app')
         var frame = v && v.shadowRoot && v.shadowRoot.querySelector('iframe')
-        if (frame && frame.contentWindow && e.source === frame.contentWindow) mark('mts-ready')
+        if (!frame || !frame.contentWindow || e.source !== frame.contentWindow || 'mts-ready' in marks) return
+        frame.contentWindow.addEventListener('error', function (event) {
+          markRenderError(event.error)
+        })
+        frame.contentWindow.addEventListener('unhandledrejection', function (event) {
+          markRenderError(event.reason)
+        })
+        mark('mts-ready')
       })
       // First paint of app content. The shadow root is created during the
       // <lynx-view> upgrade, so poll briefly for it, then observe.
@@ -283,6 +334,7 @@
           var check = function () {
             if ('first-content' in marks || !sr.querySelector('.theme-root > *')) return
             clearTimeout(startupTimeout)
+            window.removeEventListener('songloft-web-startup', onStartupWorkerEvent)
             mark('first-content')
             if (obs) obs.disconnect()
           }
@@ -359,10 +411,7 @@
       window.addEventListener('error', function (e) {
         if ('first-content' in marks) return
         if (e.target.id === 'songloft-web-core') mark('web-core-load-error')
-        if (e.target.id === 'app' && e.detail && e.detail.error) {
-          mark('lynx-render-error')
-          markWasmError(e.detail.error)
-        }
+        if (e.target.id === 'app' && e.detail && e.detail.error) markRenderError(e.detail.error)
         markWasmError(e.error)
       }, true)
       window.addEventListener('error', function (e) {
