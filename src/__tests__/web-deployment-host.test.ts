@@ -149,6 +149,10 @@ test('opt-in diagnostics stay available after rendering and report later worker 
     expect(stage.textContent).toBe('first-content-ready')
 
     app.dispatchEvent(new window.Event('pointerdown', { bubbles: true, composed: true }))
+    window.dispatchEvent(new window.CustomEvent('songloft-web-startup', {
+      detail: { code: 'background-worker-proxy-error', error: { phase: 'define', key: 'setCard', value: 'private-value' } },
+    }))
+    expect(stage.textContent).toBe('first-content-ready')
     app.dispatchEvent(new window.CustomEvent('error', { detail: { error: new Error('raw render error') } }))
     expect(stage.textContent).toBe('post-render-lynx-render-error')
     window.dispatchEvent(new window.CustomEvent('songloft-web-startup', {
@@ -157,7 +161,13 @@ test('opt-in diagnostics stay available after rendering and report later worker 
         error: {
           name: 'ReferenceError',
           message: "Can't find variable: requestIdleCallback",
-          stack: 'initialize@https://private.example/songloft/web-core/static/js/async/lynx-core-chunk.js:2:391\nraw stack tail',
+          stack: [
+            'initialize@https://private.example/songloft/web-core/static/js/async/lynx-core-chunk.js:2:391',
+            'at rawFunction (https://private.example/web-core/static/js/async/lynx-core-chunk.js:5:12)',
+            'global code@https://private.example/web-core/static/js/async/web-core-worker-chunk.js:7:15',
+            'at unrelated (https://private.example/private-file.js:1:5)',
+            'raw stack tail',
+          ].join('\n'),
         },
       },
     }))
@@ -170,7 +180,9 @@ test('opt-in diagnostics stay available after rendering and report later worker 
     expect(report).toContain('post-render-background-worker-unhandled-rejection=')
     expect(report).toContain('post-render-lynx-render-error=')
     expect(report).toContain("Worker error: ReferenceError: Can't find variable: requestIdleCallback @ lynx-core-chunk.js:2:391\n")
-    expect(report).not.toMatch(/raw render error|raw stack tail|token=|private/)
+    expect(report).toContain('Worker stack: lynx-core-chunk.js:5:12 ← web-core-worker-chunk.js:7:15\n')
+    expect(report).toContain('Worker proxy: CachedFunctionProxy define (setCard)\n')
+    expect(report).not.toMatch(/raw render error|raw stack tail|rawFunction|token=|private/)
   } finally { window.close() }
 })
 
@@ -185,6 +197,9 @@ test('default startup diagnostics keep the first worker failure and omit arbitra
         detail: { code: 'background-worker-error', error },
       }))
     }
+    window.dispatchEvent(new window.CustomEvent('songloft-web-startup', {
+      detail: { code: 'background-worker-proxy-error', error: { phase: 'read', key: 'https://private.example' } },
+    }))
     fail()
     fail({
       message: 'Uncaught TypeError: upload failed for account fixture-user with Bearer fixture-credential',
@@ -200,6 +215,7 @@ test('default startup diagnostics keep the first worker failure and omit arbitra
     document.querySelector<HTMLButtonElement>('#startup-copy')!.click()
     const report = document.querySelector<HTMLTextAreaElement>('#startup-details')!.value
     expect(report).toContain('Worker error: TypeError @ web-core-worker-chunk.js:3\n')
+    expect(report).toContain('Worker proxy: CachedFunctionProxy read\n')
     expect(report).not.toMatch(/fixture-user|fixture-credential|private|SyntaxError/)
   } finally { window.close() }
 })

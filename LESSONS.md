@@ -22,6 +22,8 @@
 - 同一 Issue 的真机复测发现登录页能渲染时仍可能无法操作。旧引擎验收要用实际手势验证输入框焦点、协议勾选和登录请求。Linux WebKit 15.4 在 `b551a669` 上完成这三个动作，iPhone 仍需单独取证。[交互验证](docs/project/progress.md#issue-601-web-login-interaction)
 - 真机在含 `48c3c44` 的版本复制了首屏后拒绝标记，Worker 当时只发送阶段码，异常详情无法回传。验证诊断时，在实际 Worker 中触发拒绝并点击复制，检查报告有可定位的异常字段且省略任意文本和地址。此项属于同一次 #601 调查。[异常详情验证](docs/project/progress.md#issue-601-web-worker-error-details)
 
+- 用分块摘要核对浏览器上报的行列，再对照依赖的源码映射。`32105a6` 的列号位于 `CachedFunctionProxy` 缓存初始化，具体失败操作仍需采集。注入定义失败，通过实际 Worker 和复制按钮验证阶段与键名。此项属于同一次 #601 调查。[代理定位验证](docs/project/progress.md#issue-601-web-cached-function-proxy)
+
 ### 路由返回策略只依赖纯导航数据
 
 - 导航混排提交 `d9ee2548` 让 `destinations.ts` 导入插件配置查询模块。歌单详情经路由返回策略读取导航项，Vitest 的异步 mock 导入因此卡住。单跑歌单详情文件超过 30 秒仍未开始测试。[songloft-org/songloft#598](https://github.com/songloft-org/songloft/issues/598)

@@ -158,6 +158,7 @@
       var marks = {}
       var bundleStatus = null
       var workerErrors = {}
+      var workerProxyFailure = ''
       var panel = null
       var firstGesture = null
       var firstGestureHitInput = false
@@ -188,7 +189,7 @@
           || (role + '-unhandled-rejection') in marks
       }
       function formatWorkerError(error) {
-        if (!error) return ''
+        if (!error) return null
         var message = typeof error.message === 'string' ? error.message.split(/[\r\n]/, 1)[0] : ''
         var named = /^(?:Uncaught (?:\(in promise\) )?)?([A-Za-z]+Error|DOMException):\s*(.*)$/.exec(message)
         if (named) message = named[2]
@@ -215,13 +216,25 @@
         }
         var line = Number.isInteger(error.line) && error.line > 0 ? error.line : null
         var column = Number.isInteger(error.column) && error.column > 0 ? error.column : null
-        if (!file && typeof error.stack === 'string') {
-          file = shippedFile.exec(error.stack)
-          line = file && file[4]
-          column = file && file[5]
+        function formatSource(match, row, col) {
+          return (match[1] || match[2] || match[3]) + (row ? ':' + row + (col ? ':' + col : '') : '')
         }
-        var source = file ? (file[1] || file[2] || file[3]) + (line ? ':' + line + (column ? ':' + column : '') : '') : ''
-        return [name && message ? name + ': ' + message : name || message, source].filter(Boolean).join(' @ ')
+        var frames = []
+        if (typeof error.stack === 'string') {
+          // The first line may be the error message. Retain only recognizable
+          // script locations on stack frames, with no URL or function text.
+          error.stack.slice(0, 4096).split(/\r?\n/).forEach(function (frame) {
+            if (frames.length >= 4 || !/^(?:\s*at\s|[\w$.<>[\] ]*@)/.test(frame)) return
+            var match = shippedFile.exec(frame)
+            if (!match || !match[4]) return
+            var location = formatSource(match, match[4], match[5])
+            if (frames.indexOf(location) === -1) frames.push(location)
+          })
+        }
+        var source = file && line ? formatSource(file, line, column) : frames[0] || (file && formatSource(file))
+        var summary = [name && message ? name + ': ' + message : name || message, source].filter(Boolean).join(' @ ')
+        var callers = frames.filter(function (frame) { return frame !== source }).slice(0, 3)
+        return summary ? { summary: summary, callers: callers } : null
       }
       function stage() {
         if ('first-content' in marks) {
@@ -300,7 +313,11 @@
           ]
           if (bundleStatus !== null) report.push('Bundle HTTP status: ' + bundleStatus)
           var workerError = workerErrors[('first-content' in marks ? 'post-render-' : '') + currentStage]
-          if (workerError) report.push('Worker error: ' + workerError)
+          if (workerError) {
+            report.push('Worker error: ' + workerError.summary)
+            if (workerError.callers.length) report.push('Worker stack: ' + workerError.callers.join(' ← '))
+          }
+          if (workerProxyFailure) report.push('Worker proxy: ' + workerProxyFailure)
           if ('first-content' in marks) report.push('First gesture: ' + (firstGesture || 'not observed'))
           if (firstGestureHitInput) {
             report.push('First input focus: ' + ('first-gesture-input-focused' in marks ? 'observed' : 'not observed'))
@@ -341,15 +358,24 @@
       // The bundle URL only scopes the event to this view and stays out of logs.
       function onStartupWorkerEvent(e) {
         var info = e.detail
-        if (!info || !/^(?:bundle-(?:fetch-(?:start|ok|error)|decoded|decode-error)|(?:bundle|background)-worker-(?:created|ready|error|message-error|unhandled-rejection))$/.test(info.code)) return
+        if (!info) return
+        if (info.code === 'background-worker-proxy-error') {
+          var proxy = info.error
+          if (!workerProxyFailure && proxy && /^(?:initialize|enumerate|define|read)$/.test(proxy.phase)) {
+            var property = typeof proxy.key === 'string' && /^[\w$]{1,64}$/.test(proxy.key) ? proxy.key : ''
+            workerProxyFailure = 'CachedFunctionProxy ' + proxy.phase + (property ? ' (' + property + ')' : '')
+          }
+          return
+        }
+        if (!/^(?:bundle-(?:fetch-(?:start|ok|error)|decoded|decode-error)|(?:bundle|background)-worker-(?:created|ready|error|message-error|unhandled-rejection))$/.test(info.code)) return
         var app = document.getElementById('app')
         if (info.url && (!app || app.getAttribute('url') !== info.url)) return
         var workerFailure = /^((?:bundle|background)-worker)-(?:error|message-error|unhandled-rejection)$/.exec(info.code)
         if (workerFailure) {
           var key = ('first-content' in marks ? 'post-render-' : '') + workerFailure[1] + '-error'
           if (!workerErrors[key]) {
-            var summary = formatWorkerError(info.error)
-            if (summary) workerErrors[key] = summary
+            var error = formatWorkerError(info.error)
+            if (error) workerErrors[key] = error
           }
         }
         if ('first-content' in marks) {

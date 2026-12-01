@@ -10,6 +10,8 @@
 
 含 `48c3c44` 的 dev 真机报告在首屏后 69 毫秒记录后台 Worker 的未处理拒绝。原有上报只有阶段码。本地候选在 `Worker error` 行附上可识别的异常类型、引擎消息与随包脚本位置，待发布后收集真机异常。[验证记录](progress.md#issue-601-web-worker-error-details)
 
+含 `32105a6` 的 iPhone 报告给出 `lynx-core-chunk.js:5:16785`。同摘要分块和 Lynx Core 自带映射将该处定位到 `CachedFunctionProxy` 的缓存字段初始化。本地候选补充代理失败阶段、可识别的键名及调用位置，已在 Docker Chrome 验证。真机失败操作仍待复测。[验证记录](progress.md#issue-601-web-cached-function-proxy)
+
 ## 2026-11-30 · #601 Web 启动白屏
 
 缺少可构造样式表的浏览器改用普通样式节点。首屏等待超过 8 秒可查看阶段码并复制诊断。局域网 HTTP 的浏览器验收已运行，报告人的 iPhone 待复测。[验证记录](progress.md#issue-601-web-startup)

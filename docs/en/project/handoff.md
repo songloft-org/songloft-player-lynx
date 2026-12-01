@@ -10,6 +10,8 @@ The reporter confirmed that the dev build containing `c8601e4` renders Login on 
 
 The device report from the dev build containing `48c3c44` recorded a background worker rejection 69 ms after first content. The existing report contained only the stage code. The local candidate adds a `Worker error` line with the recognized exception type, engine message, and shipped script location. Collecting the device exception requires a build containing the change. [Verification](../../project/progress.md#issue-601-web-worker-error-details)
 
+The iPhone report from `32105a6` gave `lynx-core-chunk.js:5:16785`. Matching the chunk checksum and using the published Lynx Core source map locates it in the `CachedFunctionProxy` cache field initialization. Docker Chrome verified that the local candidate reports the failed proxy phase, identifier-shaped key, and caller locations. The failing operation on the iPhone still needs a retest. [Verification](../../project/progress.md#issue-601-web-cached-function-proxy)
+
 ## 2026-11-30 · #601 Blank Web startup screen
 
 Browsers without constructable stylesheets use a regular style element. If the first screen takes over eight seconds, the page displays a startup code and lets users copy diagnostics. LAN HTTP browser checks have run. Retesting on the reporter’s iPhone is pending. [Verification](../../project/progress.md#issue-601-web-startup)

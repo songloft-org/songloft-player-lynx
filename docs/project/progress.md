@@ -1,5 +1,25 @@
 # 进展与交接（PROGRESS）
 
+<a id="issue-601-web-cached-function-proxy"></a>
+
+## 2026-12-01 · #601 Web Worker 代理定位 / Web worker proxy diagnostics
+
+`32105a6` 的 iOS 15.4 Safari 报告在首屏后 53 毫秒记录后台 Worker 未处理拒绝。分块与报告的 48,387 字节和 SHA-256 `359cbde1df95d216434ae1aed05dc30ba7f0778e35a057306de6acc1ec66fb5e` 一致。`lynx-core-chunk.js:5:16785` 指向缓存初始化的 `this`。Web Core 0.26.9 发布包省略该分块的映射。对照 Lynx Core 0.1.4 Web 产物并用其自带映射查到 `src/util/cachedFunctionProxy.ts:12` 的缓存字段初始化，`Object.defineProperty` 对应第 20 行。包装器用于原生应用和 Lynx 接口，真机失败操作及键仍待确认。 [真机报告](https://github.com/songloft-org/songloft/issues/601#issuecomment-7304810402) · [Lynx Core 源码映射](https://cdn.jsdelivr.net/npm/@lynx-js/lynx-core@0.1.4/output/web/lynx_core.js.map)
+
+The iOS 15.4 Safari report from `32105a6` recorded an unhandled background worker rejection 53 ms after first content. The chunk matched the reported size of 48,387 bytes and SHA-256 `359cbde1df95d216434ae1aed05dc30ba7f0778e35a057306de6acc1ec66fb5e`. The location `lynx-core-chunk.js:5:16785` points to `this` in the cache initialization. The Web Core 0.26.9 package omits the chunk map. Matching the constructor to the Lynx Core 0.1.4 Web output and using its published map locates the cache field at `src/util/cachedFunctionProxy.ts:12` and the `Object.defineProperty` call at line 20. The wrapper serves both the native app and Lynx APIs. The failing operation and key on the iPhone remain open. [Device report](https://github.com/songloft-org/songloft/issues/601#issuecomment-7304810402) · [Lynx Core source map](https://cdn.jsdelivr.net/npm/@lynx-js/lynx-core@0.1.4/output/web/lynx_core.js.map)
+
+复制诊断新增 `Worker proxy`，记录缓存初始化、枚举、定义或读取的失败阶段及可识别的键名。`Worker stack` 最多补充三个随包脚本的调用位置。代理继续抛出原异常。
+
+Copy diagnostics reports the cache initialization, enumeration, definition, or read phase and the identifier-shaped key under `Worker proxy`. `Worker stack` adds up to three shipped script locations. The proxy rethrows the original exception.
+
+主仓库基线 `159899a23cbf680cc6cf545fc11586bdeacf5fa4`，Lynx 基线 `b4c42b0226d08f52fe6734bbba7e20842cecde3a`，源码和测试 diff SHA-256 `60cc053a33e06f2d777bcc4ca10d6ddc0e5b26284b8ce7c851c7840bac598fb7`。Linux x86_64、Node 22.17.1。旧宿主有两项新增断言失败，候选 22 项诊断测试和全量 3,981 项 Vitest 通过。`tsc -b`、双目标构建、独立与内嵌 Web 打包、95 项发布检查通过。补丁首次应用、升级和重复运行得到相同分块。
+
+Parent baseline `159899a23cbf680cc6cf545fc11586bdeacf5fa4`, Lynx baseline `b4c42b0226d08f52fe6734bbba7e20842cecde3a`, and source and test diff SHA-256 `60cc053a33e06f2d777bcc4ca10d6ddc0e5b26284b8ce7c851c7840bac598fb7`. Linux x86_64, Node 22.17.1. The baseline host failed two new assertions. The candidate passed all 22 diagnostics tests and all 3,981 Vitest tests. Type checking, the dual-target build, standalone and embedded Web packaging, and all 95 release checks passed. Fresh, upgraded, and repeated patch applications yielded identical chunks.
+
+Docker Chrome 121 在 HTTPS 内嵌产物验证触摸聚焦、协议勾选和实际登录 HTTP 200。注入属性定义失败后，实际 Worker 发出 `define (getNativeApp)`。另一次注入的拒绝通过页面复制返回额外调用位置，报告省略夹具错误原文。Not run：本次候选的 Linux WebKit 15.4 下载超时，iPhone 真机待复测。
+
+Docker Chrome 121 verified touch focus, agreement selection, and HTTP 200 from a real sign-in on the embedded build over HTTPS. With an injected property definition failure, the actual worker reported `define (getNativeApp)`. A separate injected rejection exported an additional caller location through the Copy button and omitted the fixture's raw message. Not run: the Linux WebKit 15.4 download timed out and a physical iPhone still needs retesting.
+
 <a id="issue-601-web-worker-error-details"></a>
 
 ## 2026-12-01 · #601 Web Worker 异常详情 / Web worker exception details

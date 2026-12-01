@@ -191,6 +191,54 @@ const LYNX_CORE_STATIC_FIELDS = [
   ['_$loadScriptCache', '{}'],
 ]
 
+// @lynx-js/lynx-core 0.1.4: src/util/cachedFunctionProxy.ts. The bundled
+// constructor folds cache initialization into the for-in expression. Keep
+// each step distinct in diagnostics and preserve the original exception.
+const OBSERVED_CACHED_FUNCTION_PROXY = `class CachedFunctionProxy {
+  constructor(target) {
+    let phase = 'initialize';
+    let key;
+    try {
+      this._cachedFunctions = {};
+      phase = 'enumerate';
+      for (const property in target) {
+        phase = 'define';
+        key = property;
+        Object.defineProperty(this, property, {
+          get() {
+            try {
+              if (this._cachedFunctions[property]) return this._cachedFunctions[property];
+              const value = target[property];
+              if (typeof value === 'function') this._cachedFunctions[property] = value;
+              return value;
+            } catch (error) {
+              reportSongloftProxyError('read', property);
+              throw error;
+            }
+          },
+        });
+        phase = 'enumerate';
+        key = undefined;
+      }
+    } catch (error) {
+      reportSongloftProxyError(phase, key);
+      throw error;
+    }
+  }
+  static create(target) {
+    return new CachedFunctionProxy(target);
+  }
+};
+function reportSongloftProxyError(phase, key) {
+  try {
+    self.postMessage({
+      songloftStartup: 'background-worker-proxy-error',
+      error: { phase, key: /^[\\w$]{1,64}$/.test(key ?? '') ? key : undefined },
+    });
+  } catch { /* diagnostics must not replace the original exception */ }
+}
+`
+
 /** A single minified-bundle replacement. `marker` is the patched form. */
 const REPLACEMENTS = [
   ...LYNX_CORE_STATIC_FIELDS.map(([name, value]) => ({
@@ -199,6 +247,12 @@ const REPLACEMENTS = [
     oldText: `static{this.${name}=${value}}`,
     newText: `static ${name}=${value};`,
   })),
+  {
+    file: join(WEB_CORE_JS, 'async', 'lynx-core-chunk.js'),
+    marker: 'function reportSongloftProxyError(',
+    oldText: 'class r{constructor(e){for(let t in this._cachedFunctions={},e)Object.defineProperty(this,t,{get(){if(this._cachedFunctions[t])return this._cachedFunctions[t];let s=e[t];return"function"==typeof s&&(this._cachedFunctions[t]=s),s}})}static create(e){return new r(e)}};',
+    newText: OBSERVED_CACHED_FUNCTION_PROXY,
+  },
   {
     file: join(WEB_CORE_JS, 'client.js'),
     marker: 'function report(code, url, status, error)',
