@@ -34,8 +34,8 @@ test('the deployment starts Lynx without constructable stylesheets', async () =>
   } finally { dom.window.close() }
 })
 
-function startupPage() {
-  const dom = new JSDOM(html, { url: 'http://192.168.1.23/?token=private', runScripts: 'outside-only' })
+function startupPage(query = '?token=private') {
+  const dom = new JSDOM(html, { url: 'http://192.168.1.23/' + query, runScripts: 'outside-only' })
   const { window } = dom
   const setTimeout = window.setTimeout.bind(window)
   let showPanel = () => {}
@@ -125,6 +125,44 @@ test('the fallback follows startup milestones and clears when app content arrive
     root.appendChild(content)
     await Promise.resolve()
     expect(panel.hidden).toBe(true)
+    expect(window.getComputedStyle(panel).pointerEvents).toBe('none')
+
+    milestone('background-worker-error')
+    expect(panel.hidden).toBe(true)
+  } finally { window.close() }
+})
+
+test('opt-in diagnostics stay available after rendering and report later worker failures', async () => {
+  const { window } = startupPage('?startup-diagnostics=1&token=private')
+  const { document, customElements, HTMLElement } = window
+  try {
+    customElements.define('lynx-view', class extends HTMLElement {})
+    const app = document.getElementById('app')!
+    const root = app.attachShadow({ mode: 'open' })
+    root.innerHTML = '<div class="theme-root"><x-view></x-view></div>'
+    app.dispatchEvent(new window.Event('load'))
+    await Promise.resolve()
+    const panel = document.getElementById('startup-fallback')!
+    const stage = document.getElementById('startup-code')!
+    expect(panel.hidden).toBe(false)
+    expect(panel.classList.contains('startup-fallback--diagnostics')).toBe(true)
+    expect(stage.textContent).toBe('first-content-ready')
+
+    app.dispatchEvent(new window.Event('pointerdown', { bubbles: true, composed: true }))
+    app.dispatchEvent(new window.CustomEvent('error', { detail: { error: new Error('raw render error') } }))
+    expect(stage.textContent).toBe('post-render-lynx-render-error')
+    window.dispatchEvent(new window.CustomEvent('songloft-web-startup', {
+      detail: { code: 'background-worker-unhandled-rejection' },
+    }))
+    expect(stage.textContent).toBe('background-worker-error')
+    document.querySelector<HTMLButtonElement>('#startup-copy')!.click()
+    const report = document.querySelector<HTMLTextAreaElement>('#startup-details')!.value
+    expect(report).toContain('Stage: background-worker-error\n')
+    expect(report).toContain('First gesture: not observed\n')
+    expect(report).toContain('first-content=')
+    expect(report).toContain('post-render-background-worker-unhandled-rejection=')
+    expect(report).toContain('post-render-lynx-render-error=')
+    expect(report).not.toMatch(/raw render error|token=|private/)
   } finally { window.close() }
 })
 

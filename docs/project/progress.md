@@ -1,5 +1,25 @@
 # 进展与交接（PROGRESS）
 
+<a id="issue-601-web-login-interaction"></a>
+
+## 2026-12-01 · #601 Web 登录页触摸 / Touch input on Web Login
+
+报告人在含 `c8601e4` 的 dev 版上确认 iOS 15.4 Safari 已能渲染登录页，输入框、协议与登录按钮仍无响应。HTTPS 下，Linux WebKit 15.4 的移动视口触摸确实命中两个原生输入框并产生焦点，协议切换为已选，实际登录请求由临时 Songloft 后端返回 HTTP 200。独立复测 iPhone 仍是确定原因所需的证据。[真机复测](https://github.com/songloft-org/songloft/issues/601#issuecomment-7298211179)
+
+The reporter confirmed that the dev build containing `c8601e4` renders Login on iOS 15.4 Safari, where the inputs, agreement checkbox, and login button remain unresponsive. Over HTTPS, touch in a Linux WebKit 15.4 mobile viewport focused both native inputs, checked the agreement, and received HTTP 200 from a temporary Songloft backend for the real login request. The cause requires evidence from the iPhone. [Device retest](https://github.com/songloft-org/songloft/issues/601#issuecomment-7298211179)
+
+宿主页可通过 `?startup-diagnostics=1` 在首屏出现后显示复制入口。诊断记录首次真实手势命中的元素、是否在应用视图内、命中的输入框是否触发焦点，以及宿主收到的 Worker 或 Lynx 错误。日志一次性记录手势。普通访问首屏后收起面板，隐藏面板禁用指针命中。
+
+The host keeps copyable diagnostics available after the first screen with `?startup-diagnostics=1`. It records the element hit by the first trusted gesture, whether it was inside the app view, whether the targeted input received focus, and worker or Lynx errors received by the host. The gesture is logged once. On regular visits, the panel closes on first content and the hidden panel does not receive pointer events.
+
+主仓库基线 `c8601e403e34e7116ec2a72a4794a0dc679034c7`，Lynx 基线 `b551a669d312d7a1b158064bc1e2ab6fa9bf38f8`，源码与测试 diff SHA-256 `2ab8ac8008b25bfe78b976fd6dca744414f615f56f39bf88f90b423c49dccba2`。Linux x86_64、Node 22.17.1，`pnpm exec tsc -b`、`pnpm run build`、`pnpm run build:web`、内嵌 Web 打包、`pnpm test`（3,980 项）、`pnpm run test:release`（95 项）通过。新增回归在隔离的基线因首屏后无复制入口失败，候选通过。
+
+Go repository baseline `c8601e403e34e7116ec2a72a4794a0dc679034c7`, Lynx baseline `b551a669d312d7a1b158064bc1e2ab6fa9bf38f8`, and source and test diff SHA-256 `2ab8ac8008b25bfe78b976fd6dca744414f615f56f39bf88f90b423c49dccba2`. On Linux x86_64 and Node 22.17.1, type checking, Lynx and Web builds, embedded packaging, all 3,980 Vitest tests, and 95 release checks passed. The new regression failed against the isolated baseline because diagnostics were unavailable after the first screen. It passed on the candidate.
+
+Linux WebKit 15.4 与 Docker Chrome 121 在 HTTPS 下验证了默认和诊断入口、点击后的焦点、协议状态、诊断复制及 IndexedDB 一次性记录。诊断区的复制点击不会计入手势。注入的首屏后 Worker 拒绝均产生诊断阶段码，WebKit 另外验证了 Worker 抛错，及透明遮挡层被记录为应用外的元素。报告里只出现结构化事件，不包含测试夹具的错误原文和地址。iPhone Safari、同机其他浏览器和报告人的服务器未测试。
+
+Linux WebKit 15.4 and Docker Chrome 121 over HTTPS covered regular and diagnostic visits, focus after clicking, agreement state, report copying, and a single gesture entry in IndexedDB. Presses on Copy do not count as app gestures. Injected worker rejections after first content produced the expected diagnostic stage in both browsers. WebKit also reported a thrown worker error and recorded a transparent overlay as an element outside the app. The report contained structured events without the fixture's raw errors or addresses. The iPhone, its other browsers, and the reporter's server were not tested.
+
 <a id="library-editor-sort-boundaries"></a>
 
 ## 2026-11-30 · 曲库自定义视图拖动越界 / Dragging across library view groups

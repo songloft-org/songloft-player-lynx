@@ -4,6 +4,10 @@
 
 歌单、歌曲和分类各自限制拖动行的位置与绘制范围。官方 Android dev APK 复现了第三次上拖覆盖歌单，Android 14 模拟器换入候选 bundle 后通过同一序列。Docker Chrome 也验证了双向拖动、滚动后排序及保存。[验证记录](progress.md#library-editor-sort-boundaries)
 
+## 2026-12-01 · #601 Web 登录页触摸
+
+报告人在包含 `c8601e4` 的 dev 版上确认 iOS 15.4 Safari 能显示登录页，输入和按钮仍无响应。Linux WebKit 15.4 的 HTTPS 环境能触摸聚焦、勾选协议并登录成功。宿主页现支持通过 `?startup-diagnostics=1` 复制首屏后的手势、输入焦点及 Worker 异常。真机原因待取证。[验证记录](progress.md#issue-601-web-login-interaction)
+
 ## 2026-11-30 · #601 Web 启动白屏
 
 缺少可构造样式表的浏览器改用普通样式节点。首屏等待超过 8 秒可查看阶段码并复制诊断。局域网 HTTP 的浏览器验收已运行，报告人的 iPhone 待复测。[验证记录](progress.md#issue-601-web-startup)

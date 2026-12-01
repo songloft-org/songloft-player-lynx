@@ -37,6 +37,8 @@ If the first screen has yet to render after eight seconds, the host page shows t
 
 The panel works over LAN HTTP. If the browser denies clipboard access, the panel selects the diagnostics so they can be copied manually. The report includes the startup stage, browser version, protocol, and timings. It omits the page address, request parameters, and raw errors.
 
+If the first screen is visible but unresponsive, append `?startup-diagnostics=1` to the page address. Use `&startup-diagnostics=1` if the address already has query parameters. Tap the unresponsive control once, then select **Copy diagnostics** in the upper-right corner. The report records the element type hit by the first touch or press after rendering, whether it was inside the Lynx view, whether the targeted input received focus, and any worker or Lynx rendering errors observed by the host. On regular visits, the panel closes when the first screen renders.
+
 ## Browser file uploads
 
 Local plugin installation, cover uploads and backup uploads share a main-thread file control. After requesting an upload, use the visible file control in the panel to open the system picker; Cancel ends the operation. A hidden input clicked from a Worker RPC cannot reliably carry Safari's picker gesture. A blocked attempt may produce neither change nor cancel, leaving the page waiting. File selection has no deadline; the HTTP upload is limited to four minutes after selection and is aborted on timeout or cancellation. Failed uploads can be retried. Text JSON methods still receive no server URL or token.

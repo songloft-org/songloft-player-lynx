@@ -19,6 +19,7 @@
 
 - Linux WebKit 15.4 reproduced the #601 follow-up over HTTPS. The main-thread realm was ready and the bundle returned 200 and decoded. The background worker failed to parse class static initialization blocks in the separate `lynx-core-chunk.js`. [Device report](https://github.com/songloft-org/songloft/issues/601#issuecomment-7274788263)
 - Inspect both the app bundle and the runtime chunks in the build output. Converting the eight simple assignments to static fields restored the standalone login screen in Linux WebKit 15.4. The diagnostics record the existing worker request, decoding, and worker errors. Seen 1× (2026-11-30). [WebKit 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/)
+- Retesting on an iPhone in the same issue found that the rendered login screen could still be unresponsive. Use browser gestures to verify input focus, the agreement checkbox, and a login request on older engines. Linux WebKit 15.4 completed all three on `b551a669`. The iPhone requires separate evidence. [Interaction verification](docs/project/progress.md#issue-601-web-login-interaction)
 
 ### Keep route-back policy dependent on pure navigation data
 

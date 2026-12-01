@@ -158,6 +158,9 @@
       var marks = {}
       var bundleStatus = null
       var panel = null
+      var firstGesture = null
+      var firstGestureHitInput = false
+      var diagnostics = new URLSearchParams(location.search).get('startup-diagnostics') === '1'
       var zh = /^zh\b/i.test(navigator.language || '')
       function local(zhText, enText) { return zh ? zhText : enText }
       var stages = {
@@ -175,13 +178,21 @@
         'background-worker-error': local('运行应用的 Worker 出错。', 'The app worker reported an error.'),
         'background-worker-not-ready': local('运行应用的 Worker 尚未就绪。', 'The app worker is still starting.'),
         'lynx-render-error': local('Lynx 渲染首屏时出错。', 'Lynx reported an error before rendering the first screen.'),
-        'first-content-timeout': local('正在等待 Worker 或首屏内容。', 'Still waiting for the workers or the first screen.')
+        'first-content-timeout': local('正在等待 Worker 或首屏内容。', 'Still waiting for the workers or the first screen.'),
+        'first-content-ready': local('请点击一次无响应的控件，再复制诊断信息。', 'Tap the unresponsive control once, then copy diagnostics.'),
+        'post-render-lynx-render-error': local('Lynx 在首屏出现后报告错误。', 'Lynx reported an error after rendering the first screen.')
       }
       function workerFailed(role) {
         return (role + '-error') in marks || (role + '-message-error') in marks
           || (role + '-unhandled-rejection') in marks
       }
       function stage() {
+        if ('first-content' in marks) {
+          if (workerFailed('post-render-background-worker')) return 'background-worker-error'
+          if (workerFailed('post-render-bundle-worker')) return 'bundle-worker-error'
+          if ('post-render-lynx-render-error' in marks) return 'post-render-lynx-render-error'
+          return 'first-content-ready'
+        }
         if ('wasm-error' in marks) return 'wasm-error'
         if ('web-core-load-error' in marks) return 'web-core-load-error'
         if (workerFailed('bundle-worker')) return 'bundle-worker-error'
@@ -200,16 +211,21 @@
       }
       function updatePanel() {
         if (!panel) return
-        panel.hidden = 'first-content' in marks
+        var rendered = 'first-content' in marks
+        panel.hidden = rendered && !diagnostics
         if (panel.hidden) return
+        panel.classList.toggle('startup-fallback--diagnostics', rendered)
+        document.getElementById('startup-title').textContent = rendered
+          ? local('Songloft 网页诊断', 'Songloft Web diagnostics')
+          : local('Songloft 启动时间过长', 'Songloft is taking longer than expected')
         var code = stage()
         document.getElementById('startup-stage').textContent = stages[code]
         document.getElementById('startup-code').textContent = code
       }
-      function mark(name) {
+      function mark(name, detail) {
         if (name in marks) return
         marks[name] = Math.round(performance.now())
-        push('I', 'boot ' + name + ' +' + marks[name] + 'ms')
+        push('I', 'boot ' + name + ' +' + marks[name] + 'ms' + (detail ? ' ' + detail : ''))
         updatePanel()
       }
       function markWasmError(error) {
@@ -218,15 +234,17 @@
           || error instanceof wasm.RuntimeError)) mark('wasm-error')
       }
       function markRenderError(error) {
-        if ('first-content' in marks) return
+        if ('first-content' in marks) {
+          mark('post-render-lynx-render-error')
+          return
+        }
         mark('lynx-render-error')
         markWasmError(error)
       }
       function showStartupPanel() {
-        if ('first-content' in marks) return
+        if (panel || ('first-content' in marks && !diagnostics)) return
         panel = document.getElementById('startup-fallback')
         panel.lang = zh ? 'zh-CN' : 'en'
-        document.getElementById('startup-title').textContent = local('Songloft 启动时间过长', 'Songloft is taking longer than expected')
         document.getElementById('startup-reload').textContent = local('重新加载', 'Reload')
         document.getElementById('startup-reload').onclick = function () { location.reload() }
         var copy = document.getElementById('startup-copy')
@@ -245,6 +263,10 @@
             'Secure context: ' + (window.isSecureContext === true)
           ]
           if (bundleStatus !== null) report.push('Bundle HTTP status: ' + bundleStatus)
+          if ('first-content' in marks) report.push('First gesture: ' + (firstGesture || 'not observed'))
+          if (firstGestureHitInput) {
+            report.push('First input focus: ' + ('first-gesture-input-focused' in marks ? 'observed' : 'not observed'))
+          }
           report.push('Timings: ' + Object.keys(marks).map(function (key) {
             return key + '=' + marks[key] + 'ms'
           }).join(', '))
@@ -284,6 +306,12 @@
         if (!info || !/^(?:bundle-(?:fetch-(?:start|ok|error)|decoded|decode-error)|(?:bundle|background)-worker-(?:created|ready|error|message-error|unhandled-rejection))$/.test(info.code)) return
         var app = document.getElementById('app')
         if (info.url && (!app || app.getAttribute('url') !== info.url)) return
+        if ('first-content' in marks) {
+          if (/^(?:bundle|background)-worker-(?:error|message-error|unhandled-rejection)$/.test(info.code)) {
+            mark('post-render-' + info.code)
+          }
+          return
+        }
         var status = info.status
         if (typeof status === 'number' && status >= 100 && status <= 599 && Math.floor(status) === status) {
           bundleStatus = status
@@ -291,6 +319,40 @@
         mark(info.code)
       }
       window.addEventListener('songloft-web-startup', onStartupWorkerEvent)
+      // The document sees retargeted events from Lynx's shadow roots. Use the
+      // composed path to record the control hit without reading its content.
+      function eventPath(e) {
+        return e.composedPath ? e.composedPath() : [e.target]
+      }
+      function onFirstGesture(e) {
+        if (!e.isTrusted || !('first-content' in marks)) return
+        var path = eventPath(e)
+        if (panel && path.indexOf(panel) !== -1) return
+        document.removeEventListener('pointerdown', onFirstGesture, true)
+        document.removeEventListener('touchstart', onFirstGesture, true)
+        var app = document.getElementById('app')
+        var inApp = path.indexOf(app) !== -1
+        var target = path[0]
+        var tag = (target && target.tagName || '').toUpperCase()
+        if (!/^[A-Z][A-Z0-9-]{0,31}$/.test(tag)) tag = 'unknown'
+        firstGesture = e.type + ' ' + tag + (inApp ? ' (app)' : ' (outside app)')
+        firstGestureHitInput = inApp && tag === 'INPUT'
+        mark('first-gesture', firstGesture)
+        if (!firstGestureHitInput) return
+        var stopWatchingFocus = function () {
+          document.removeEventListener('focusin', onInputFocus, true)
+        }
+        function onInputFocus(event) {
+          if (event.isTrusted && eventPath(event)[0] === target) {
+            mark('first-gesture-input-focused')
+            stopWatchingFocus()
+          }
+        }
+        document.addEventListener('focusin', onInputFocus, true)
+        setTimeout(stopWatchingFocus, 2500)
+      }
+      document.addEventListener('pointerdown', onFirstGesture, { capture: true, passive: true })
+      document.addEventListener('touchstart', onFirstGesture, { capture: true, passive: true })
       document.addEventListener('load', function (e) {
         if (e.target.id === 'songloft-web-core') mark('web-core-script-loaded')
       }, true)
@@ -334,8 +396,8 @@
           var check = function () {
             if ('first-content' in marks || !sr.querySelector('.theme-root > *')) return
             clearTimeout(startupTimeout)
-            window.removeEventListener('songloft-web-startup', onStartupWorkerEvent)
             mark('first-content')
+            if (diagnostics) showStartupPanel()
             if (obs) obs.disconnect()
           }
           var obs = null
@@ -409,9 +471,9 @@
       })()
 
       window.addEventListener('error', function (e) {
+        if (e.target.id === 'app' && e.detail && e.detail.error) markRenderError(e.detail.error)
         if ('first-content' in marks) return
         if (e.target.id === 'songloft-web-core') mark('web-core-load-error')
-        if (e.target.id === 'app' && e.detail && e.detail.error) markRenderError(e.detail.error)
         markWasmError(e.error)
       }, true)
       window.addEventListener('error', function (e) {
@@ -497,6 +559,17 @@
       font: 16px/1.5 system-ui, sans-serif;
     }
     #startup-fallback [hidden], #startup-fallback[hidden] { display: none; }
+    #startup-fallback[hidden] { pointer-events: none; }
+    #startup-fallback.startup-fallback--diagnostics {
+      inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) auto auto;
+      display: block;
+      max-width: min(100%, 25rem);
+      max-height: 32vh;
+      padding: 0.5rem 0.75rem;
+      border: 1px solid GrayText;
+      border-radius: 0 0 0 0.5rem;
+      font-size: 0.875rem;
+    }
     #startup-fallback > div { width: 100%; max-width: 32rem; }
     #startup-title { font-size: 1.4rem; margin: 0 0 0.75rem; }
     #startup-stage { margin: 0; }
@@ -511,6 +584,7 @@
       color: ButtonText;
     }
     #startup-copy-status { margin: 0.25rem 0; }
+    #startup-copy-status:empty { display: none; }
     #startup-details { box-sizing: border-box; width: 100%; font: inherit; }
   </style>
 </head>
