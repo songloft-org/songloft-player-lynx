@@ -8,6 +8,8 @@ Each of Playlists, Songs, and Categories confines dragged rows to its own bounds
 
 The reporter confirmed that the dev build containing `c8601e4` renders Login on iOS 15.4 Safari, where the inputs and buttons remain unresponsive. Linux WebKit 15.4 over HTTPS focused the inputs, checked the agreement, and successfully signed in using touch. The host now supports `?startup-diagnostics=1` to copy post-render gesture, focus, and worker diagnostics. The device cause remains open. [Verification](../../project/progress.md#issue-601-web-login-interaction)
 
+The device report from the dev build containing `48c3c44` recorded a background worker rejection 69 ms after first content. The existing report contained only the stage code. The local candidate adds a `Worker error` line with the recognized exception type, engine message, and shipped script location. Collecting the device exception requires a build containing the change. [Verification](../../project/progress.md#issue-601-web-worker-error-details)
+
 ## 2026-11-30 · #601 Blank Web startup screen
 
 Browsers without constructable stylesheets use a regular style element. If the first screen takes over eight seconds, the page displays a startup code and lets users copy diagnostics. LAN HTTP browser checks have run. Retesting on the reporter’s iPhone is pending. [Verification](../../project/progress.md#issue-601-web-startup)

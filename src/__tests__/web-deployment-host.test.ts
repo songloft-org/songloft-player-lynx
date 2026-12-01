@@ -152,7 +152,14 @@ test('opt-in diagnostics stay available after rendering and report later worker 
     app.dispatchEvent(new window.CustomEvent('error', { detail: { error: new Error('raw render error') } }))
     expect(stage.textContent).toBe('post-render-lynx-render-error')
     window.dispatchEvent(new window.CustomEvent('songloft-web-startup', {
-      detail: { code: 'background-worker-unhandled-rejection' },
+      detail: {
+        code: 'background-worker-unhandled-rejection',
+        error: {
+          name: 'ReferenceError',
+          message: "Can't find variable: requestIdleCallback",
+          stack: 'initialize@https://private.example/songloft/web-core/static/js/async/lynx-core-chunk.js:2:391\nraw stack tail',
+        },
+      },
     }))
     expect(stage.textContent).toBe('background-worker-error')
     document.querySelector<HTMLButtonElement>('#startup-copy')!.click()
@@ -162,7 +169,38 @@ test('opt-in diagnostics stay available after rendering and report later worker 
     expect(report).toContain('first-content=')
     expect(report).toContain('post-render-background-worker-unhandled-rejection=')
     expect(report).toContain('post-render-lynx-render-error=')
-    expect(report).not.toMatch(/raw render error|token=|private/)
+    expect(report).toContain("Worker error: ReferenceError: Can't find variable: requestIdleCallback @ lynx-core-chunk.js:2:391\n")
+    expect(report).not.toMatch(/raw render error|raw stack tail|token=|private/)
+  } finally { window.close() }
+})
+
+test('default startup diagnostics keep the first worker failure and omit arbitrary error text', async () => {
+  const { window, showPanel } = startupPage()
+  const { document } = window
+  try {
+    window.customElements.define('lynx-view', class extends window.HTMLElement {})
+    await Promise.resolve()
+    function fail(error?: { message: string; filename: string; line: number }) {
+      window.dispatchEvent(new window.CustomEvent('songloft-web-startup', {
+        detail: { code: 'background-worker-error', error },
+      }))
+    }
+    fail()
+    fail({
+      message: 'Uncaught TypeError: upload failed for account fixture-user with Bearer fixture-credential',
+      filename: 'https://private.example/songloft/web-core/static/js/async/web-core-worker-chunk.js?token=private',
+      line: 3,
+    })
+    fail({
+      message: 'Uncaught SyntaxError: Unexpected token \'{\'',
+      filename: 'https://private.example/private-file.js',
+      line: 42,
+    })
+    showPanel()
+    document.querySelector<HTMLButtonElement>('#startup-copy')!.click()
+    const report = document.querySelector<HTMLTextAreaElement>('#startup-details')!.value
+    expect(report).toContain('Worker error: TypeError @ web-core-worker-chunk.js:3\n')
+    expect(report).not.toMatch(/fixture-user|fixture-credential|private|SyntaxError/)
   } finally { window.close() }
 })
 

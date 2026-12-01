@@ -157,6 +157,7 @@
       // even when the module graph or IndexedDB is unavailable.
       var marks = {}
       var bundleStatus = null
+      var workerErrors = {}
       var panel = null
       var firstGesture = null
       var firstGestureHitInput = false
@@ -185,6 +186,42 @@
       function workerFailed(role) {
         return (role + '-error') in marks || (role + '-message-error') in marks
           || (role + '-unhandled-rejection') in marks
+      }
+      function formatWorkerError(error) {
+        if (!error) return ''
+        var message = typeof error.message === 'string' ? error.message.split(/[\r\n]/, 1)[0] : ''
+        var named = /^(?:Uncaught (?:\(in promise\) )?)?([A-Za-z]+Error|DOMException):\s*(.*)$/.exec(message)
+        if (named) message = named[2]
+        var name = error.name || (named && named[1])
+        if (typeof name !== 'string' || !/^(?:Error|(?:Aggregate|Eval|Range|Reference|Syntax|Type|URI|Compile|Link|Runtime|Abort|DataClone|Encoding|InvalidState|Network|NotAllowed|NotSupported|QuotaExceeded|Security|Timeout)Error|DOMException)$/.test(name)) name = ''
+
+        // Exception messages can contain user data or arguments. Keep only
+        // recognized engine text with identifiers, plus a shipped source file.
+        var recognizedMessages = [
+          /^Can't find variable: [\w$]{1,32}$/,
+          /^[\w$]{1,32} is not defined$/,
+          /^(?:undefined|null) is not an object \(evaluating '[\w$.()]{1,100}'\)$/,
+          /^[\w$.]{1,100} is not a function(?:\. \(In '[\w$.()]{1,100}', '[\w$.]{1,100}' is undefined\))?$/,
+          /^Cannot read properties of (?:undefined|null) \(reading '[\w$]{1,32}'\)$/,
+          /^Unexpected token ['"]?[{}()[\];.,<>]['"]?$/,
+          /^(?:Failed to fetch|Load failed|Script error\.?)$/
+        ]
+        if (!recognizedMessages.some(function (pattern) { return pattern.test(message) })) message = ''
+
+        var shippedFile = /\/(?:web-core\/static\/js\/(?:async\/)?((?:client|lynx-core-chunk|web-core-(?:main-chunk|template-loader-thread|worker-chunk)|web-elements|legacy-wasm-js)\.js)|main\.lynx\.bundle\/+?(app-service\.js)|(main\.lynx\.bundle))(?::(\d{1,8})(?::(\d{1,8}))?)?(?=$|[\s)])/
+        var file = null
+        if (typeof error.filename === 'string' && error.filename) {
+          try { file = shippedFile.exec(new URL(error.filename, location.href).pathname) } catch (e) { /* invalid file URL */ }
+        }
+        var line = Number.isInteger(error.line) && error.line > 0 ? error.line : null
+        var column = Number.isInteger(error.column) && error.column > 0 ? error.column : null
+        if (!file && typeof error.stack === 'string') {
+          file = shippedFile.exec(error.stack)
+          line = file && file[4]
+          column = file && file[5]
+        }
+        var source = file ? (file[1] || file[2] || file[3]) + (line ? ':' + line + (column ? ':' + column : '') : '') : ''
+        return [name && message ? name + ': ' + message : name || message, source].filter(Boolean).join(' @ ')
       }
       function stage() {
         if ('first-content' in marks) {
@@ -253,16 +290,17 @@
         copy.textContent = local('复制诊断信息', 'Copy diagnostics')
         details.setAttribute('aria-label', copy.textContent)
         copy.onclick = function () {
-          // Export structured data only. Raw errors and resource URLs may include
-          // addresses or credentials and stay out of the shareable report.
+          var currentStage = stage()
           var report = [
             'Songloft Web startup',
-            'Stage: ' + stage(),
+            'Stage: ' + currentStage,
             'Browser: ' + navigator.userAgent,
             'Protocol: ' + location.protocol,
             'Secure context: ' + (window.isSecureContext === true)
           ]
           if (bundleStatus !== null) report.push('Bundle HTTP status: ' + bundleStatus)
+          var workerError = workerErrors[('first-content' in marks ? 'post-render-' : '') + currentStage]
+          if (workerError) report.push('Worker error: ' + workerError)
           if ('first-content' in marks) report.push('First gesture: ' + (firstGesture || 'not observed'))
           if (firstGestureHitInput) {
             report.push('First input focus: ' + ('first-gesture-input-focused' in marks ? 'observed' : 'not observed'))
@@ -306,10 +344,16 @@
         if (!info || !/^(?:bundle-(?:fetch-(?:start|ok|error)|decoded|decode-error)|(?:bundle|background)-worker-(?:created|ready|error|message-error|unhandled-rejection))$/.test(info.code)) return
         var app = document.getElementById('app')
         if (info.url && (!app || app.getAttribute('url') !== info.url)) return
-        if ('first-content' in marks) {
-          if (/^(?:bundle|background)-worker-(?:error|message-error|unhandled-rejection)$/.test(info.code)) {
-            mark('post-render-' + info.code)
+        var workerFailure = /^((?:bundle|background)-worker)-(?:error|message-error|unhandled-rejection)$/.exec(info.code)
+        if (workerFailure) {
+          var key = ('first-content' in marks ? 'post-render-' : '') + workerFailure[1] + '-error'
+          if (!workerErrors[key]) {
+            var summary = formatWorkerError(info.error)
+            if (summary) workerErrors[key] = summary
           }
+        }
+        if ('first-content' in marks) {
+          if (workerFailure) mark('post-render-' + info.code)
           return
         }
         var status = info.status

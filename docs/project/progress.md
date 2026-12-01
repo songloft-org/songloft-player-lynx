@@ -1,5 +1,25 @@
 # 进展与交接（PROGRESS）
 
+<a id="issue-601-web-worker-error-details"></a>
+
+## 2026-12-01 · #601 Web Worker 异常详情 / Web worker exception details
+
+含 `48c3c44` 的 dev 真机在首屏后 69 毫秒记录后台 Worker 未处理拒绝，随后首个指针事件命中应用。Worker 当时只发事件码，新候选把标准异常类型、常见引擎错误消息和可识别的随包脚本位置接入复制报告。原始堆栈、地址与任意错误文本不进入报告。 [真机日志](https://github.com/songloft-org/songloft/issues/601#issuecomment-7302110405) · [版本与诊断补充](https://github.com/songloft-org/songloft/issues/601#issuecomment-7302223289)
+
+The iPhone running the dev build with `48c3c44` recorded an unhandled background worker rejection 69 ms after first content. Its first pointer event reached the app. The worker previously sent only the event code. The candidate adds recognized exception types, common engine error messages, and shipped script locations to the copyable report. Raw stacks, addresses, and arbitrary error text stay out of the report. [Device log](https://github.com/songloft-org/songloft/issues/601#issuecomment-7302110405) · [Build and diagnostics follow-up](https://github.com/songloft-org/songloft/issues/601#issuecomment-7302223289)
+
+Lynx 基线 `7531a29243449584d9f7657bd5befe92cab9e442`，本地源码与测试 diff SHA-256 `e00901667cceb5d84f9fe13dce98b8774b6f83bf6bb6b9cee6bb03b3310d1e92`。Linux x86_64、Node 22.17.1。新增复制断言在基线因缺少 `Worker error` 行失败，候选 22 项定向测试通过。Web Core 首次应用、覆盖已打补丁的依赖、重复运行后得到相同产物。
+
+Lynx baseline `7531a29243449584d9f7657bd5befe92cab9e442`, local source and test diff SHA-256 `e00901667cceb5d84f9fe13dce98b8774b6f83bf6bb6b9cee6bb03b3310d1e92`. Linux x86_64, Node 22.17.1. The new copy assertions failed against the baseline because the `Worker error` line was missing. All 22 targeted tests passed on the candidate. Fresh, upgraded, and repeated Web Core patch applications yielded identical assets.
+
+`pnpm exec tsc -b`、`pnpm run build`、`pnpm run build:web`、内嵌打包和 95 项 `pnpm run test:release` 通过。Docker Chrome 121 打开实际产物，在首屏后让运行应用的 Worker 拒绝 Promise 或抛异常，再点击复制。内嵌版报告含 `ReferenceError`、错误消息和脚本行列，独立版报告保留 `TypeError` 与脚本行列并省略夹具任意文本。普通内嵌版访问首屏后面板保持收起。
+
+Type checking, the dual Lynx and Web build, standalone and embedded Web packaging, and all 95 release checks passed. Docker Chrome 121 rendered the built pages, triggered a rejection or thrown exception in the application worker after first content, and clicked Copy. The embedded report included the `ReferenceError`, message, and script line and column. The standalone report retained the `TypeError` and source location and omitted the fixture's arbitrary text. A regular visit to the embedded build kept the panel closed after first content.
+
+双产物构建后运行 `pnpm test`，3,981 项通过。Linux WebKit 15.4 在 HTTPS 下用相同两个产物再次触发运行中 Worker 的拒绝和抛错，点击复制后得到 WebKit 的缺失变量消息与脚本行列，普通抛错也保留了类型和位置。Not run：iPhone Safari 真机及报告人环境的原始异常复现。本次为本地诊断变更，待交付含该变更的包。
+
+All 3,981 Vitest tests passed after the dual build. Linux WebKit 15.4 over HTTPS repeated the live worker rejection and thrown exception on the two packages. Copy exported WebKit's missing-variable message and source line and column, plus the type and source location for the thrown error. Not run: iPhone Safari and reproduction of the original exception in the reporter's environment. The diagnostics change is local and awaits a build for the reporter.
+
 <a id="issue-601-web-login-interaction"></a>
 
 ## 2026-12-01 · #601 Web 登录页触摸 / Touch input on Web Login

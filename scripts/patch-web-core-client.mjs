@@ -104,27 +104,51 @@ function watchSongloftLayoutStyles(root, stylesheet) {
 `
 
 const WEB_CORE_JS = join('dist', 'client_prod', 'static', 'js')
+
+// Only send plain fields across the worker boundary. Rejection reasons may be
+// arbitrary objects, including values that cannot be cloned or have getters.
+function readSongloftWorkerError(reason, event) {
+  const text = (value, limit) => typeof value === 'string' ? value.slice(0, limit) : undefined
+  const detail = event ? {
+    message: text(event.message, 512),
+    filename: text(event.filename, 2048),
+    line: event.lineno,
+    column: event.colno,
+  } : { message: text(reason, 512) }
+  try {
+    if (reason instanceof Error || reason instanceof DOMException) {
+      detail.name = text(reason.name, 64)
+      detail.message = text(reason.message, 512) || detail.message
+      detail.stack = text(reason.stack, 4096)
+    }
+  } catch { /* keep the browser event fields when an error getter throws */ }
+  return detail
+}
+
 const START_OBSERVED_WORKER = `function startObservedSongloftWorker(url, options, role) {
-  function report(code, url, status) {
+  const readError = ${readSongloftWorkerError};
+  function report(code, url, status, error) {
     window.dispatchEvent(new CustomEvent('songloft-web-startup', {
-      detail: { code, url, status },
+      detail: { code, url, status, error },
     }));
   }
   let worker;
   try {
     worker = new Worker(url, options);
   } catch (error) {
-    report(role + '-error');
+    report(role + '-error', undefined, undefined, readError(error));
     throw error;
   }
   report(role + '-created');
-  worker.addEventListener('error', () => report(role + '-error'));
+  worker.addEventListener('error', (event) => {
+    report(role + '-error', undefined, undefined, readError(event.error, event));
+  });
   worker.addEventListener('messageerror', () => report(role + '-message-error'));
   worker.addEventListener('message', ({ data }) => {
     if (!data) return;
     if (data.songloftStartup) {
       report(data.songloftStartup === 'unhandled-rejection'
-        ? role + '-unhandled-rejection' : data.songloftStartup, data.url, data.status);
+        ? role + '-unhandled-rejection' : data.songloftStartup, data.url, data.status, data.error);
     } else if (role === 'bundle-worker') {
       if (data.type === 'ready') report('bundle-worker-ready');
       if (data.type === 'done') report('bundle-decoded', data.url);
@@ -133,12 +157,26 @@ const START_OBSERVED_WORKER = `function startObservedSongloftWorker(url, options
   return worker;
 }`
 
+const PREVIOUS_WORKER_OBSERVER = {
+  from: /function startObservedSongloftWorker\(url, options, role\) \{\n  function report\(code, url, status\) \{[\s\S]*?\n\}/,
+  to: START_OBSERVED_WORKER,
+}
+
 // Worker rejections do not propagate to the document's unhandledrejection handler.
 const OBSERVE_WORKER_REJECTIONS = `
+self.addEventListener('unhandledrejection', (event) => {
+  const readError = ${readSongloftWorkerError};
+  self.postMessage({ songloftStartup: 'unhandled-rejection', error: readError(event.reason) });
+});
+`
+const PREVIOUS_REJECTION_OBSERVER = {
+  from: `
 self.addEventListener('unhandledrejection', () => {
   self.postMessage({ songloftStartup: 'unhandled-rejection' });
 });
-`
+`,
+  to: OBSERVE_WORKER_REJECTIONS,
+}
 
 // Safari added class static initialization blocks in 16.4. The background
 // runtime uses them for simple assignments that can be expressed as fields.
@@ -163,19 +201,22 @@ const REPLACEMENTS = [
   })),
   {
     file: join(WEB_CORE_JS, 'client.js'),
-    marker: 'startObservedSongloftWorker',
+    marker: 'function report(code, url, status, error)',
+    previous: PREVIOUS_WORKER_OBSERVER,
     oldText: 'new Worker(new URL(r.p+r.u("d"),r.b),Object.assign({},{type:"module"},{type:"module"}))',
     newText: `(${START_OBSERVED_WORKER})(new URL(r.p+r.u("d"),r.b), { type: 'module' }, 'bundle-worker')`,
   },
   {
     file: join(WEB_CORE_JS, 'async', 'web-core-main-chunk.js'),
-    marker: 'startObservedSongloftWorker',
+    marker: 'function report(code, url, status, error)',
+    previous: PREVIOUS_WORKER_OBSERVER,
     oldText: 'new Worker(new URL(n.p+n.u("t"),n.b),Object.assign({},{type:"module",name:"lynx-bg"},{type:"module"}))',
     newText: `(${START_OBSERVED_WORKER})(new URL(n.p+n.u("t"),n.b), { type: 'module', name: 'lynx-bg' }, 'background-worker')`,
   },
   {
     file: join(WEB_CORE_JS, 'async', 'web-core-template-loader-thread.js'),
-    marker: 'songloftStartup',
+    marker: 'error: readError(event.reason)',
+    previous: PREVIOUS_REJECTION_OBSERVER,
     oldText: 'var b=u("C");await b;',
     newText: `${OBSERVE_WORKER_REJECTIONS}var b=u("C");await b;`,
   },
@@ -208,7 +249,8 @@ const REPLACEMENTS = [
   },
   {
     file: join(WEB_CORE_JS, 'async', 'web-core-worker-chunk.js'),
-    marker: "'background-worker-ready'",
+    marker: 'error: readError(event.reason)',
+    previous: PREVIOUS_REJECTION_OBSERVER,
     oldText: 'i("Tw");',
     newText: `${OBSERVE_WORKER_REJECTIONS}i("Tw");
 self.postMessage({ songloftStartup: 'background-worker-ready' });`,
@@ -315,7 +357,7 @@ self.postMessage({ songloftStartup: 'background-worker-ready' });`,
 ]
 
 let failures = 0
-for (const { file, marker, oldText, newText } of REPLACEMENTS) {
+for (const { file, marker, oldText, newText, previous } of REPLACEMENTS) {
   const filePath = join(webCoreDir, file)
   if (!existsSync(filePath)) {
     console.log(`[patch-web-core-client] ${file} not found, skipping`)
@@ -326,14 +368,16 @@ for (const { file, marker, oldText, newText } of REPLACEMENTS) {
     console.log(`[patch-web-core-client] ${file}: already patched`)
     continue
   }
-  if (!content.includes(oldText)) {
+  let patched = previous ? content.replace(previous.from, () => previous.to) : content
+  if (patched === content) patched = content.replace(oldText, () => newText)
+  if (patched === content) {
     // A web-core upgrade renamed the minified identifiers: fail loudly rather
     // than ship the unpatched bundle and let the bug resurface at runtime.
     console.error(`[patch-web-core-client] Unexpected: pattern not found in ${file}`)
     failures++
     continue
   }
-  writeFileSync(filePath, content.replace(oldText, newText))
+  writeFileSync(filePath, patched)
   console.log(`[patch-web-core-client] ${file}: patched`)
 }
 

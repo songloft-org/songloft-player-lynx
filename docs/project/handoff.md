@@ -8,6 +8,8 @@
 
 报告人在包含 `c8601e4` 的 dev 版上确认 iOS 15.4 Safari 能显示登录页，输入和按钮仍无响应。Linux WebKit 15.4 的 HTTPS 环境能触摸聚焦、勾选协议并登录成功。宿主页现支持通过 `?startup-diagnostics=1` 复制首屏后的手势、输入焦点及 Worker 异常。真机原因待取证。[验证记录](progress.md#issue-601-web-login-interaction)
 
+含 `48c3c44` 的 dev 真机报告在首屏后 69 毫秒记录后台 Worker 的未处理拒绝。原有上报只有阶段码。本地候选在 `Worker error` 行附上可识别的异常类型、引擎消息与随包脚本位置，待发布后收集真机异常。[验证记录](progress.md#issue-601-web-worker-error-details)
+
 ## 2026-11-30 · #601 Web 启动白屏
 
 缺少可构造样式表的浏览器改用普通样式节点。首屏等待超过 8 秒可查看阶段码并复制诊断。局域网 HTTP 的浏览器验收已运行，报告人的 iPhone 待复测。[验证记录](progress.md#issue-601-web-startup)

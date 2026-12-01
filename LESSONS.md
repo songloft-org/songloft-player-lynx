@@ -20,6 +20,7 @@
 - Linux WebKit 15.4 在 HTTPS 下复现了 #601 跟进报告。主线程已就绪，bundle 返回 200 并解码完成，但独立的 `lynx-core-chunk.js` 含 class 静态初始化块，后台 Worker 解析失败。[真机报告](https://github.com/songloft-org/songloft/issues/601#issuecomment-7274788263)
 - 同时核对构建产物中的应用 bundle 和运行时分块。将这 8 处单一赋值改为静态字段，Linux WebKit 15.4 的独立部署恢复登录页。诊断复用真实 Worker 请求，分别记录请求、解码与 Worker 错误。Seen 1× (2026-11-30)。[WebKit 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/)
 - 同一 Issue 的真机复测发现登录页能渲染时仍可能无法操作。旧引擎验收要用实际手势验证输入框焦点、协议勾选和登录请求。Linux WebKit 15.4 在 `b551a669` 上完成这三个动作，iPhone 仍需单独取证。[交互验证](docs/project/progress.md#issue-601-web-login-interaction)
+- 真机在含 `48c3c44` 的版本复制了首屏后拒绝标记，Worker 当时只发送阶段码，异常详情无法回传。验证诊断时，在实际 Worker 中触发拒绝并点击复制，检查报告有可定位的异常字段且省略任意文本和地址。此项属于同一次 #601 调查。[异常详情验证](docs/project/progress.md#issue-601-web-worker-error-details)
 
 ### 路由返回策略只依赖纯导航数据
 
