@@ -11,6 +11,7 @@ import { releaseAllPluginFrames, releasePluginFrame } from '../domain/plugin-fra
 
 const h = vi.hoisted(() => ({
   location: { pathname: '/plugin/bili', search: { tab: true } },
+  pendingPath: '',
   web: false,
   plugins: [
     {
@@ -26,8 +27,15 @@ const h = vi.hoisted(() => ({
   disposed: 0,
 }))
 vi.mock('@tanstack/react-router', () => ({
+  useMatches: ({ select }: { select: (matches: unknown[]) => unknown }) => select([h.location]),
+  useNavigate: () => vi.fn(),
+  Outlet: () => (
+    <view data-testid="routed-page">
+      {h.location.pathname.startsWith('/plugin/') ? <PluginWebViewPage /> : null}
+    </view>
+  ),
   useRouterState: ({ select }: { select: (s: unknown) => unknown }) =>
-    select({ location: h.location }),
+    select({ location: h.pendingPath ? { pathname: h.pendingPath, search: {} } : h.location }),
   useParams: () => ({ entryPath: h.location.pathname.split('/')[2] }),
   useSearch: () => h.location.search,
 }))
@@ -41,8 +49,21 @@ vi.mock('../../../native/web-platform.js', () => ({
   isWebPlatform: () => h.web,
 }))
 vi.mock('../data/jsplugin-query.js', () => ({
+  usePluginPlayerBar: () => false,
   usePluginsQuery: () => ({ data: { plugins: h.plugins } }),
 }))
+vi.mock('../index.js', () => ({
+  useShellNavTabs: () => ({ data: { pluginTabs: h.tabs } }),
+  PluginTabIcon: () => null,
+}))
+vi.mock('../../player/widgets/MiniPlayer.js', () => ({ MiniPlayer: () => null }))
+vi.mock('../../player/widgets/PlaylistDrawer.js', () => ({ PlaylistDrawer: () => null }))
+vi.mock('../../player/store/index.js', async (original) => {
+  const { makePlayerStoreMock } = await import('../../../__tests__/_render-mocks.js')
+  return makePlayerStoreMock(await original<typeof import('../../player/store/index.js')>(), {
+    closePlaylistDrawer: vi.fn(),
+  })
+})
 vi.mock('../widgets/LynxPluginFrame.js', () => ({
   LynxPluginFrame: function Frame({
     entryPath,
@@ -79,6 +100,7 @@ vi.mock('../widgets/LynxPluginFrame.js', () => ({
 }))
 const { RetainedPluginTabs } = await import('../widgets/RetainedPluginTabs.js')
 const { PluginWebViewPage } = await import('../pages/PluginWebViewPage.js')
+const { ShellLayout } = await import('../../../shared/layouts/ShellLayout.js')
 let result: ReturnType<typeof render>
 const queries = () => getQueriesForElement(result.container)
 beforeEach(() => {
@@ -87,6 +109,7 @@ beforeEach(() => {
   } as unknown as ReturnType<typeof lynx.createSelectorQuery>)
   h.location = { pathname: '/plugin/bili', search: { tab: true } }
   h.web = false
+  h.pendingPath = ''
   h.tabs = [{ entryPath: 'bili' }]
   h.mounted = 0
   h.disposed = 0
@@ -106,7 +129,7 @@ afterEach(() => {
 })
 function page() {
   return (
-    <RetainedPluginTabs pluginTabs={h.tabs}>
+    <RetainedPluginTabs location={h.location} pluginTabs={h.tabs}>
       <view data-testid="outlet" />
       {h.plugins[0]?.renderEngine === 'webview' && h.location.pathname.startsWith('/plugin/')
         ? <PluginWebViewPage /> : null}
@@ -238,4 +261,39 @@ test('removed, released and updated HTML tabs are recreated on their next visit'
     expect(next).not.toBe(frame)
     frame = next
   }
+})
+
+test('the full-screen lyrics round-trip keeps the mobile HTML WebView and renders one routed page', async () => {
+  h.plugins[0]!.renderEngine = 'webview'
+  result = render(<ShellLayout />)
+  await act(async () => { await Promise.resolve() })
+  const frame = queries().getByTestId('plugin-webview-frame')
+  const navigate = async (pathname: string, tab = false) => {
+    // TanStack publishes the destination URL before Outlet commits its match.
+    await act(async () => {
+      h.pendingPath = pathname
+      result.rerender(<ShellLayout />)
+    })
+    expect(queries().getAllByTestId('plugin-webview-frame')).toEqual([frame])
+    await act(async () => {
+      h.pendingPath = ''
+      h.location = { pathname, search: { tab } }
+      result.rerender(<ShellLayout />)
+    })
+    expect(queries().getAllByTestId('routed-page')).toHaveLength(1)
+  }
+  for (const pathname of ['/player', '/player/lyrics/adjust', '/player']) {
+    await navigate(pathname)
+    expect(queries().getByTestId('shell-root').style.display).toBe('none')
+    expect(queries().getByTestId('shell-root').contains(queries().getByTestId('routed-page'))).toBe(false)
+    expect(queries().getByTestId('plugin-webview-frame')).toBe(frame)
+    expect(queries().getByTestId('retained-plugin-bili').style.display).toBe('none')
+  }
+  await navigate('/plugin/bili', true)
+  expect(queries().getByTestId('retained-plugin-bili').style.display).toBe('flex')
+  expect(queries().getByTestId('plugin-webview-frame')).toBe(frame)
+  await navigate('/player')
+  await act(async () => { releaseAllPluginFrames() })
+  expect(queries().queryByTestId('shell-root')).toBeNull()
+  expect(queries().getByTestId('routed-page')).toBeTruthy()
 })

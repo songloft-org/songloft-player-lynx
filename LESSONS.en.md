@@ -3,6 +3,7 @@
 ### Verify both native HTML plugin entries with document IDs
 
 - A navigation tab and a home-grid page can share a plugin path. Include the entry type when deciding which WebView is visible. Assign an ID to each uncached test document and read its counter and scroll offset on touch to verify reloads, hit testing and isolation. On Android 14 the tab kept document 3 and the home grid used document 4. Seen 1× (2026-12-02). [Verification](docs/project/progress.md#mobile-html-plugin-tabs)
+- Count document requests when opening full-screen lyrics. An intermediate fix preserved the original document and scroll offset, yet briefly created a second WebView because the destination URL changed before the displayed route. Derive player placement and plugin ownership from the match displayed by the outlet. [Lyrics round-trip](docs/project/progress.md#mobile-html-plugin-player)
 
 ### Check for overlap while dragging across sortable groups
 

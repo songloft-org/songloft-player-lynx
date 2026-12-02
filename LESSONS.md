@@ -3,6 +3,7 @@
 ### 用文档编号验证原生 HTML 插件的两个入口
 
 - 同一个插件路径既可以是导航 Tab，也可以是首页网格页。决定哪个 WebView 可见时要同时检查入口类型。对无缓存的测试页逐次编号，点击时读回计数和滚动位置，可同时检查重载、触摸命中及两个入口的隔离。Android 14 模拟器上 Tab 往返始终命中文档 3，网格命中文档 4。Seen 1×（2026-12-02）。[验证记录](docs/project/progress.md#mobile-html-plugin-tabs)
+- 全屏歌词往返还要统计文档请求总数。第一次修正保住了原文档和滚动位置，但导航开始时 URL 先于页面切换，临时创建了第二个 WebView。播放器位置和插件归属都应读取 Outlet 当前匹配的页面。[歌词往返验证](docs/project/progress.md#mobile-html-plugin-player)
 
 ### 分组排序要检查拖动中的跨组覆盖
 

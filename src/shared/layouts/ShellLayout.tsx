@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore, useState } from '@lynx-js/react'
-import { Navigate, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
+import { Navigate, Outlet, useMatches, useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { appConfig, hostAssetUrl } from '../../core/config/app-config.js'
 import { isWebPlatform } from '../../native/web-platform.js'
@@ -26,6 +26,7 @@ import {
 import { MoreTabsSheet } from '../nav/MoreTabsSheet.js'
 import { StartupPluginFailure } from '../nav/startup-plugin.js'
 import { activeNavPath, getShellWidth, setLastContentLocation, setLastShellLocation, setNavPaths, setShellWidth, showsMiniPlayer, subscribeShellWidth } from '../nav/shell-navigation.js'
+import type { ContentLocation } from '../nav/shell-navigation.js'
 import { usePluginPlayerBar } from '../../features/jsplugin/data/jsplugin-query.js'
 import { PlaylistDrawer } from '../../features/player/widgets/PlaylistDrawer.js'
 import { getIsScrolled, subscribeIsScrolled } from '../nav/scroll-visibility.js'
@@ -52,6 +53,26 @@ import './ShellLayout.css'
  * - Renders the active child route through `<Outlet />`.
  */
 export function ShellLayout() {
+  // The URL changes before Outlet switches its matched page. Use the committed
+  // match for both placement and frame ownership throughout the transition.
+  const location = useMatches({ select: matches => matches[matches.length - 1]! })
+  const playerOpen = location.pathname === '/player' || location.pathname.startsWith('/player/')
+  const [hasHtmlTabs, setHasHtmlTabs] = useState(false)
+  return (
+    <>
+      {(!playerOpen || hasHtmlTabs) && (
+        <NavigationShell location={location} hidden={playerOpen} onHtmlTabsChange={setHasHtmlTabs} />
+      )}
+      {playerOpen && <Outlet />}
+    </>
+  )
+}
+
+function NavigationShell({ location, hidden, onHtmlTabsChange }: {
+  location: ContentLocation
+  hidden: boolean
+  onHtmlTabsChange: (hasTabs: boolean) => void
+}) {
   const navigate = useNavigate()
   // CSS variables inherit automatically; concrete SVG colours need this owner
   // to render again even when its route/children remain unchanged.
@@ -59,9 +80,8 @@ export function ShellLayout() {
   useSyncExternalStore(subscribeActiveThemePack, getActiveThemePack)
   const capsuleMaterialStyle = useCapsuleMaterialStyle()
   const { t } = useTranslation()
-  // Seed the breakpoint from the shell-width cache so a remount (returning
-  // from the chrome-less `/player` route, which sits outside `shellRoute` and
-  // unmounts this layout) paints the correct layout on frame 1. Without the
+  // Seed the breakpoint from the shell-width cache so a remount after the
+  // chrome-less `/player` route paints the correct layout on frame 1. Without the
   // seed, `useBreakpoint(0, ...)` starts at width 0 → `mobile` → the first
   // frame paints a narrow bottom bar, and only after the async
   // `boundingClientRect` measurement lands does it switch to the wide side
@@ -76,14 +96,10 @@ export function ShellLayout() {
   // cross-layer store because the scroller is in the page the shell renders via
   // `<Outlet />`, not a child the shell can reach through props.
   const scrolled = useSyncExternalStore(subscribeIsScrolled, getIsScrolled)
-  // Rail collapse (wide only). Subscribed rather than lifted into this
-  // component's state because the shell unmounts on `/player` and remounts on
-  // close — the module-level store is what survives that round-trip with the
-  // same anti-flash reasoning as `cachedWidth` above.
+  // Restore rail collapse on remount alongside the cached width.
   const railCollapsed = useSyncExternalStore(subscribeRailCollapsed, getRailCollapsed)
   const { width, breakpoint, isWide, onLayoutChange } = useBreakpoint(cachedWidth, '.shell')
-  const pathname = useRouterState({ select: s => s.location.pathname })
-  const search = useRouterState({ select: s => s.location.search })
+  const { pathname, search } = location
   const launchSearch = search as { launch?: true; after?: string } | undefined
   const startupPlugin = useRef<string | null>(null)
   startupPlugin.current = launchSearch?.launch && pathname.startsWith('/plugin/') ? pathname : null
@@ -111,7 +127,7 @@ export function ShellLayout() {
     return () => { delete obj.setShowMoreTabs }
   }, [])
   const launch = pathname === '/' && (launchSearch?.launch || shellTabs.data?.showHome === false)
-  if (shellTabs.isRestoring || (launch && shellTabs.isResolvingStart)) return <SplashScreen />
+  if (shellTabs.isRestoring || (launch && shellTabs.isResolvingStart)) return hidden ? null : <SplashScreen />
 
   const destinations = buildNavDestinations(
     shellTabs.data?.showLibrary ?? true,
@@ -145,12 +161,12 @@ export function ShellLayout() {
 
   // Written during render, matching how `LibraryPage` records its search — the
   // shell re-renders on every navigation, so there is nothing an effect would add.
-  setLastShellLocation(pathname)
-  // Chrome-less pages (/player) don't render this shell, so this stays at the
-  // last real content page — the place the player's back/close should return to.
-  setLastContentLocation({ pathname, search: search as Record<string, unknown> })
-  setNavPaths(navPaths)
-  setShellWidth(width)
+  if (!hidden) {
+    setLastShellLocation(pathname)
+    setLastContentLocation({ pathname, search })
+    setNavPaths(navPaths)
+    setShellWidth(width)
+  }
 
   // Which tab is lit. Matched by ownership, not equality — otherwise every
   // sub-page (Settings → Plugins, a library category, a playlist) leaves the
@@ -268,10 +284,11 @@ export function ShellLayout() {
         ? `shell shell--wide${railCollapsed ? ' shell--rail-collapsed' : ''}`
         : `shell shell--narrow${withMini ? ' shell--with-mini' : ''}${scrolled ? ' shell--scrolled' : ''}`}
       data-testid='shell-root'
+      style={hidden ? { display: 'none' } : undefined}
       bindlayoutchange={onLayoutChange}
       data-breakpoint={breakpoint}
     >
-      {isWide
+      {isWide && !hidden
         ? (
           <view className='shell__rail'>
             {/* Fixed-geometry column. The rail's own width animates and only its
@@ -334,16 +351,23 @@ export function ShellLayout() {
       <view className='shell__content'>
         <view className='shell__body' id='songloft-backdrop' flatten={false}>
           <StartupPluginFailure.Provider value={onStartupPluginFailed}>
-            <RetainedPluginTabs pluginTabs={shellTabs.data?.pluginTabs}><Outlet /></RetainedPluginTabs>
+            <RetainedPluginTabs
+              location={location}
+              pluginTabs={shellTabs.data?.pluginTabs}
+              playerOpen={hidden}
+              onHtmlTabsChange={onHtmlTabsChange}
+            >
+              {hidden ? null : <Outlet />}
+            </RetainedPluginTabs>
           </StartupPluginFailure.Provider>
         </view>
 
         {/* The mini-player owns its queue drawer when mounted. A plugin can
             also open the drawer without opting into the bar. */}
-        {showMiniPlayer ? <MiniPlayer /> : null}
+        {showMiniPlayer && !hidden ? <MiniPlayer /> : null}
         {isPluginPage && !withMini ? <PlaylistDrawer /> : null}
 
-        {isWide
+        {isWide || hidden
           ? null
           : (
             <view className='shell__bottombar'>
@@ -364,7 +388,7 @@ export function ShellLayout() {
           lifecycle both live here (logout unmounts the shell and closes the
           sheet with it). Renders only on narrow layouts: the wide rail never
           folds, so it has no overflow to show. */}
-      {isWide
+      {isWide || hidden
         ? null
         : (
           <MoreTabsSheet

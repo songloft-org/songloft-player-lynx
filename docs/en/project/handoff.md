@@ -2,7 +2,7 @@
 
 ## 2026-12-02 · Mobile HTML plugin tabs
 
-The native shell retains visited HTML plugin tabs. The home grid opens an independent page. An Android 14 emulator verified both entry points, touch input, and scroll restoration. Device verification remains pending on iOS and HarmonyOS. [Verification](../../project/progress.md#mobile-html-plugin-tabs)
+The reporter confirmed normal tab switching on iOS and observed a reload when returning from lyrics. The full-screen player and plugin now share a layout route that keeps visited mobile HTML tabs mounted during playback navigation. The home grid continues to open an independent page. The lyrics round-trip still needs verification on iOS and HarmonyOS devices. [Verification](../../project/progress.md#mobile-html-plugin-player)
 
 ## 2026-12-02 · #601 Web login control registration
 

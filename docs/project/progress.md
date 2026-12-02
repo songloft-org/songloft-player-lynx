@@ -1,5 +1,23 @@
 # 进展与交接（PROGRESS）
 
+<a id="mobile-html-plugin-player"></a>
+
+## 2026-12-02 · 从歌词页返回 HTML 插件 Tab / Returning to an HTML plugin tab from lyrics
+
+在 Lynx 客户端 `032b43bd`，底栏切换保留 WebView，但进入全屏播放器会卸载其所在的 Shell。[iOS 跟进反馈](https://github.com/songloft-org/songloft-player-lynx/issues/23#issuecomment-7334236485)
+
+播放器及其子页现在与插件 Tab 共用布局路由。仅当已访问的移动 HTML Tab 仍需要保留时，全屏页旁边才会挂载隐藏的导航布局。关闭和系统返回仍使用原有来源页记录，登录页及离线设备缓存页位于此布局之外。
+
+The reporter confirmed tab switching on iOS at `032b43bd`. Opening the full-screen player still unmounted the layout that owned the WebView. The player and its subpages now share a layout route with plugin tabs. A visited mobile HTML tab keeps its hidden navigation layout mounted beside the full-screen page. Closing the player uses the recorded source page. Login and offline device cache remain outside this layout.
+
+Android 14 x86_64 模拟器验证了实际点击。测试插件每次请求 HTML 都分配新文档编号，响应使用 `Cache-Control: no-store`。第一次修正虽能保留原文档，打开播放器时仍会额外请求一个文档。最终版使用 Outlet 已匹配的页面决定 WebView 归属。点迷你播放器、滑到歌词页再点关闭，以及使用系统返回键，均回到 `/plugin/verify?tab=true`。三次往返始终命中文档 2，点击计数从 1 递增到 4，滚动位置保持在 136 CSS 像素，期间新增 HTML 请求为零。
+
+On an Android 14 x86_64 emulator, the fixture assigned a document ID to each uncached HTML request. An intermediate change preserved the original document but made an extra request on opening the player. The final build uses the outlet's committed match for frame ownership. Tapping the mini-player, swiping to lyrics and tapping Close, as well as using system Back, returned to the original plugin tab. Across three round-trips the touch counter advanced from 1 to 4 in document 2 at a scroll offset of 136 CSS pixels. No additional HTML document was requested.
+
+Linux x86_64，Node 22.17.1。基线 `032b43bd` 上新增的路由和组件回归均按预期失败。源码与测试的 `git diff -- src` SHA-256 为 `408aae4750cd18e08cbee1a45944f330af5f2b6d1e84b1a170759a8b18adbfe9`。最终 `pnpm exec tsc -b`、`pnpm run build`（Lynx/Web）及 `pnpm test --maxWorkers=4`（381 个文件、3,987 项）通过。设备验证使用本次测试 bundle 和已有 Debug 宿主，回读 APK 的 SHA-256 为 `8a80a6aa6dd32db3d022de740d6044b7313736da0ee69ad8bcfca1165ce46c19`。模拟器宿主进程曾崩溃，最终实测使用 swangle 重新启动完成。Not run：iOS、HarmonyOS 设备。
+
+Both route and component regressions failed against the baseline. The source diff and installed debug APK are identified above. The type check, production Lynx/Web build and all 3,987 tests passed. After emulator process crashes, the device run completed using the swangle renderer. Device checks on iOS and HarmonyOS remain outstanding.
+
 <a id="mobile-html-plugin-tabs"></a>
 
 ## 2026-12-02 · 原生 HTML 插件 Tab / Mobile HTML plugin tabs

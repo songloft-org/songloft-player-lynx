@@ -2,7 +2,7 @@
 
 ## 2026-12-02 · 移动 HTML 插件 Tab
 
-原生 Shell 已保留已访问的 HTML 插件 Tab，首页网格仍打开独立页面。Android 14 模拟器验证了两种入口、真实点击和滚动恢复。iOS 与 HarmonyOS 仍待设备验证。[验证记录](progress.md#mobile-html-plugin-tabs)
+报告人已在 iOS 确认普通 Tab 切换保留 HTML 插件状态，并反馈打开歌词页再返回会重载。全屏播放器与插件现在共享同一层路由，已访问的移动 HTML Tab 在播放器打开期间保持挂载。首页网格继续打开独立页面。歌词往返仍待 iOS 和 HarmonyOS 设备复验。[验证记录](progress.md#mobile-html-plugin-player)
 
 ## 2026-12-02 · #601 Web 登录控件注册
 

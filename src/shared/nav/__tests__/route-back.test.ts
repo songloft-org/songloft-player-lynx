@@ -75,6 +75,15 @@ beforeEach(() => {
 afterEach(() => resetBackRouterForTests())
 
 describe('plugins opened from the installed list', () => {
+  test('the plugin tab and full-screen player share their layout until the user leaves the session', () => {
+    const layout = router.routesByPath['/plugin/$entryPath'].parentRoute
+    for (const path of ['/player', '/player/lyrics/adjust', '/player/eq', '/player/dlna', '/player/video'] as const) {
+      expect(router.routesByPath[path].parentRoute?.id).toBe(layout?.id)
+    }
+    expect(router.routesByPath['/login'].parentRoute?.id).not.toBe(layout?.id)
+    expect(router.routesByPath['/device-cache'].parentRoute?.id).not.toBe(layout?.id)
+  })
+
   test('the plugin route keeps the manager source and ignores arbitrary return targets', () => {
     const route = Object.values(router.routesById).find((r) => r.fullPath === '/plugin/$entryPath')!
     const validate = route.options.validateSearch as (search: Record<string, unknown>) => unknown

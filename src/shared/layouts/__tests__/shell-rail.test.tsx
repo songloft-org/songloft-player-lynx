@@ -41,10 +41,10 @@ vi.mock('react-i18next', async () =>
 )
 
 vi.mock('@tanstack/react-router', () => ({
+  useMatches: ({ select }: { select: (matches: unknown[]) => unknown }) =>
+    select([{ pathname: '/', search: {} }]),
   Outlet: () => <view data-testid='shell-outlet' />,
   useNavigate: () => vi.fn(),
-  useRouterState: ({ select }: { select: (s: unknown) => unknown }) =>
-    select({ location: { pathname: '/' } }),
 }))
 
 // Wide layout: the shell renders the rail, never the bottom bar / More sheet.

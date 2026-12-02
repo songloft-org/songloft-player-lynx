@@ -9,8 +9,8 @@ import type { PluginTabEntry } from '../../../features/jsplugin/data/tab-config.
 /**
  * The anti-flash seed for the shell itself (songloft-player-lynx#6).
  *
- * `/player` is a chrome-less route outside `shellRoute`, so opening the
- * full-screen player unmounts `ShellLayout` and closing it remounts the shell.
+ * Without retained mobile HTML tabs, opening the full-screen player unmounts
+ * the navigation shell and closing the player remounts it.
  * On remount, `useBreakpoint(0, '.shell')` used to start at width 0 → `mobile`
  * → the first frame painted a narrow bottom bar; only after the async
  * `boundingClientRect` measurement landed did it switch to the wide side rail
@@ -51,10 +51,10 @@ vi.mock('react-i18next', async () =>
 )
 
 vi.mock('@tanstack/react-router', () => ({
+  useMatches: ({ select }: { select: (matches: unknown[]) => unknown }) =>
+    select([{ pathname: '/', search: {} }]),
   Outlet: () => <view data-testid='shell-outlet' />,
   useNavigate: () => vi.fn(),
-  useRouterState: ({ select }: { select: (s: unknown) => unknown }) =>
-    select({ location: { pathname: '/' } }),
 }))
 
 const { ShellLayout } = await import('../ShellLayout.js')

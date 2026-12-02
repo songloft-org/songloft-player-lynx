@@ -5,11 +5,11 @@ import {
   useState,
   type ReactNode,
 } from '@lynx-js/react'
-import { useRouterState } from '@tanstack/react-router'
 import { appConfig } from '../../../core/config/app-config.js'
 import { desktopConfig } from '../../../desktop/client.js'
 import { DesktopHtmlPluginFrame } from '../../../desktop/HtmlPluginFrame.js'
 import { isWebPlatform } from '../../../native/web-platform.js'
+import type { ContentLocation } from '../../../shared/nav/shell-navigation.js'
 import { usePluginsQuery } from '../data/jsplugin-query.js'
 import { subscribePluginFrameRelease } from '../domain/plugin-frame-release.js'
 import { HtmlPluginFrame } from './HtmlPluginFrame.js'
@@ -21,8 +21,11 @@ const ManagedTabs = createContext(false)
 export const useRetainedPluginTabs = () => useContext(ManagedTabs)
 
 interface RetainedTabsProps {
+  location: ContentLocation
   children: ReactNode
   pluginTabs: ReadonlyArray<{ entryPath: string }> | undefined
+  playerOpen?: boolean
+  onHtmlTabsChange?: (hasTabs: boolean) => void
 }
 
 export function RetainedPluginTabs(props: RetainedTabsProps) {
@@ -31,8 +34,7 @@ export function RetainedPluginTabs(props: RetainedTabsProps) {
   return <NativePluginTabs key={server} {...props} />
 }
 
-function NativePluginTabs({ children, pluginTabs }: RetainedTabsProps) {
-  const location = useRouterState({ select: (s) => s.location })
+function NativePluginTabs({ children, location, pluginTabs, playerOpen, onHtmlTabsChange }: RetainedTabsProps) {
   const { data, isPending } = usePluginsQuery()
   const match = /^\/plugin\/([^/]+)$/.exec(location.pathname)
   const entry = match ? decodeURIComponent(match[1]!) : ''
@@ -42,6 +44,7 @@ function NativePluginTabs({ children, pluginTabs }: RetainedTabsProps) {
     const path = plugin.entryPath
     if (!plugin.isActive || !path) return []
     const mobileHtml = !desktop && plugin.renderEngine !== 'lynx'
+    if (playerOpen && !mobileHtml) return []
     if (mobileHtml && !pluginTabs?.some(tab => tab.entryPath === path)) return []
     const key = JSON.stringify([plugin.id, path, plugin.renderEngine, plugin.version, plugin.updatedAt])
     return [{ path, key, mobileHtml, plugin }]
@@ -51,6 +54,11 @@ function NativePluginTabs({ children, pluginTabs }: RetainedTabsProps) {
   const currentPath = current?.path
   const [visits, setVisits] = useState<Array<{ path: string; key: string; tab: boolean }>>([])
   const eligibleKeys = JSON.stringify(eligible.map(item => item.key))
+  const hasHtmlTabs = eligible.some(item => item.mobileHtml && visits.some(visit => visit.key === item.key))
+  useEffect(() => {
+    onHtmlTabsChange?.(hasHtmlTabs)
+    return () => onHtmlTabsChange?.(false)
+  }, [hasHtmlTabs, onHtmlTabsChange])
 
   // Forget removed or replaced instances, including while their tab is hidden.
   useEffect(() => {
