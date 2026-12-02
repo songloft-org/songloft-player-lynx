@@ -182,6 +182,7 @@ vi.mock('../../player/store/index.js', () => {
 })
 
 const { PluginWebViewPage } = await import('../pages/PluginWebViewPage.js')
+const { HtmlPluginFrame } = await import('../widgets/HtmlPluginFrame.js')
 const { APP_RESUMED_EVENT } = await import('../../../native/app-lifecycle.js')
 
 /** The last registered non-null bridge handlers (the page's live set). */
@@ -283,6 +284,63 @@ test('Web iframe pages leave browser visibility handling to the iframe', async (
   host.resume()
   expect(host.listeners.size).toBe(0)
   expect(host.invoke).not.toHaveBeenCalled()
+})
+
+test('a retained WebView retries a failed first load on its next visit', async () => {
+  h.isWeb = false
+  nativeHost()
+  const frame = (active: boolean) => <HtmlPluginFrame entryPath="lx" isTabEntry active={active} />
+  const result = render(frame(true))
+  await act(async () => { await Promise.resolve() })
+  const q = getQueriesForElement(result.container)
+  const original = q.getByTestId('plugin-webview-frame')
+  const event = original.ownerDocument.createEvent('Event')
+  event.initEvent('bindEvent:error', false, false)
+  Object.assign(event, { eventType: 'bindEvent', eventName: 'error' })
+  act(() => { fireEvent(original, event) })
+  expect(q.queryByTestId('plugin-webview-frame')).toBeNull()
+  act(() => { result.rerender(frame(false)) })
+  act(() => { result.rerender(frame(true)) })
+  expect(q.getByTestId('plugin-webview-frame')).not.toBe(original)
+  result.unmount()
+})
+
+test('hiding a retained WebView cancels pending back and pauses native subscriptions until re-entry', async () => {
+  h.isWeb = false
+  const host = nativeHost()
+  const frame = (active: boolean) => <HtmlPluginFrame entryPath="lx" isTabEntry active={active} />
+  const result = render(frame(true))
+  await act(async () => { await Promise.resolve() })
+  const target = getQueriesForElement(result.container).getByTestId('plugin-webview-frame')
+  const connection = host.invoke.mock.calls[0]![0].params.func
+  const session = /"session":"([^"]+)"/.exec(connection)![1]
+  const event = target.ownerDocument.createEvent('Event')
+  event.initEvent('bindEvent:message', false, false)
+  Object.assign(event, { eventType: 'bindEvent', eventName: 'message', detail: {
+    msg: JSON.stringify({ type: 'songloft-back-state', session, canBack: true }),
+  } })
+  act(() => { fireEvent(target, event) })
+  vi.useFakeTimers()
+  try {
+    act(() => { expect(dispatchBack()).toBe(true) })
+    act(() => { result.rerender(frame(false)) })
+    expect(dispatchBack()).toBe(false)
+    expect(host.listeners.size).toBe(0)
+    expect(h.policySubs.size).toBe(0)
+    host.invoke.mockClear()
+    act(() => { host.resume(); vi.advanceTimersByTime(1500) })
+    expect(h.continueBack).not.toHaveBeenCalled()
+    expect(host.invoke).not.toHaveBeenCalled()
+    act(() => { result.rerender(frame(true)) })
+    expect(getQueriesForElement(result.container).getByTestId('plugin-webview-frame')).toBe(target)
+    const scripts = host.invoke.mock.calls.map(([call]) => call.params.func).join('\n')
+    expect(scripts).toContain('songloft-back-connect')
+    expect(scripts).toContain('songloft-theme')
+    expect(scripts).toContain('songloft-player-state')
+  } finally {
+    vi.useRealTimers()
+    result.unmount()
+  }
 })
 
 test('a pushed entry renders the topbar with the open-in-browser action', async () => {

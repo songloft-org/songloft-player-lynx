@@ -16,14 +16,14 @@
  * key it never opened is a no-op, so releasing both is cheaper than tracking
  * which one is live.
  *
- * Inert on native platforms: both facades answer with unavailable stubs there,
- * where the frame is a real `<webview>`/`<frame>` owned by the element tree.
+ * Native shells subscribe to the same release and unmount the matching element.
+ * The two Web facades below use unavailable stubs on native platforms.
  */
 import { getLynxFrameModule } from '../../../native/web-lynx-frame.js'
 import { getWebviewModule } from '../../../native/web-webview.js'
 
 const releaseListeners = new Set<(entryPath: string) => void>()
-/** Native desktop elements must also be released before an update/logout. */
+/** Notify shell-owned elements when the manager or session releases a frame. */
 export function subscribePluginFrameRelease(
   listener: (entryPath: string) => void,
 ): () => void {

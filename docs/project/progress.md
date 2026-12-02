@@ -1,5 +1,21 @@
 # 进展与交接（PROGRESS）
 
+<a id="mobile-html-plugin-tabs"></a>
+
+## 2026-12-02 · 原生 HTML 插件 Tab / Mobile HTML plugin tabs
+
+[songloft-org/songloft-player-lynx#23](https://github.com/songloft-org/songloft-player-lynx/issues/23)。基于 `0fb94cfe` 的工作树将已访问且仍在导航中的 HTML 插件 Tab 交给 Shell 管理。首页网格使用独立的普通页面。离开 Shell、移出导航、释放插件或更换插件版本都会清理实例。首次加载失败可以重试。
+
+The working tree based on `0fb94cfe` retains visited mobile HTML plugin tabs while they remain configured in the navigation shell. The home grid opens an independent document. Removing a tab, releasing or updating a plugin, or leaving the shell disposes the retained instance. A failed initial load can retry.
+
+Android 14 x86_64 模拟器开启“减少透明度”，使用已有 Debug 宿主和本次测试 bundle。安装包与设备 APK 的 SHA-256 均为 `dde3b2b8c4aee71d9f085b468665d7283093c1cd5bbbd75628f6d68beb0f5ae4`。无缓存 HTML 夹具为每次加载生成独立编号，通过实际点击记录文档编号、内存计数和滚动位置。底栏切到曲库并点选「网络」后，回到文档 3 的滚动位置仍为 859.73 CSS 像素。首页网格打开带标题栏的文档 4，首次点击的滚动位置为 0。按系统返回键再点 Tab，文档 3 的计数增至 3，整个过程共请求两个文档。
+
+An Android 14 x86_64 emulator ran the test bundle in the existing debug host with Reduce Transparency enabled. The installed APK matched the SHA-256 above. An uncached HTML fixture assigned a document ID per request and reported its in-memory counter and scroll offset on touch. After switching to Library and tapping Remote, document 3 resumed at 859.73 CSS pixels. The home grid opened document 4 with a topbar and initial scroll offset of zero. After system Back and reopening the tab, document 3 recorded its third tap. The server received two document requests in total.
+
+Linux x86_64 / Node 22.17.1。旧实现上的两个新增保留用例因缺少 WebView 失败。最终 `tsc -b`、`pnpm run build`（Lynx、Web）和 `pnpm test --maxWorkers=5`（381 个文件，3,985 项）通过。首次全量运行使用了测试桥产物和改动中的源码，最终结果来自生产构建后的独立重跑。Not run：iOS 与 HarmonyOS 设备验证。
+
+On Linux x86_64 with Node 22.17.1, both initial retention regressions failed on the old implementation because the expected WebView was absent. The final type check, Lynx and Web production builds, and all 3,985 tests in 381 files passed. The first full run used a test-bridge bundle and sources under edit. The final run followed the production build. Device tests on iOS and HarmonyOS remain outstanding.
+
 <a id="issue-601-web-element-registration"></a>
 
 ## 2026-12-02 · #601 Web 登录控件注册 / Web login control registration

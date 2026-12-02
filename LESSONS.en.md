@@ -1,5 +1,9 @@
 # Lynx Client Development Lessons
 
+### Verify both native HTML plugin entries with document IDs
+
+- A navigation tab and a home-grid page can share a plugin path. Include the entry type when deciding which WebView is visible. Assign an ID to each uncached test document and read its counter and scroll offset on touch to verify reloads, hit testing and isolation. On Android 14 the tab kept document 3 and the home grid used document 4. Seen 1× (2026-12-02). [Verification](docs/project/progress.md#mobile-html-plugin-tabs)
+
 ### Check for overlap while dragging across sortable groups
 
 - With Android dev `5fde538f`, moving the last playlist, Radio, and the last song view to the tops of their groups made the song row cover the playlists during the gesture. A check after release misses that frame. Adding `boundaryId` alone still let a dragged row cover the editor toolbar on Android.

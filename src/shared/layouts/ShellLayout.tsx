@@ -334,7 +334,7 @@ export function ShellLayout() {
       <view className='shell__content'>
         <view className='shell__body' id='songloft-backdrop' flatten={false}>
           <StartupPluginFailure.Provider value={onStartupPluginFailed}>
-            <RetainedPluginTabs><Outlet /></RetainedPluginTabs>
+            <RetainedPluginTabs pluginTabs={shellTabs.data?.pluginTabs}><Outlet /></RetainedPluginTabs>
           </StartupPluginFailure.Provider>
         </view>
 

@@ -1082,7 +1082,7 @@ describe('SongloftWebview module surface (Web only)', () => {
    * the call site rather than only on the module surface.
    */
   test('leaving the Web plugin page hides the frame, never closes it', () => {
-    const page = read('src/features/jsplugin/pages/PluginWebViewPage.tsx')
+    const page = read('src/features/jsplugin/widgets/HtmlPluginFrame.tsx')
     expect(page, 'the Web plugin page never calls hide()').toMatch(
       /webview\.hide\(/,
     )
@@ -1212,7 +1212,7 @@ describe('SongloftWebview module surface (Web only)', () => {
    * placeholder poll and the tab degrades to the "unavailable" message.
    */
   test('the placeholder id matches between the page and the open call', () => {
-    const page = read('src/features/jsplugin/pages/PluginWebViewPage.tsx')
+    const page = read('src/features/jsplugin/widgets/HtmlPluginFrame.tsx')
     expect(page, 'the page must render the placeholder with that id').toContain(
       "id='plugin-webview-frame'",
     )

@@ -7,128 +7,94 @@ import {
 } from '@lynx-js/react'
 import { useRouterState } from '@tanstack/react-router'
 import { appConfig } from '../../../core/config/app-config.js'
-import { isWebPlatform } from '../../../native/web-platform.js'
-import { usePluginsQuery } from '../data/jsplugin-query.js'
-import { LynxPluginFrame } from './LynxPluginFrame.js'
 import { desktopConfig } from '../../../desktop/client.js'
 import { DesktopHtmlPluginFrame } from '../../../desktop/HtmlPluginFrame.js'
+import { isWebPlatform } from '../../../native/web-platform.js'
+import { usePluginsQuery } from '../data/jsplugin-query.js'
 import { subscribePluginFrameRelease } from '../domain/plugin-frame-release.js'
+import { HtmlPluginFrame } from './HtmlPluginFrame.js'
+import { LynxPluginFrame } from './LynxPluginFrame.js'
 import './RetainedPluginTabs.css'
 
 const ManagedTabs = createContext(false)
+/** Whether the shell owns the frame for the current route. */
 export const useRetainedPluginTabs = () => useContext(ManagedTabs)
 
-/** Web already retains its child workers in lynx-frame-host. All native Lynx
- * entries belong to the shell, including pushed pages from the home grid. */
-export function RetainedPluginTabs({ children }: { children: ReactNode }) {
-  if (isWebPlatform()) return children
-  return (
-    <NativePluginTabs key={`${appConfig.baseUrl}${appConfig.basePath}`}>
-      {children}
-    </NativePluginTabs>
-  )
+interface RetainedTabsProps {
+  children: ReactNode
+  pluginTabs: ReadonlyArray<{ entryPath: string }> | undefined
 }
 
-function NativePluginTabs({ children }: { children: ReactNode }) {
+export function RetainedPluginTabs(props: RetainedTabsProps) {
+  if (isWebPlatform()) return props.children
+  const server = JSON.stringify([appConfig.baseUrl, appConfig.resolvedBaseUrl, appConfig.basePath])
+  return <NativePluginTabs key={server} {...props} />
+}
+
+function NativePluginTabs({ children, pluginTabs }: RetainedTabsProps) {
   const location = useRouterState({ select: (s) => s.location })
-  const { data } = usePluginsQuery()
-  const [visited, setVisited] = useState<Array<{ path: string; tab: boolean }>>(
-    [],
-  )
+  const { data, isPending } = usePluginsQuery()
   const match = /^\/plugin\/([^/]+)$/.exec(location.pathname)
   const entry = match ? decodeURIComponent(match[1]!) : ''
   const isTabEntry = location.search?.tab === true
-  const eligible =
-    data?.plugins.filter(
-      (p) =>
-        p.isActive &&
-        (p.renderEngine === 'lynx' || desktopConfig()) &&
-        p.entryPath,
-    ) ?? []
-  const current = eligible.find((p) => p.entryPath === entry)
-  const eligiblePaths = eligible.map((p) => p.entryPath).join('\0')
-  const [released, setReleased] = useState<Set<string>>(new Set())
+  const desktop = desktopConfig()
+  const eligible = (data?.plugins ?? []).flatMap((plugin) => {
+    const path = plugin.entryPath
+    if (!plugin.isActive || !path) return []
+    const mobileHtml = !desktop && plugin.renderEngine !== 'lynx'
+    if (mobileHtml && !pluginTabs?.some(tab => tab.entryPath === path)) return []
+    const key = JSON.stringify([plugin.id, path, plugin.renderEngine, plugin.version, plugin.updatedAt])
+    return [{ path, key, mobileHtml, plugin }]
+  })
+  const current = eligible.find(item => item.path === entry && (!item.mobileHtml || isTabEntry))
+  const currentKey = current?.key
+  const currentPath = current?.path
+  const [visits, setVisits] = useState<Array<{ path: string; key: string; tab: boolean }>>([])
+  const eligibleKeys = JSON.stringify(eligible.map(item => item.key))
+
+  // Forget removed or replaced instances, including while their tab is hidden.
   useEffect(() => {
-    if (!desktopConfig()) return
-    return subscribePluginFrameRelease((path) =>
-      setReleased(
-        (previous) =>
-          new Set([
-            ...previous,
-            ...(path ? [path] : eligible.map((p) => p.entryPath!)),
-          ]),
-      ),
-    )
-  }, [eligiblePaths])
-  // An updated plugin gets a fresh instance; a disabled/deleted one vanishes.
-  useEffect(
-    () => setReleased(new Set()),
-    [eligible.map((p) => `${p.id}:${p.version}:${p.updatedAt}`).join('|')],
-  )
-  useEffect(
-    () =>
-      setReleased((previous) => {
-        if (!previous.has(entry)) return previous
-        const next = new Set(previous)
-        next.delete(entry)
-        return next
-      }),
-    [entry],
-  )
-  const entries = visited.filter((visit) =>
-    eligible.some((p) => p.entryPath === visit.path),
-  )
-  if (current) {
-    const visit = { path: entry, tab: isTabEntry }
-    const index = entries.findIndex((item) => item.path === entry)
-    if (index < 0) entries.push(visit)
-    else entries[index] = visit
-  }
+    setVisits(previous => {
+      const next = previous.filter(visit => eligible.some(item => item.key === visit.key))
+      return next.length === previous.length ? previous : next
+    })
+  }, [eligibleKeys])
+  useEffect(() => subscribePluginFrameRelease(path => {
+    setVisits(previous => path ? previous.filter(visit => visit.path !== path) : [])
+  }), [])
   useEffect(() => {
-    setVisited((old) =>
-      entries.length === old.length &&
-      entries.every(
-        (visit, i) => visit.path === old[i]?.path && visit.tab === old[i]?.tab,
-      )
-        ? old
-        : entries,
-    )
-  }, [eligiblePaths, entry, isTabEntry])
+    if (!currentKey || !currentPath) return
+    setVisits(previous => {
+      if (previous.some(visit => visit.key === currentKey && visit.tab === isTabEntry)) return previous
+      return [...previous.filter(visit => visit.path !== currentPath),
+        { path: currentPath, key: currentKey, tab: isTabEntry }]
+    })
+  }, [currentKey, currentPath, isTabEntry])
+
+  // A configured tab may be opened from the restored navigation snapshot before
+  // the plugin query resolves. Avoid briefly creating a second routed WebView.
+  const pendingTab = isPending && isTabEntry && pluginTabs?.some(tab => tab.entryPath === entry)
   return (
-    <ManagedTabs.Provider value={true}>
+    <ManagedTabs.Provider value={Boolean(current || pendingTab)}>
       {children}
-      {eligible
-        .filter(
-          (p) =>
-            !released.has(p.entryPath!) &&
-            entries.some((visit) => visit.path === p.entryPath),
-        )
-        .map((plugin) => (
+      {visits.map(visit => {
+        const item = eligible.find(candidate => candidate.key === visit.key)
+        if (!item) return null
+        const active = currentKey === item.key
+        const frameProps = { entryPath: item.path, isTabEntry: visit.tab, active }
+        return (
           <view
-            key={`${plugin.id}:${plugin.entryPath}:${plugin.version}:${plugin.updatedAt}`}
+            key={item.key}
             className="plugin-tab-retained"
-            style={{ display: plugin.entryPath === entry ? 'flex' : 'none' }}
-            data-testid={`retained-plugin-${plugin.entryPath}`}
+            style={{ display: active ? 'flex' : 'none' }}
+            data-testid={`retained-plugin-${item.path}`}
           >
-            {desktopConfig() && plugin.renderEngine !== 'lynx' ? (
-              <DesktopHtmlPluginFrame
-                entryPath={plugin.entryPath!}
-                isTabEntry={
-                  entries.find((visit) => visit.path === plugin.entryPath)!.tab
-                }
-                active={plugin.entryPath === entry}
-              />
-            ) : (
-              <LynxPluginFrame
-                entryPath={plugin.entryPath!}
-                isTabEntry={
-                  entries.find((visit) => visit.path === plugin.entryPath)!.tab
-                }
-                active={plugin.entryPath === entry}
-              />
-            )}
+            {item.mobileHtml ? <HtmlPluginFrame {...frameProps} />
+              : item.plugin.renderEngine === 'lynx' ? <LynxPluginFrame {...frameProps} />
+              : <DesktopHtmlPluginFrame {...frameProps} />}
           </view>
-        ))}
+        )
+      })}
     </ManagedTabs.Provider>
   )
 }

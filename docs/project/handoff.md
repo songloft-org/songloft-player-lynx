@@ -1,5 +1,9 @@
 # 工作交接（2026-10-14）
 
+## 2026-12-02 · 移动 HTML 插件 Tab
+
+原生 Shell 已保留已访问的 HTML 插件 Tab，首页网格仍打开独立页面。Android 14 模拟器验证了两种入口、真实点击和滚动恢复。iOS 与 HarmonyOS 仍待设备验证。[验证记录](progress.md#mobile-html-plugin-tabs)
+
 ## 2026-12-02 · #601 Web 登录控件注册
 
 Linux WebKit 15.4 用 `d8917e0` 的内嵌前端复现了真机的 `5:16785`。主线程注册 Lynx 自定义元素时抛出 `ReferenceError`，页面能显示标签，但没有可聚焦的原生输入框。修改装饰器调用后，两个输入框都能触摸聚焦，勾选协议后登录返回 HTTP 200。原 iPhone 仍待复测。[复现与验证](progress.md#issue-601-web-element-registration)

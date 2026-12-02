@@ -1,5 +1,9 @@
 # Handoff (2026-10-14)
 
+## 2026-12-02 · Mobile HTML plugin tabs
+
+The native shell retains visited HTML plugin tabs. The home grid opens an independent page. An Android 14 emulator verified both entry points, touch input, and scroll restoration. Device verification remains pending on iOS and HarmonyOS. [Verification](../../project/progress.md#mobile-html-plugin-tabs)
+
 ## 2026-12-02 · #601 Web login control registration
 
 Linux WebKit 15.4 reproduced the iPhone’s `5:16785` report with the embedded frontend from `d8917e0`. A main-thread `ReferenceError` during custom element registration left Login visible without native input fields. After the decorator call was changed, both fields took touch focus and signing in after accepting the agreement returned HTTP 200. The original iPhone still needs a retest. [Reproduction and verification](../../project/progress.md#issue-601-web-element-registration)
