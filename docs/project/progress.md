@@ -1,5 +1,25 @@
 # 进展与交接（PROGRESS）
 
+<a id="issue-601-web-home-flex"></a>
+
+## 2026-12-02 · #601 旧 WebKit 首页布局 / Home layout on older WebKit
+
+iOS 15.4 Safari 真机确认 Lynx `0fb94cfe` / 主仓库 `7b5e8c7` 已恢复登录，随后报告首页留白、卡片裁切和底栏层叠。Linux x86_64 上用 WPE WebKit 15.4（Playwright 1.20.2，revision 1616）打开同次 CI 的内嵌 Web 产物，在 HTTPS 子路径和 360 × 616 CSS 像素视口复现。应用样式表的 1,631 条规则均已加载。浏览器忽略 `@property`，旧引擎的兼容样式重置了 flex 长写属性，却让子元素继承祖先的 `--flex: 1`。补丁在运行时兼容样式的两种输出中逐元素重置该简写，显式声明的子元素样式仍按级联生效。[真机报告](https://github.com/songloft-org/songloft/issues/601#issuecomment-7334302997) · [CI 内嵌 Web 产物](https://github.com/songloft-org/songloft/actions/runs/46791418348/artifacts/15562540748)
+
+The iOS 15.4 Safari device confirmed that Lynx `0fb94cfe` and parent `7b5e8c7` restored sign-in, then reported excessive spacing, clipped cards and content under the bottom bar. Linux x86_64 WPE WebKit 15.4 (Playwright 1.20.2, revision 1616) reproduced the layout at a 360 × 616 CSS-pixel viewport on the embedded CI build over an HTTPS subpath. The app stylesheet loaded all 1,631 rules. The engine ignored `@property`, and the compatibility stylesheet reset the flex longhands while letting children inherit `--flex: 1` from ancestors. Both forms of the compatibility stylesheet now reset the shorthand per element. Explicit declarations still follow the cascade. [Device report](https://github.com/songloft-org/songloft/issues/601#issuecomment-7334302997) · [Embedded CI artifact](https://github.com/songloft-org/songloft/actions/runs/46791418348/artifacts/15562540748)
+
+独立和内嵌候选上，WebKit 首页顶栏从 322px 降到 74px，歌单滚动区从 105px 恢复到 168px，120px 封面下的标题完整可见。两种产物都实测横向滚动到 130px，纵向滚到底后曲库统计距底栏 40px。恢复临时扫描曲目的暂停队列时，内容底部的留白增至 176px，滚到底后统计区仍在迷你播放器上方。Docker Chrome 121.0.6167.85 的同尺寸两种产物也通过。浏览器用临时后端的真实登录 API 建立会话。Linux WPE 的本地 EGL 无法初始化，测试以软件渲染和实心底栏验证几何。iPhone 真机、新一轮登录触屏及报告中的启动耗时为 Not run。
+
+On both candidate builds, the WebKit topbar shrank from 322px to 74px and the playlist strip recovered from 105px to 168px, revealing the title below the 120px cover. The strip scrolled horizontally to 130px, and the library stats cleared the bar by 40px at the bottom of vertical scrolling. Restoring a paused queue with a scanned test track raised the content's bottom padding to 176px. The stats remained above the mini player after scrolling to the end. Docker Chrome 121.0.6167.85 passed the same layout checks in both builds. Browser sessions used the real login API on a temporary backend. Linux WPE could not initialize EGL locally, so the layout checks used software rendering and a solid bottom bar. Not run on a physical iPhone, and this batch did not verify touch sign-in or the reported startup delay.
+
+独立版在 Linux WebKit 中用鼠标点开歌单，在 Docker Chrome 中用触摸点开歌单，两次详情请求均返回 HTTP 200。
+
+Opening a playlist in the standalone build returned HTTP 200 for its details request. Linux WebKit used a mouse click, and Docker Chrome used touch.
+
+本地候选基于 Lynx `5c0bdb9f`、主仓库 `dcfd28b`，Node 22.17.1。旧打包脚本产物上的新增断言按预期失败，应用补丁后 `pnpm exec tsc -b`、`pnpm run build`（Lynx / Web）、`pnpm test --maxWorkers=4`（3,987 项）和 `pnpm run test:release`（95 项）通过。两个候选包的 `web-core-main-chunk.js` SHA-256 均为 `3d8145f905350718f03823172e653fb91957fd55cffbb35ead3e4976e8b01162`。
+
+The local candidate used Lynx `5c0bdb9f`, parent `dcfd28b`, and Node 22.17.1. The new package assertion failed with the old patch script. After applying the fix, TypeScript, the dual Lynx/Web build, all 3,987 Vitest tests and all 95 release tests passed. Both candidate builds shipped the same `web-core-main-chunk.js` SHA-256 shown above.
+
 <a id="mobile-html-plugin-player"></a>
 
 ## 2026-12-02 · 从歌词页返回 HTML 插件 Tab / Returning to an HTML plugin tab from lyrics

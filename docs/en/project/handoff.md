@@ -1,12 +1,16 @@
 # Handoff (2026-10-14)
 
+## 2026-12-02 · #601 Web Home layout
+
+The original iPhone on iOS 15.4 Safari confirmed sign-in was restored, then reported empty space and clipped cards on Home. Linux WebKit 15.4 reproduced the layout. The local fix resets the incorrectly inherited `--flex` and both standalone and embedded builds passed the Home geometry and scroll checks. The Home fix still needs an iPhone retest. [Verification](../../project/progress.md#issue-601-web-home-flex)
+
 ## 2026-12-02 · Mobile HTML plugin tabs
 
 The reporter confirmed normal tab switching on iOS and observed a reload when returning from lyrics. The full-screen player and plugin now share a layout route that keeps visited mobile HTML tabs mounted during playback navigation. The home grid continues to open an independent page. The lyrics round-trip still needs verification on iOS and HarmonyOS devices. [Verification](../../project/progress.md#mobile-html-plugin-player)
 
 ## 2026-12-02 · #601 Web login control registration
 
-Linux WebKit 15.4 reproduced the iPhone’s `5:16785` report with the embedded frontend from `d8917e0`. A main-thread `ReferenceError` during custom element registration left Login visible without native input fields. After the decorator call was changed, both fields took touch focus and signing in after accepting the agreement returned HTTP 200. The original iPhone still needs a retest. [Reproduction and verification](../../project/progress.md#issue-601-web-element-registration)
+Linux WebKit 15.4 reproduced the iPhone’s `5:16785` report with the embedded frontend from `d8917e0`. A main-thread `ReferenceError` during custom element registration left Login visible without native input fields. After the decorator call was changed, both fields took touch focus and signing in after accepting the agreement returned HTTP 200. The original iPhone has confirmed this sign-in fix. [Reproduction and verification](../../project/progress.md#issue-601-web-element-registration)
 
 ## 2026-11-30 · Dragging across library view groups
 

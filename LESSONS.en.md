@@ -28,6 +28,7 @@
 - The iPhone report from the build containing `48c3c44` captured a post-render rejection marker. The worker sent only the stage code, so the exception details were unavailable. Trigger a rejection in the actual worker and click Copy to verify the report includes actionable exception fields and omits arbitrary text and addresses. This is part of the same #601 investigation. [Exception detail verification](docs/project/progress.md#issue-601-web-worker-error-details)
 
 - When Login renders but ignores input, check the earliest host console error, `customElements.get('x-input')`, and the native input in its shadow root. In #601, WebKit 15.4 threw a `ReferenceError` during element registration before the worker received failed `setValue` callbacks. Cross-check source locations against the raw stack. The reported 16785 corresponded to an offset within the file in this case. This belongs to the same #601 incident. [Reproduction and verification](docs/project/progress.md#issue-601-web-element-registration)
+- Measure the actual layout after login too. In #601, WebKit 15.4 loaded the app stylesheet but ignored `@property`, so children inherited their parent's `--flex`. Resetting the shorthand on each element in the compatibility stylesheet restored the Home topbar from 322px to 74px and the playlist strip from 105px to 168px. This belongs to the same #601 incident. [Home verification](docs/project/progress.md#issue-601-web-home-flex)
 
 ### Keep route-back policy dependent on pure navigation data
 

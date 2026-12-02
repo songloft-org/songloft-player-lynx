@@ -1,12 +1,16 @@
 # 工作交接（2026-10-14）
 
+## 2026-12-02 · #601 Web 首页布局
+
+iOS 15.4 Safari 真机确认登录恢复，随后报告首页留白和卡片裁切。Linux WebKit 15.4 复现后，已在本地修复旧引擎错误继承的 `--flex`，独立和内嵌 Web 产物均通过首页尺寸及滚动验证。首页修复待原机复测。[验证记录](progress.md#issue-601-web-home-flex)
+
 ## 2026-12-02 · 移动 HTML 插件 Tab
 
 报告人已在 iOS 确认普通 Tab 切换保留 HTML 插件状态，并反馈打开歌词页再返回会重载。全屏播放器与插件现在共享同一层路由，已访问的移动 HTML Tab 在播放器打开期间保持挂载。首页网格继续打开独立页面。歌词往返仍待 iOS 和 HarmonyOS 设备复验。[验证记录](progress.md#mobile-html-plugin-player)
 
 ## 2026-12-02 · #601 Web 登录控件注册
 
-Linux WebKit 15.4 用 `d8917e0` 的内嵌前端复现了真机的 `5:16785`。主线程注册 Lynx 自定义元素时抛出 `ReferenceError`，页面能显示标签，但没有可聚焦的原生输入框。修改装饰器调用后，两个输入框都能触摸聚焦，勾选协议后登录返回 HTTP 200。原 iPhone 仍待复测。[复现与验证](progress.md#issue-601-web-element-registration)
+Linux WebKit 15.4 用 `d8917e0` 的内嵌前端复现了真机的 `5:16785`。主线程注册 Lynx 自定义元素时抛出 `ReferenceError`，页面能显示标签，但没有可聚焦的原生输入框。修改装饰器调用后，两个输入框都能触摸聚焦，勾选协议后登录返回 HTTP 200。原 iPhone 已确认这次登录修复生效。[复现与验证](progress.md#issue-601-web-element-registration)
 
 ## 2026-11-30 · 曲库自定义视图拖动越界
 

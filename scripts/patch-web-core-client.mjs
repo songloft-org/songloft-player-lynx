@@ -35,6 +35,7 @@
  * 5. `web-core-main-chunk.js` — refresh compatibility layout attributes when
  *    the runtime stylesheet loads or the app installs a stylesheet. Firefox
  *    can connect elements before either stylesheet is ready.
+ *    Reset the non-inherited flex shorthand in the same compatibility layout.
  *
  * Invoked by the `postinstall` script in package.json. Idempotent: each
  * replacement is skipped when its output marker is already present.
@@ -423,6 +424,21 @@ self.postMessage({ songloftStartup: 'background-worker-ready' });`,
     marker: 'this.stopWatchingSongloftLayoutStyles?.(),',
     oldText: 'this.boundingClientRectService.dispose(),this.intersectionObserverService.dispose(),await this.backgroundThread',
     newText: 'this.stopWatchingSongloftLayoutStyles?.(),this.boundingClientRectService.dispose(),this.intersectionObserverService.dispose(),await this.backgroundThread',
+  },
+  {
+    // Older browsers ignore @property. Reset --flex on every element just like
+    // the longhands, so a parent's shorthand cannot override a child's sizing.
+    file: join(WEB_CORE_JS, 'async', 'web-core-main-chunk.js'),
+    marker: '--align-self:auto;--flex:initial}',
+    oldText: '--align-self:auto}[lynx-computed-display=linear]',
+    newText: '--align-self:auto;--flex:initial}[lynx-computed-display=linear]',
+  },
+  {
+    // The main chunk also carries an expanded copy of the compatibility CSS.
+    file: join(WEB_CORE_JS, 'async', 'web-core-main-chunk.js'),
+    marker: String.raw`--align-self: auto;\n    --flex: initial;`,
+    oldText: String.raw`--align-self: auto;\n  }\n\n  [lynx-computed-display="linear"]`,
+    newText: String.raw`--align-self: auto;\n    --flex: initial;\n  }\n\n  [lynx-computed-display="linear"]`,
   },
 ]
 

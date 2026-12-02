@@ -28,6 +28,7 @@
 - 真机在含 `48c3c44` 的版本复制了首屏后拒绝标记，Worker 当时只发送阶段码，异常详情无法回传。验证诊断时，在实际 Worker 中触发拒绝并点击复制，检查报告有可定位的异常字段且省略任意文本和地址。此项属于同一次 #601 调查。[异常详情验证](docs/project/progress.md#issue-601-web-worker-error-details)
 
 - 登录页能看到却无法操作时，先查宿主控制台的首个错误，并核对 `customElements.get('x-input')` 和其 shadow root 内的原生输入框。#601 的 WebKit 15.4 先在注册控件时抛出 `ReferenceError`，Worker 随后收到 `setValue` 失败回调。用原始调用栈核对源码位置。这次记录的 16785 对应文件内偏移。此项仍属同一次 #601 调查。[复现与验证](docs/project/progress.md#issue-601-web-element-registration)
+- 登录后的布局也要量实际尺寸。#601 的 WebKit 15.4 已加载应用样式表，但忽略 `@property`，使子元素继承父元素的 `--flex`。兼容样式逐元素重置该简写后，首页顶栏从 322px 恢复到 74px，歌单区从 105px 恢复到 168px。此项仍属同一次 #601 调查。[首页验证](docs/project/progress.md#issue-601-web-home-flex)
 
 ### 路由返回策略只依赖纯导航数据
 
