@@ -1,5 +1,9 @@
 # Handoff (2026-10-14)
 
+## 2026-12-02 · #601 Web login control registration
+
+Linux WebKit 15.4 reproduced the iPhone’s `5:16785` report with the embedded frontend from `d8917e0`. A main-thread `ReferenceError` during custom element registration left Login visible without native input fields. After the decorator call was changed, both fields took touch focus and signing in after accepting the agreement returned HTTP 200. The original iPhone still needs a retest. [Reproduction and verification](../../project/progress.md#issue-601-web-element-registration)
+
 ## 2026-11-30 · Dragging across library view groups
 
 Each of Playlists, Songs, and Categories confines dragged rows to its own bounds. The official Android dev APK reproduced a song row overlapping the playlists on the third upward drag. The same sequence passed on an Android 14 emulator with the candidate bundle. Docker Chrome also verified both directions, sorting after scrolling, and saving. [Verification](../../project/progress.md#library-editor-sort-boundaries)
@@ -10,7 +14,7 @@ The reporter confirmed that the dev build containing `c8601e4` renders Login on 
 
 The device report from the dev build containing `48c3c44` recorded a background worker rejection 69 ms after first content. The existing report contained only the stage code. The local candidate adds a `Worker error` line with the recognized exception type, engine message, and shipped script location. Collecting the device exception requires a build containing the change. [Verification](../../project/progress.md#issue-601-web-worker-error-details)
 
-The iPhone report from `32105a6` gave `lynx-core-chunk.js:5:16785`. Matching the chunk checksum and using the published Lynx Core source map locates it in the `CachedFunctionProxy` cache field initialization. Docker Chrome verified that the local candidate reports the failed proxy phase, identifier-shaped key, and caller locations. The failing operation on the iPhone still needs a retest. [Verification](../../project/progress.md#issue-601-web-cached-function-proxy)
+The `32105a6` iPhone report gave `lynx-core-chunk.js:5:16785`. That investigation added proxy diagnostics and verified them with an injected error in Docker Chrome. The December 2 entry above records the raw call stack obtained during reproduction. [Earlier verification](../../project/progress.md#issue-601-web-cached-function-proxy)
 
 ## 2026-11-30 · #601 Blank Web startup screen
 

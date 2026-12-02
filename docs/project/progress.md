@@ -1,12 +1,36 @@
 # 进展与交接（PROGRESS）
 
+<a id="issue-601-web-element-registration"></a>
+
+## 2026-12-02 · #601 Web 登录控件注册 / Web login control registration
+
+Linux WPE WebKit 15.4（Playwright 1.20.2，revision 1616）通过 HTTPS 打开从主仓库 `d8917e0`、Lynx `e84a30ad` 构建的内嵌页面，复现了 iPhone 的 `Error @ lynx-core-chunk.js:5:16785`。宿主 HTML、`web-elements.js` 和 `lynx-core-chunk.js` 与同提交 CI 产物逐字节相同。主线程先在执行 `web-elements.js` 的第一个装饰器时抛出 `ReferenceError: Can't find variable: r`。该脚本返回 HTTP 200，但 `x-input` 没有注册，登录页内原生输入框数量为零。随后三个 `setValue` 调用失败，Worker 报告未处理拒绝。[真机报告](https://github.com/songloft-org/songloft/issues/601#issuecomment-7330970098) · [同提交 CI 产物](https://github.com/songloft-org/songloft/actions/runs/46616684853/artifacts/15471451218)
+
+Linux WPE WebKit 15.4 (Playwright 1.20.2, revision 1616) reproduced the iPhone’s `Error @ lynx-core-chunk.js:5:16785` over HTTPS using an embedded frontend built from parent `d8917e0` and Lynx `e84a30ad`. The host HTML, `web-elements.js` and `lynx-core-chunk.js` were byte-identical to the CI artifact. The first decorator in `web-elements.js` threw `ReferenceError: Can't find variable: r` on the main thread. The script returned HTTP 200, but `x-input` was unregistered and Login contained zero native inputs. Three subsequent `setValue` calls failed and the worker reported unhandled rejections. [Device report](https://github.com/songloft-org/songloft/issues/601#issuecomment-7330970098) · [CI artifact](https://github.com/songloft-org/songloft/actions/runs/46616684853/artifacts/15471451218)
+
+复现时原始栈依次出现输入组件的 `InvokeRejectError`（压缩名 `kA`）、`fail` 和选择器的回调 `s`。这份栈里的 16785 与从分块开头数的第 16,785 个字符吻合，落在 `e.fail(t)` 的左括号，实际位置为第 5 行第 1735 列。用第 5 行第 16785 列推断代理构造失败的旧结论由此更正。
+
+The raw stack contained the input component’s `InvokeRejectError` (minified as `kA`), its `fail` handler, and the selector callback `s`. In this trace, 16785 matched the one-based character offset from the start of the chunk. It identified the opening parenthesis in `e.fail(t)` at line 5, column 1735. This corrects the earlier attribution to proxy construction based on column 16785 of line 5.
+
+最小复现只需一个静态私有字段。字段内的 `{c:[r,s]}=(0,helper.fn)(this)` 在旧引擎上丢失外层变量 `r`。改为 `{c:[r,s]}=helper.fn.call(void 0,this)` 后，赋值结果、接收者及参数均保留。构建补丁将同一改写应用到 Web Core 0.26.9 的 `web-elements.js` 中 69 处装饰器初始化。[WebKit 236843](https://bugs.webkit.org/show_bug.cgi?id=236843)
+
+One static private field reproduced the failure. Evaluating `{c:[r,s]}=(0,helper.fn)(this)` lost the outer binding for `r` on the older engine. Using `{c:[r,s]}=helper.fn.call(void 0,this)` preserved the assigned values, receiver and arguments. The build patch applies this rewrite to the 69 decorator initializers in `web-elements.js` from Web Core 0.26.9. [WebKit 236843](https://bugs.webkit.org/show_bug.cgi?id=236843)
+
+源码及回归测试 diff 的 SHA-256 为 `f881d7356a246a5245aa859f9ed49cee47733c42efeb6fb199702878cc12652d`。新增的产物断言在旧引擎上失败。修复后，Linux x86_64、Node 22.17.1 上的 `pnpm exec tsc -b`、`pnpm run build`、3,981 项 Vitest 和 95 项发布检查均通过。Go 以 `CGO_ENABLED=0` 构建成功，内嵌服务通过 HTTP 提供的原始、gzip 和 Brotli 响应解码后字节一致。
+
+The source and regression test diff had SHA-256 `f881d7356a246a5245aa859f9ed49cee47733c42efeb6fb199702878cc12652d`. The new packaging assertion failed on the old engine. After the fix, `pnpm exec tsc -b`, `pnpm run build`, all 3,981 Vitest tests and all 95 release checks passed on Linux x86_64 with Node 22.17.1. Go built with `CGO_ENABLED=0`. Identity, gzip and Brotli HTTP responses from the embedded server decoded to identical bytes.
+
+基线 `web-elements.js` 的 SHA-256 为 `fdcb454900c13f44925e0d5a61eca7780f2836bbe5b5c6fbcd928df7352fbffa`。候选在独立和内嵌构建中均为 `9b0b4321c986020694925726d4045a2b4747770be8a4eefc0e9d9433691d4dcb`。在无跨源隔离响应头的 HTTPS 子路径 `/songloft/`，Linux WebKit 15.4 和 Docker Chrome 121.0.6167.85 分别在两种产物上通过触摸聚焦用户名和密码、勾选协议、点击登录。后端返回 HTTP 200，页面离开登录页，四次运行均无未捕获的页面异常。复制的诊断为 `first-content-ready`。iPhone 真机及此前报告的 iOS 16/17 个案为 `Not run`，当前环境缺少对应设备。
+
+The baseline `web-elements.js` SHA-256 was `fdcb454900c13f44925e0d5a61eca7780f2836bbe5b5c6fbcd928df7352fbffa`. Both standalone and embedded candidate builds produced `9b0b4321c986020694925726d4045a2b4747770be8a4eefc0e9d9433691d4dcb`. Both builds ran at the HTTPS subpath `/songloft/` without cross-origin isolation headers. Linux WebKit 15.4 and Docker Chrome 121.0.6167.85 focused the username and password fields by touch, checked the agreement and submitted Login. The backend returned HTTP 200, the page navigated away from Login, and all four runs recorded zero uncaught page errors. The copied diagnostic reported `first-content-ready`. Not run on a physical iPhone or the previously reported iOS 16/17 devices because those devices were unavailable.
+
 <a id="issue-601-web-cached-function-proxy"></a>
 
 ## 2026-12-01 · #601 Web Worker 代理定位 / Web worker proxy diagnostics
 
-`32105a6` 的 iOS 15.4 Safari 报告在首屏后 53 毫秒记录后台 Worker 未处理拒绝。分块与报告的 48,387 字节和 SHA-256 `359cbde1df95d216434ae1aed05dc30ba7f0778e35a057306de6acc1ec66fb5e` 一致。`lynx-core-chunk.js:5:16785` 指向缓存初始化的 `this`。Web Core 0.26.9 发布包省略该分块的映射。对照 Lynx Core 0.1.4 Web 产物并用其自带映射查到 `src/util/cachedFunctionProxy.ts:12` 的缓存字段初始化，`Object.defineProperty` 对应第 20 行。包装器用于原生应用和 Lynx 接口，真机失败操作及键仍待确认。 [真机报告](https://github.com/songloft-org/songloft/issues/601#issuecomment-7304810402) · [Lynx Core 源码映射](https://cdn.jsdelivr.net/npm/@lynx-js/lynx-core@0.1.4/output/web/lynx_core.js.map)
+`32105a6` 的 iOS 15.4 Safari 报告在首屏后 53 毫秒记录后台 Worker 未处理拒绝。分块与报告的 48,387 字节和 SHA-256 `359cbde1df95d216434ae1aed05dc30ba7f0778e35a057306de6acc1ec66fb5e` 一致。12 月 1 日按第 5 行的列号查到 `CachedFunctionProxy` 缓存初始化，并据此添加诊断。12 月 2 日的复现更正了这次定位。[真机报告](https://github.com/songloft-org/songloft/issues/601#issuecomment-7304810402) · [更正与复现](#issue-601-web-element-registration)
 
-The iOS 15.4 Safari report from `32105a6` recorded an unhandled background worker rejection 53 ms after first content. The chunk matched the reported size of 48,387 bytes and SHA-256 `359cbde1df95d216434ae1aed05dc30ba7f0778e35a057306de6acc1ec66fb5e`. The location `lynx-core-chunk.js:5:16785` points to `this` in the cache initialization. The Web Core 0.26.9 package omits the chunk map. Matching the constructor to the Lynx Core 0.1.4 Web output and using its published map locates the cache field at `src/util/cachedFunctionProxy.ts:12` and the `Object.defineProperty` call at line 20. The wrapper serves both the native app and Lynx APIs. The failing operation and key on the iPhone remain open. [Device report](https://github.com/songloft-org/songloft/issues/601#issuecomment-7304810402) · [Lynx Core source map](https://cdn.jsdelivr.net/npm/@lynx-js/lynx-core@0.1.4/output/web/lynx_core.js.map)
+The iOS 15.4 Safari report from `32105a6` recorded an unhandled background worker rejection 53 ms after first content. The chunk matched the reported 48,387 bytes and SHA-256 `359cbde1df95d216434ae1aed05dc30ba7f0778e35a057306de6acc1ec66fb5e`. On December 1 we interpreted the position as a column within line 5, found the `CachedFunctionProxy` cache initializer, and added diagnostics there. The December 2 reproduction corrected that interpretation. [Device report](https://github.com/songloft-org/songloft/issues/601#issuecomment-7304810402) · [Correction and reproduction](#issue-601-web-element-registration)
 
 复制诊断新增 `Worker proxy`，记录缓存初始化、枚举、定义或读取的失败阶段及可识别的键名。`Worker stack` 最多补充三个随包脚本的调用位置。代理继续抛出原异常。
 

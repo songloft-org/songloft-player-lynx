@@ -1,5 +1,9 @@
 # 工作交接（2026-10-14）
 
+## 2026-12-02 · #601 Web 登录控件注册
+
+Linux WebKit 15.4 用 `d8917e0` 的内嵌前端复现了真机的 `5:16785`。主线程注册 Lynx 自定义元素时抛出 `ReferenceError`，页面能显示标签，但没有可聚焦的原生输入框。修改装饰器调用后，两个输入框都能触摸聚焦，勾选协议后登录返回 HTTP 200。原 iPhone 仍待复测。[复现与验证](progress.md#issue-601-web-element-registration)
+
 ## 2026-11-30 · 曲库自定义视图拖动越界
 
 歌单、歌曲和分类各自限制拖动行的位置与绘制范围。官方 Android dev APK 复现了第三次上拖覆盖歌单，Android 14 模拟器换入候选 bundle 后通过同一序列。Docker Chrome 也验证了双向拖动、滚动后排序及保存。[验证记录](progress.md#library-editor-sort-boundaries)
@@ -10,7 +14,7 @@
 
 含 `48c3c44` 的 dev 真机报告在首屏后 69 毫秒记录后台 Worker 的未处理拒绝。原有上报只有阶段码。本地候选在 `Worker error` 行附上可识别的异常类型、引擎消息与随包脚本位置，待发布后收集真机异常。[验证记录](progress.md#issue-601-web-worker-error-details)
 
-含 `32105a6` 的 iPhone 报告给出 `lynx-core-chunk.js:5:16785`。同摘要分块和 Lynx Core 自带映射将该处定位到 `CachedFunctionProxy` 的缓存字段初始化。本地候选补充代理失败阶段、可识别的键名及调用位置，已在 Docker Chrome 验证。真机失败操作仍待复测。[验证记录](progress.md#issue-601-web-cached-function-proxy)
+含 `32105a6` 的 iPhone 报告给出 `lynx-core-chunk.js:5:16785`。当时据此添加了代理异常诊断，并用 Docker Chrome 的注入故障验证。后续 WebKit 复现取得了实际调用栈，定位见上方 12 月 2 日记录。[当时的验证](progress.md#issue-601-web-cached-function-proxy)
 
 ## 2026-11-30 · #601 Web 启动白屏
 

@@ -521,6 +521,10 @@ test('actual embedded Web output retains the bundle and engine after clearing st
     'utf8',
   )
   assert.doesNotMatch(backgroundCore, /\bstatic\s*\{/)
+  // WebKit 15.4 cannot register even the first element when a decorator
+  // assigns its outer bindings using a grouped callee in a class field.
+  const elements = readFileSync(join(directory, 'web-core/static/js/async/web-elements.js'), 'utf8')
+  assert.doesNotMatch(elements, /static #[\w$]+=\{[ce]:\[[\w$,]+\]\}=\(0,[\w$]+\._\)\(this,/)
   assert.ok(
     !readFileSync(join(directory, 'index.html'), 'utf8').includes(
       'global-props=\'{"deployMode":"standalone"}\'',

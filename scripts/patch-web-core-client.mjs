@@ -105,6 +105,22 @@ function watchSongloftLayoutStyles(root, stylesheet) {
 
 const WEB_CORE_JS = join('dist', 'client_prod', 'static', 'js')
 
+// WebKit bug 236843: a parenthesized expression in a class field can lose
+// its outer bindings. The first decorator then throws before x-input is
+// registered. Call the helper with the same undefined receiver and arguments.
+function patchWebElementDecorators() {
+  const file = join(webCoreDir, WEB_CORE_JS, 'async', 'web-elements.js')
+  const source = readFileSync(file, 'utf8')
+  const original = '}=(0,oB._)(this,'
+  const compatible = '}=oB._.call(void 0,this,'
+  const patched = source.replaceAll(original, compatible)
+  // Web Core 0.26.9 emits 69 such initializers. Check on repeated installs too.
+  if (patched.split(compatible).length - 1 !== 69) {
+    throw new Error('Unexpected Web Core decorator initializers in ' + file)
+  }
+  if (patched !== source) writeFileSync(file, patched)
+}
+
 // Only send plain fields across the worker boundary. Rejection reasons may be
 // arbitrary objects, including values that cannot be cloned or have getters.
 function readSongloftWorkerError(reason, event) {
@@ -411,6 +427,7 @@ self.postMessage({ songloftStartup: 'background-worker-ready' });`,
 ]
 
 let failures = 0
+patchWebElementDecorators()
 for (const { file, marker, oldText, newText, previous } of REPLACEMENTS) {
   const filePath = join(webCoreDir, file)
   if (!existsSync(filePath)) {
