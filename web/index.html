@@ -160,6 +160,7 @@
       var workerErrors = {}
       var workerProxyFailure = ''
       var panel = null
+      var diagnosticsExpanded = false
       var firstGesture = null
       var firstGestureHitInput = false
       var diagnostics = new URLSearchParams(location.search).get('startup-diagnostics') === '1'
@@ -265,6 +266,14 @@
         panel.hidden = rendered && !diagnostics
         if (panel.hidden) return
         panel.classList.toggle('startup-fallback--diagnostics', rendered)
+        panel.classList.toggle('startup-fallback--collapsed', rendered && !diagnosticsExpanded)
+        var toggle = document.getElementById('startup-toggle')
+        toggle.hidden = !rendered
+        toggle.setAttribute('aria-expanded', String(diagnosticsExpanded))
+        toggle.textContent = diagnosticsExpanded
+          ? local('收起诊断', 'Hide diagnostics')
+          : local('诊断', 'Diagnostics')
+        document.getElementById('startup-body').hidden = rendered && !diagnosticsExpanded
         document.getElementById('startup-title').textContent = rendered
           ? local('Songloft 网页诊断', 'Songloft Web diagnostics')
           : local('Songloft 启动时间过长', 'Songloft is taking longer than expected')
@@ -295,6 +304,10 @@
         if (panel || ('first-content' in marks && !diagnostics)) return
         panel = document.getElementById('startup-fallback')
         panel.lang = zh ? 'zh-CN' : 'en'
+        document.getElementById('startup-toggle').onclick = function () {
+          diagnosticsExpanded = !diagnosticsExpanded
+          updatePanel()
+        }
         document.getElementById('startup-reload').textContent = local('重新加载', 'Reload')
         document.getElementById('startup-reload').onclick = function () { location.reload() }
         var copy = document.getElementById('startup-copy')
@@ -653,6 +666,12 @@
       background: ButtonFace;
       color: ButtonText;
     }
+    #startup-fallback.startup-fallback--collapsed { padding: 0; }
+    #startup-fallback.startup-fallback--collapsed #startup-toggle {
+      margin: 0;
+      padding: 0.25rem 0.5rem;
+      border-radius: 0 0 0 0.5rem;
+    }
     #startup-copy-status { margin: 0.25rem 0; }
     #startup-copy-status:empty { display: none; }
     #startup-details { box-sizing: border-box; width: 100%; font: inherit; }
@@ -660,7 +679,8 @@
 </head>
 <body>
   <section id="startup-fallback" aria-labelledby="startup-title" hidden>
-    <div>
+    <button id="startup-toggle" type="button" aria-controls="startup-body" aria-expanded="false" hidden></button>
+    <div id="startup-body">
       <h1 id="startup-title"></h1>
       <div role="status">
         <p id="startup-stage"></p>

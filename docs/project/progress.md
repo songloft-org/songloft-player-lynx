@@ -1,5 +1,19 @@
 # 进展与交接（PROGRESS）
 
+<a id="issue-601-web-page-touch"></a>
+
+## 2026-12-02 · #601 旧 WebKit 页面触摸 / Touch on older WebKit
+
+Linux WPE WebKit 15.4（Playwright 1.20.2，revision 1616）在 360 × 616 的 HTTPS 移动视口上复现底栏与曲库分类触摸无效。普通访问模式下，正确元素收到可信的 `pointerdown`、`touchstart`、`pointerup` 和 `touchend`，但没有 `click`。同一坐标的鼠标点击正常。Web Core 仍在 ShadowRoot 上委托事件。补丁在引擎创建实际页面节点时添加被动监听，之后浏览器触摸派发了正常的 `click`。首屏出现后的诊断面板也默认收起，避免遮挡曲库分类和其他页面控件。[真机报告](https://github.com/songloft-org/songloft/issues/601#issuecomment-7336611521) · [WebKit #218923](https://bugs.webkit.org/show_bug.cgi?id=218923)
+
+Linux WPE WebKit 15.4 (Playwright 1.20.2, revision 1616) reproduced ignored taps on bottom navigation and Library filters at 360 × 616 over HTTPS. On a regular visit, the intended targets received trusted `pointerdown`, `touchstart`, `pointerup`, and `touchend` events. A tap produced no `click`, while a mouse click at the same coordinates worked. Web Core delegates events on the ShadowRoot. Adding a passive listener when the engine creates the rendered page restored browser-generated clicks. The diagnostic panel also collapses after first content so controls underneath it can receive input. [Device report](https://github.com/songloft-org/songloft/issues/601#issuecomment-7336611521) · [WebKit #218923](https://bugs.webkit.org/show_bug.cgi?id=218923)
+
+使用临时 Go 后端及 65 首本地曲目，在 WPE WebKit 15.4 和 Docker Chrome 121.0.6167.85 实测独立版与内嵌 Web 产物。两种浏览器都完成触摸登录、曲库 18 个视图切换、排序、选择、添加页切换与返回、播放全部、迷你播放器进入全屏播放器、首页打开歌单及设置子页导航。播放请求返回 200 或 206。WPE 原生触摸滑动在候选两种包上使曲库列表偏移达到 384px，并取得下一页 HTTP 200。基线在用鼠标打开曲库后也能滑动到 216px，因此真机报告的滚动故障尚未复现。真机 iOS 15.4、iOS 16/17、已安装插件及依赖特定媒体或外部设备的入口为 Not run。
+
+Both standalone and embedded Web outputs ran against a temporary Go backend with 65 local tracks in WPE WebKit 15.4 and Docker Chrome 121.0.6167.85. Touch sign-in, all 18 Library views, sort, selection, Add and its radio tab, Play All, opening the full player and a Home playlist, and settings navigation worked in both browsers. The audio endpoint returned HTTP 200 or 206. Native WPE touch movement scrolled both candidate lists to 384px and fetched the next page with HTTP 200. The baseline also scrolled to 216px after opening Library with a mouse, so the device's scrolling failure remains unreproduced. Not run on iOS 15.4/16/17 devices, with installed plugins, or for routes that require specific media or external devices.
+
+验证基线 / verification baseline: Lynx `ae8b82e7`, Songloft `cf5c241`, Linux x86_64, Node 22.17.1. Source and test diff SHA-256 `3a662d29d992881d03b9ca1e941e0315a517cb19b296d1028fbadee4ae36c67f`. TypeScript, production Lynx/Web builds, 3,987 Vitest tests, a rerun of all 22 host tests, and 95 release tests passed. The new panel and packaged runtime assertions failed on the baseline. Both candidate packages shipped Web Core main chunk SHA-256 `6477979ab5771f182435f3ebfacf3b9b77fc5bdf877ab85870ff424c324e443e`.
+
 <a id="issue-601-web-home-flex"></a>
 
 ## 2026-12-02 · #601 旧 WebKit 首页布局 / Home layout on older WebKit

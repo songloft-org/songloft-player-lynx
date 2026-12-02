@@ -57,6 +57,8 @@ test('a Web Core module failure is visible and copyable over plain HTTP', () => 
     document.querySelector('script[src$="/client.js"]')!.dispatchEvent(new window.Event('error'))
     showPanel()
     expect(document.querySelector<HTMLElement>('#startup-fallback')?.hidden).toBe(false)
+    expect(document.getElementById('startup-toggle')?.hidden).toBe(true)
+    expect(document.getElementById('startup-body')?.hidden).toBe(false)
     expect(document.getElementById('startup-code')?.textContent).toBe('web-core-load-error')
     document.querySelector<HTMLButtonElement>('#startup-copy')!.click()
     const details = document.querySelector<HTMLTextAreaElement>('#startup-details')!
@@ -143,9 +145,14 @@ test('opt-in diagnostics stay available after rendering and report later worker 
     app.dispatchEvent(new window.Event('load'))
     await Promise.resolve()
     const panel = document.getElementById('startup-fallback')!
+    const toggle = document.querySelector<HTMLButtonElement>('#startup-toggle')!
+    const body = document.getElementById('startup-body')!
     const stage = document.getElementById('startup-code')!
     expect(panel.hidden).toBe(false)
     expect(panel.classList.contains('startup-fallback--diagnostics')).toBe(true)
+    expect(toggle.hidden).toBe(false)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(body.hidden).toBe(true)
     expect(stage.textContent).toBe('first-content-ready')
 
     app.dispatchEvent(new window.Event('pointerdown', { bubbles: true, composed: true }))
@@ -172,6 +179,10 @@ test('opt-in diagnostics stay available after rendering and report later worker 
       },
     }))
     expect(stage.textContent).toBe('background-worker-error')
+    expect(body.hidden).toBe(true)
+    toggle.click()
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(body.hidden).toBe(false)
     document.querySelector<HTMLButtonElement>('#startup-copy')!.click()
     const report = document.querySelector<HTMLTextAreaElement>('#startup-details')!.value
     expect(report).toContain('Stage: background-worker-error\n')
@@ -183,6 +194,8 @@ test('opt-in diagnostics stay available after rendering and report later worker 
     expect(report).toContain('Worker stack: lynx-core-chunk.js:5:12 ← web-core-worker-chunk.js:7:15\n')
     expect(report).toContain('Worker proxy: CachedFunctionProxy define (setCard)\n')
     expect(report).not.toMatch(/raw render error|raw stack tail|rawFunction|token=|private/)
+    toggle.click()
+    expect(body.hidden).toBe(true)
   } finally { window.close() }
 })
 

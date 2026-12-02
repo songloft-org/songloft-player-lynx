@@ -532,6 +532,10 @@ test('actual embedded Web output retains the bundle and engine after clearing st
     'utf8',
   )
   assert.ok(
+    /__CreatePage\(e,t\)\{if\(w\)return w;let n=document\.createElement\("div"\);[^}]+n\.addEventListener\('click', function allowSongloftPageClick/.test(mainCore),
+    'Legacy WebKit must find a rendered click listener inside the Lynx shadow root',
+  )
+  assert.ok(
     /\*\{--lynx-display:linear;[^}]+;--flex:initial\}/.test(mainCore),
     'The minified Web Core compatibility stylesheet must reset --flex',
   )

@@ -29,6 +29,7 @@
 
 - 登录页能看到却无法操作时，先查宿主控制台的首个错误，并核对 `customElements.get('x-input')` 和其 shadow root 内的原生输入框。#601 的 WebKit 15.4 先在注册控件时抛出 `ReferenceError`，Worker 随后收到 `setValue` 失败回调。用原始调用栈核对源码位置。这次记录的 16785 对应文件内偏移。此项仍属同一次 #601 调查。[复现与验证](docs/project/progress.md#issue-601-web-element-registration)
 - 登录后的布局也要量实际尺寸。#601 的 WebKit 15.4 已加载应用样式表，但忽略 `@property`，使子元素继承父元素的 `--flex`。兼容样式逐元素重置该简写后，首页顶栏从 322px 恢复到 74px，歌单区从 105px 恢复到 168px。此项仍属同一次 #601 调查。[首页验证](docs/project/progress.md#issue-601-web-home-flex)
+- 触摸命中后还要检查浏览器是否派发 `click`。#601 的旧 WebKit 底栏和曲库分类收到触摸事件，鼠标点击也成功，但在 ShadowRoot 上委托的点击没有触发。给 Web Core 生成的实际页面元素加被动监听后，触摸能产生正常的点击。曲库滚动另外用可信触摸滑动、滚动偏移和分页请求验证。此项仍属同一次 #601 调查。[点击与滚动验证](docs/project/progress.md#issue-601-web-page-touch)
 
 ### 路由返回策略只依赖纯导航数据
 

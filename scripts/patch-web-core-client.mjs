@@ -440,6 +440,19 @@ self.postMessage({ songloftStartup: 'background-worker-ready' });`,
     oldText: String.raw`--align-self: auto;\n  }\n\n  [lynx-computed-display="linear"]`,
     newText: String.raw`--align-self: auto;\n    --flex: initial;\n  }\n\n  [lynx-computed-display="linear"]`,
   },
+  {
+    // WebKit #218923: with a delegated click listener on the shadow root,
+    // older WebKit can discard a tap because the shadow root has no renderer.
+    // Register a passive listener on the rendered page. Web Core still
+    // dispatches the browser's click through its normal event delegation.
+    file: join(WEB_CORE_JS, 'async', 'web-core-main-chunk.js'),
+    marker: 'function allowSongloftPageClick()',
+    oldText: 'return n[o.Fd]=y.create_element_common(0,n,new WeakRef(n),t,e)',
+    newText: `if (!('adoptedStyleSheets' in ShadowRoot.prototype)) {
+      n.addEventListener('click', function allowSongloftPageClick() {}, { passive: true });
+    }
+    return n[o.Fd]=y.create_element_common(0,n,new WeakRef(n),t,e)`,
+  },
 ]
 
 let failures = 0
