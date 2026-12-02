@@ -34,7 +34,7 @@ test('the deployment starts Lynx without constructable stylesheets', async () =>
   } finally { dom.window.close() }
 })
 
-function startupPage(query = '?token=private') {
+function startupPage(query = '?token=private', setup?: (window: InstanceType<typeof JSDOM>['window']) => void) {
   const dom = new JSDOM(html, { url: 'http://192.168.1.23/' + query, runScripts: 'outside-only' })
   const { window } = dom
   const setTimeout = window.setTimeout.bind(window)
@@ -44,6 +44,7 @@ function startupPage(query = '?token=private') {
     showPanel = handler
     return 0
   }) as typeof window.setTimeout
+  setup?.(window)
   // Select the first inline script so the test can also run on the old host.
   window.eval(window.document.querySelector('script:not([src])')!.textContent!)
   return { window, showPanel: () => showPanel() }
@@ -196,6 +197,117 @@ test('opt-in diagnostics stay available after rendering and report later worker 
     expect(report).not.toMatch(/raw render error|raw stack tail|rawFunction|token=|private/)
     toggle.click()
     expect(body.hidden).toBe(true)
+  } finally { window.close() }
+})
+
+test('opt-in diagnostics compare Home and Library swipes using the actual list scroller', async () => {
+  const listeners = new Map<string, EventListener>()
+  const settleScroll: Array<() => void> = []
+  const { window } = startupPage('?startup-diagnostics=1', (window) => {
+    const { document } = window
+    const add = document.addEventListener.bind(document)
+    document.addEventListener = (
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | AddEventListenerOptions,
+    ) => {
+      if (type.startsWith('touch') && typeof listener === 'function') listeners.set(type, listener)
+      add(type, listener, options)
+    }
+    const setTimeout = window.setTimeout.bind(window)
+    window.setTimeout = ((handler: () => void, delay: number) => {
+      if (delay !== 300) return setTimeout(handler, delay)
+      settleScroll.push(handler)
+      return 0
+    }) as typeof window.setTimeout
+  })
+  const { document } = window
+  try {
+    window.customElements.define('lynx-view', class extends window.HTMLElement {})
+    const app = document.getElementById('app')!
+    const root = app.attachShadow({ mode: 'open' })
+    root.innerHTML = `
+      <div class="theme-root">
+        <scroll-view class="home__scroll" style="overflow-y: scroll"></scroll-view>
+        <x-list class="library__list" style="--flex: 1; overflow-y: scroll">
+          <list-item data-song="private song"><x-text></x-text></list-item>
+        </x-list>
+      </div>`
+    const home = root.querySelector<HTMLElement>('scroll-view')!
+    const list = root.querySelector<HTMLElement>('x-list')!
+    const row = list.querySelector('x-text')!
+    const content = list.attachShadow({ mode: 'open' }).appendChild(document.createElement('div'))
+    content.setAttribute('part', 'content')
+    content.innerHTML = '<slot></slot>'
+    content.style.overflowY = 'scroll'
+    for (const [element, height, scrollHeight] of [[home, 500, 800], [list, 450, 999], [content, 450, 2600]] as const) {
+      element.getBoundingClientRect = () => new window.DOMRect(0, 0, 320, height)
+      Object.defineProperties(element, { clientHeight: { value: height }, scrollHeight: { value: scrollHeight } })
+    }
+    app.dispatchEvent(new window.Event('load'))
+    await Promise.resolve()
+
+    function touch(type: string, path: Element[], x: number, y: number, isTrusted = true) {
+      // jsdom cannot dispatch trusted device input. Feed the capture listener
+      // the composed path and Touch shape provided by a browser.
+      const point = { clientX: x, clientY: y, identifier: 0 }
+      const event = {
+        type, isTrusted, defaultPrevented: false, touches: [point], changedTouches: [point], composedPath: () => path,
+      }
+      listeners.get(type)?.(event as unknown as Event)
+      return event
+    }
+    function copyReport() {
+      document.querySelector<HTMLButtonElement>('#startup-copy')!.click()
+      return document.querySelector<HTMLTextAreaElement>('#startup-details')!.value
+    }
+
+    const listPath = [row, list, app]
+    touch('touchstart', [home, app], 50, 300)
+    touch('touchmove', [home, app], 50, 100)
+    home.scrollTop = 170
+    touch('touchcancel', [home, app], 50, 100)
+    home.remove()
+
+    touch('touchstart', listPath, 50, 300)
+    touch('touchmove', listPath, 180, 295)
+    touch('touchend', listPath, 180, 295)
+    expect(copyReport()).toContain('Library songs swipe: not observed')
+    touch('touchstart', listPath, 50, 300, false)
+    touch('touchend', listPath, 50, 120, false)
+    const missed = copyReport()
+    expect(missed).toMatch(/Library songs swipe: not observed\n  host: [^\n]+\n  content: [^\n]*scrollHeight=2600[^\n]*\n  scrollTop at copy: 0/)
+
+    touch('touchstart', listPath, 50, 300)
+    touch('touchmove', listPath, 50, 120)
+    touch('touchend', listPath, 50, 120)
+    // The scroll offset may update after touchend and before momentum settles.
+    content.scrollTop = 180
+    for (const measure of settleScroll.splice(0)) measure()
+    const report = copyReport()
+    expect(report).toContain('Home swipe: dy=-200 end=touchcancel')
+    expect(report).toContain('scrollTop: 0 → 170')
+    expect(report).toContain('Library songs swipe: dy=-180 end=touchend')
+    expect(report).toContain('host: rect.height=450 clientHeight=450 overflow-y=scroll touch-action=unavailable --flex=1')
+    expect(report).toContain('content: rect.height=450 clientHeight=450 scrollHeight=2600 overflow-y=scroll')
+    expect(report).toContain('scrollTop: 0 → 180')
+    expect(report).not.toContain('scrollHeight=999')
+    expect(report).not.toContain('private song')
+
+    content.scrollTop = 0
+    const start = touch('touchstart', listPath, 50, 300)
+    const firstMove = touch('touchmove', listPath, 50, 296)
+    // A later listener can cancel the gesture before it crosses the swipe threshold.
+    start.defaultPrevented = true
+    firstMove.defaultPrevented = true
+    touch('touchmove', listPath, 50, 100)
+    touch('touchend', listPath, 50, 100)
+    for (const measure of settleScroll.splice(0)) measure()
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 0))
+    const blocked = copyReport().split('Library songs swipe: ')[1]
+    expect(blocked).toContain('dy=-200 end=touchend startPrevented=true firstMovePrevented=true')
+    expect(blocked).toContain('clientHeight=450 scrollHeight=2600 overflow-y=scroll')
+    expect(blocked).toContain('scrollTop: 0 → 0')
   } finally { window.close() }
 })
 

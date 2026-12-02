@@ -1,5 +1,29 @@
 # 进展与交接（PROGRESS）
 
+<a id="issue-601-web-library-scroll"></a>
+
+## 2026-12-02 · #601 曲库滚动诊断 / Library scroll diagnostics
+
+报告人在 iOS 15.4 Safari 上确认 `9471356` 恢复曲库按钮，歌曲列表仍无法上下滑动。Lynx Web 的 `x-list` 将滚动偏移和滚动范围转发到 shadow root 内的 `[part="content"]`，首页使用直接滚动的 `scroll-view`。在 `?startup-diagnostics=1` 中分别保留两个页面最近的一次纵向滑动。报告包含容器尺寸、滚动范围、`--flex`、`overflow-y`、`touch-action`、手势位移和前后滚动偏移。打开诊断后可先滑首页再滑曲库，然后一次复制两组数据。[真机跟进](https://github.com/songloft-org/songloft/issues/601#issuecomment-7341530439)
+
+The reporter confirmed that `9471356` restored Library taps on iOS 15.4 Safari. The song list still would not scroll. Lynx Web's `x-list` delegates scroll offsets and range to `[part="content"]` inside its shadow root. Home uses the `scroll-view` directly. With `?startup-diagnostics=1`, the host remembers the latest vertical swipe on each page. The report includes viewport dimensions, scroll range, `--flex`, `overflow-y`, `touch-action`, finger travel, and scroll offsets before and after the gesture. Swipe on Home and then in Library before copying both measurements together. [Device follow-up](https://github.com/songloft-org/songloft/issues/601#issuecomment-7341530439)
+
+Docker Chrome 121.0.6167.85 在 390 × 616 HTTPS 移动视口上连临时 Go 后端及 65 首测试曲目。内嵌 CI 基线 `9471356` 及独立、内嵌候选均能滑动虚拟列表并获取下一页（offset=20，HTTP 200）。候选报告中的曲库内层 `clientHeight=381`、`scrollHeight=2682` 与浏览器读数相符。给曲库内层临时设置 `touch-action: none` 后，可信滑动仍记录手指位移，滚动范围保持，偏移为 `0 → 0`。原 iPhone 的故障原因待取证。[内嵌基线 CI 产物](https://github.com/songloft-org/songloft/actions/runs/46829195537/artifacts/15580070452)
+
+Docker Chrome 121.0.6167.85 used a 390 × 616 HTTPS mobile viewport, a temporary Go backend, and 65 fixture tracks. The embedded `9471356` CI baseline and both candidate packages scrolled the virtual list and fetched the next page (offset=20, HTTP 200). The candidate report matched the browser's inner scroller measurements of `clientHeight=381` and `scrollHeight=2682`. Forcing `touch-action: none` on that node preserved the overflow, captured a trusted swipe, and reported `0 → 0` movement. The original iPhone's cause remains unverified. [Embedded baseline CI artifact](https://github.com/songloft-org/songloft/actions/runs/46829195537/artifacts/15580070452)
+
+Linux WPE WebKit 15.4（Playwright 1.20.2，revision 1616）在 360 × 616 HTTPS 移动视口上，用 WPE 注入的可信触摸完成内嵌候选两页的取证。该夹具的首页和曲库均未产生滚动偏移，CI 基线在同夹具也表现相同。候选仍可复制两组报告，曲库内层为 `clientHeight=398`、`scrollHeight=1382`、`scrollTop: 0 → 0`。
+
+Linux WPE WebKit 15.4 (Playwright 1.20.2, revision 1616) captured trusted touch input injected through WPE on both pages of the embedded candidate in a 360 × 616 HTTPS mobile viewport. In this fixture, both Home and Library stayed at the same offset on the CI baseline and on the candidate. The candidate copied both reports, with the inner Library scroller showing `clientHeight=398`, `scrollHeight=1382`, and `scrollTop: 0 → 0`.
+
+验证基线 / verification baseline: Lynx `b4b2bac3536d4d491aff9d3696cb3c5513c7aa55`, Songloft `138c8862a2156798d32f5cc9d186affad3090f1d`, Linux x86_64, Node 22.17.1. Source and test diff SHA-256 `10cca52ad4b11ad16c93d757f0b1f15b656fec0b148b3a856c3fe72c66b951ec`. The new host regression failed against the baseline HTML and passed on the candidate. TypeScript, dual Lynx/Web builds, 3,990 Vitest tests, and 95 release checks passed. A follow-up WPE run timed out waiting for the baseline login request. Standalone on WPE and physical iOS 15.4/16/17 retests: Not run.
+
+同日补验：报告未识别到列表手势时，复制也会读取当前已挂载的滚动容器。回归覆盖无手势时的尺寸、手势结束后更新的偏移，以及列表有溢出但手势被取消时的 `0 → 0`，包括起手和首次仅移动 4px 的取消。隔离副本移除无手势的尺寸采集，或延迟到位移达阈值才检查事件，相关断言均失败。Docker Chrome 121.0.6167.85 在独立版及内嵌版用真实触摸验证三种状态。未滑动时报告曲库内层为 `381 / 1382`，临时阻止触摸时报告事件被取消且偏移为 `0 → 0`，恢复后两版分别滚动到 350px 和 236px，并取得下一页 HTTP 200。候选源码和测试差异 SHA-256 为 `763c330cc1e7c5b0b16102d7edb74957b40ea7960ef24608b55bdd63c5911829`，基线和环境同上。
+
+Same-day follow-up: Copy reads a mounted scroller even when no swipe was observed on it. The regression covers dimensions without a swipe, offsets that update after touchend, and `0 → 0` when a gesture is prevented despite available scroll range. It also covers cancellation at touchstart and on the first 4px move. Removing the no-swipe dimensions or delaying the cancellation check until the movement threshold failed the corresponding assertions in isolated copies. Docker Chrome 121.0.6167.85 exercised all three states with trusted touch input on standalone and embedded builds. The Library scroller reported `381 / 1382` before the swipe, canceled events and `0 → 0` when blocked, and movement to 350px and 236px respectively with HTTP 200 for the next page after panning was restored. The updated source and test diff SHA-256 was `763c330cc1e7c5b0b16102d7edb74957b40ea7960ef24608b55bdd63c5911829` on the same baseline and environment.
+
+最终候选 / final candidate: `tsc -b`, `rspeedy build` (Lynx and Web), `vitest run --maxWorkers 7` (3,990 tests), and all 95 release checks passed. The updated diagnostics were verified in Chrome over HTTPS. Updated build on WPE and physical iOS devices: Not run.
+
 <a id="issue-601-web-page-touch"></a>
 
 ## 2026-12-02 · #601 旧 WebKit 页面触摸 / Touch on older WebKit

@@ -1,8 +1,12 @@
 # Handoff (2026-10-14)
 
+## 2026-12-02 · #601 Web Library list scrolling
+
+The original iPhone confirmed the Home layout and Library taps were restored. The Library song list still does not scroll on that device. With `?startup-diagnostics=1`, the local standalone and embedded builds export swipe, viewport, and scroll offset measurements for Home and Library. Device evidence is pending a build with the diagnostics. [Verification](../../project/progress.md#issue-601-web-library-scroll)
+
 ## 2026-12-02 · #601 Web Home layout
 
-The original iPhone on iOS 15.4 Safari confirmed sign-in was restored, then reported empty space and clipped cards on Home. Linux WebKit 15.4 reproduced the layout. The local fix resets the incorrectly inherited `--flex` and both standalone and embedded builds passed the Home geometry and scroll checks. The Home fix still needs an iPhone retest. [Verification](../../project/progress.md#issue-601-web-home-flex)
+The original iPhone on iOS 15.4 Safari confirmed sign-in was restored, then reported empty space and clipped cards on Home. Linux WebKit 15.4 reproduced the layout. Resetting the incorrectly inherited `--flex` restored Home geometry and scrolling in both standalone and embedded builds. The original iPhone confirmed the Home fix. [Verification](../../project/progress.md#issue-601-web-home-flex)
 
 ## 2026-12-02 · Mobile HTML plugin tabs
 

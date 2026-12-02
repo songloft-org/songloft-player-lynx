@@ -182,7 +182,7 @@
         'background-worker-not-ready': local('运行应用的 Worker 尚未就绪。', 'The app worker is still starting.'),
         'lynx-render-error': local('Lynx 渲染首屏时出错。', 'Lynx reported an error before rendering the first screen.'),
         'first-content-timeout': local('正在等待 Worker 或首屏内容。', 'Still waiting for the workers or the first screen.'),
-        'first-content-ready': local('请点击一次无响应的控件，再复制诊断信息。', 'Tap the unresponsive control once, then copy diagnostics.'),
+        'first-content-ready': local('请复现点击或滚动问题，再复制诊断信息。', 'Repeat the tap or swipe, then copy diagnostics.'),
         'post-render-lynx-render-error': local('Lynx 在首屏出现后报告错误。', 'Lynx reported an error after rendering the first screen.')
       }
       function workerFailed(role) {
@@ -335,6 +335,10 @@
           if (firstGestureHitInput) {
             report.push('First input focus: ' + ('first-gesture-input-focused' in marks ? 'observed' : 'not observed'))
           }
+          if (diagnostics && 'first-content' in marks) {
+            report.push(formatSwipe('Home', scrollSwipes.home, homeScrollSelector))
+            report.push(formatSwipe('Library songs', scrollSwipes.library, libraryScrollSelector))
+          }
           report.push('Timings: ' + Object.keys(marks).map(function (key) {
             return key + '=' + marks[key] + 'ms'
           }).join(', '))
@@ -436,6 +440,120 @@
       }
       document.addEventListener('pointerdown', onFirstGesture, { capture: true, passive: true })
       document.addEventListener('touchstart', onFirstGesture, { capture: true, passive: true })
+
+      // XList forwards scrollTop to its shadow content. Measure that node's
+      // viewport and overflow together, and keep the host's sizing separately.
+      var homeScrollSelector = 'scroll-view.home__scroll'
+      var libraryScrollSelector = 'x-list.library__list'
+      var scrollSwipes = {}
+      var activeSwipe = null
+      function scrollMetrics(node, style, isScroller) {
+        return 'rect.height=' + Math.round(node.getBoundingClientRect().height)
+          + ' clientHeight=' + node.clientHeight
+          + (isScroller ? ' scrollHeight=' + node.scrollHeight : '')
+          + ' overflow-y=' + style.overflowY + ' touch-action=' + (style.touchAction || 'unavailable')
+      }
+      function measureScrollSurface(host, library) {
+        var scroller = library ? host.shadowRoot && host.shadowRoot.querySelector('[part~="content"]') : host
+        var hostStyle = getComputedStyle(host)
+        var flex = hostStyle.getPropertyValue('--flex').trim().replace(/\s+/g, ' ')
+        return {
+          scroller: scroller,
+          report: {
+            hostMetrics: scrollMetrics(host, hostStyle, !library),
+            hostFlex: /^(?:none|initial|(?:\d*\.?\d+(?:px|%)?|auto)(?: (?:\d*\.?\d+(?:px|%)?|auto)){0,2})$/.test(flex) ? flex : 'unset/other',
+            scrollerMetrics: library && scroller ? scrollMetrics(scroller, getComputedStyle(scroller), true) : '',
+            missingScroller: library && !scroller,
+            startTop: scroller ? Math.round(scroller.scrollTop) : null
+          }
+        }
+      }
+      function onScrollTouchStart(e) {
+        if (!e.isTrusted) return
+        activeSwipe = null
+        if (e.touches.length !== 1 || !('first-content' in marks)) return
+        var path = eventPath(e)
+        var app = document.getElementById('app')
+        if (!app || path.indexOf(app) === -1) return
+        var host = path.find(function (node) {
+          return node instanceof Element && node.matches(homeScrollSelector + ', ' + libraryScrollSelector)
+        })
+        if (!host) return
+        var library = host.matches(libraryScrollSelector)
+        var measurement = measureScrollSurface(host, library)
+        measurement.report.touchAction = path[0] instanceof Element ? getComputedStyle(path[0]).touchAction : ''
+        // Read defaultPrevented after listeners later in the event path have run.
+        setTimeout(function () { measurement.report.startPrevented = e.defaultPrevented }, 0)
+        var touch = e.touches[0]
+        activeSwipe = {
+          identifier: touch.identifier,
+          x: touch.clientX,
+          y: touch.clientY,
+          scroller: measurement.scroller,
+          surface: library ? 'library' : 'home',
+          report: measurement.report
+        }
+      }
+      function onScrollTouchChange(e) {
+        var swipe = activeSwipe
+        if (!e.isTrusted || !swipe) return
+        var touch = Array.prototype.find.call(e.changedTouches, function (point) {
+          return point.identifier === swipe.identifier
+        })
+        if (!touch) return
+        var report = swipe.report
+        if (e.type === 'touchmove' && !swipe.sawMove) {
+          swipe.sawMove = true
+          setTimeout(function () { report.firstMovePrevented = e.defaultPrevented }, 0)
+        }
+        var dy = Math.round(touch.clientY - swipe.y)
+        if (Math.abs(dy) >= 16 && Math.abs(dy) >= Math.abs(touch.clientX - swipe.x)) {
+          if (!report.dy) scrollSwipes[swipe.surface] = report
+          if (!report.dy || Math.abs(dy) > Math.abs(report.dy)) report.dy = dy
+        }
+        if (e.type === 'touchmove') return
+        activeSwipe = null
+        if (!report.dy) return
+        report.endedBy = e.type
+        if (swipe.scroller) {
+          report.endTop = Math.round(swipe.scroller.scrollTop)
+          setTimeout(function () {
+            if (swipe.scroller.isConnected) report.endTop = Math.round(swipe.scroller.scrollTop)
+          }, 300)
+        }
+      }
+      function formatSwipe(label, swipe, selector) {
+        function flag(value) {
+          return typeof value === 'boolean' ? String(value) : 'unknown'
+        }
+        var report = label + ' swipe: '
+        var metrics = swipe
+        if (swipe) {
+          report += 'dy=' + swipe.dy + ' end=' + (swipe.endedBy || 'pending')
+            + ' startPrevented=' + flag(swipe.startPrevented)
+            + ' firstMovePrevented=' + flag(swipe.firstMovePrevented)
+            + ' target touch-action=' + (swipe.touchAction || 'unavailable')
+        } else {
+          report += 'not observed'
+          var app = document.getElementById('app')
+          var host = app && app.shadowRoot && app.shadowRoot.querySelector(selector)
+          if (!host) return report
+          metrics = measureScrollSurface(host, selector === libraryScrollSelector).report
+        }
+        report += '\n  host: ' + metrics.hostMetrics + ' --flex=' + metrics.hostFlex
+        if (metrics.scrollerMetrics) report += '\n  content: ' + metrics.scrollerMetrics
+        if (metrics.missingScroller) return report + '\n  content: missing'
+        if (!swipe) return report + '\n  scrollTop at copy: ' + metrics.startTop
+        return report + '\n  scrollTop: ' + swipe.startTop + ' → ' + (swipe.endTop === undefined ? 'pending' : swipe.endTop)
+      }
+      if (diagnostics) {
+        var passiveCapture = { capture: true, passive: true }
+        document.addEventListener('touchstart', onScrollTouchStart, passiveCapture)
+        document.addEventListener('touchmove', onScrollTouchChange, passiveCapture)
+        document.addEventListener('touchend', onScrollTouchChange, passiveCapture)
+        document.addEventListener('touchcancel', onScrollTouchChange, passiveCapture)
+      }
+
       document.addEventListener('load', function (e) {
         if (e.target.id === 'songloft-web-core') mark('web-core-script-loaded')
       }, true)

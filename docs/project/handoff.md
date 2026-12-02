@@ -1,8 +1,12 @@
 # 工作交接（2026-10-14）
 
+## 2026-12-02 · #601 Web 曲库列表滚动
+
+原 iPhone 已确认首页布局和曲库按钮恢复，曲库歌曲列表仍无法滚动。本地独立版和内嵌版的 `?startup-diagnostics=1` 可复制首页与曲库的滑动、容器尺寸和实际滚动偏移。等待含诊断的新构建在原机取证。[验证记录](progress.md#issue-601-web-library-scroll)
+
 ## 2026-12-02 · #601 Web 首页布局
 
-iOS 15.4 Safari 真机确认登录恢复，随后报告首页留白和卡片裁切。Linux WebKit 15.4 复现后，已在本地修复旧引擎错误继承的 `--flex`，独立和内嵌 Web 产物均通过首页尺寸及滚动验证。首页修复待原机复测。[验证记录](progress.md#issue-601-web-home-flex)
+iOS 15.4 Safari 真机确认登录恢复，随后报告首页留白和卡片裁切。Linux WebKit 15.4 复现后修复了旧引擎错误继承的 `--flex`，独立和内嵌 Web 产物均通过首页尺寸及滚动验证。原 iPhone 已确认首页修复生效。[验证记录](progress.md#issue-601-web-home-flex)
 
 ## 2026-12-02 · 移动 HTML 插件 Tab
 
