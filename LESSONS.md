@@ -1,5 +1,10 @@
 # Lynx 客户端开发经验
 
+### 用请求顺序和目标地址验证商店代理
+
+- Lynx 基线 `180f8fe7` 在 GitHub 代理设置返回前发起首次清单请求。网络设置页保存新代理后，商店也可能继续使用 5 分钟内缓存的旧地址。两项回归在旧实现下失败。[songloft-org/songloft-plugin-registry#21](https://github.com/songloft-org/songloft-plugin-registry/pull/21#issuecomment-7336993532)
+- 商店拉取先等待共享代理查询，手动刷新重新查询，保存成功后使共享缓存失效。无头 Chrome 延迟设置响应 1.6 秒，确认清单请求随后命中镜像 A。从设置页保存镜像 B 后，重新打开商店和点击「刷新」都命中 B。Seen 1× (2026-12-02)。
+
 ### 用文档编号验证原生 HTML 插件的两个入口
 
 - 同一个插件路径既可以是导航 Tab，也可以是首页网格页。决定哪个 WebView 可见时要同时检查入口类型。对无缓存的测试页逐次编号，点击时读回计数和滚动位置，可同时检查重载、触摸命中及两个入口的隔离。Android 14 模拟器上 Tab 往返始终命中文档 3，网格命中文档 4。Seen 1×（2026-12-02）。[验证记录](docs/project/progress.md#mobile-html-plugin-tabs)

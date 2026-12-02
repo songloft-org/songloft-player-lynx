@@ -133,12 +133,16 @@ export function usePluginAutoUpdateQuery() {
   })
 }
 
-export function useGithubProxyQuery() {
-  return useQuery({
+export function githubProxyQueryOptions() {
+  return {
     queryKey: pluginQueryKeys.githubProxy(),
     staleTime: 5 * 60 * 1000,
     queryFn: () => getJSPluginApi().getGithubProxy(),
-  })
+  }
+}
+
+export function useGithubProxyQuery() {
+  return useQuery(githubProxyQueryOptions())
 }
 
 /**

@@ -2,6 +2,7 @@ import '../../../shims/router-env.js'
 
 import '@testing-library/jest-dom'
 import type { ReactNode } from '@lynx-js/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { act, fireEvent, getQueriesForElement, render } from '@lynx-js/react/testing-library'
 import { installBackRouter } from '../../../__tests__/_render-mocks.js'
@@ -20,6 +21,7 @@ import type { ClientRegistryParams } from '../api/client-registry-api.js'
  */
 const h = vi.hoisted(() => ({
   navigate: vi.fn(),
+  getGithubProxy: vi.fn<() => Promise<string>>(),
   registries: [] as Array<{ url: string; name?: string; token?: string; enabled?: boolean }>,
   refreshRegistry: vi.fn(async (_params: ClientRegistryParams = {}) => ({
     plugins: [] as RegistryPluginEntry[],
@@ -80,13 +82,14 @@ vi.mock('@lynx-js/lynx-ui-dialog', () => ({
   DialogClose: ({ children }: { children: ReactNode }) => <view>{children}</view>,
 }))
 
-vi.mock('../data/jsplugin-query.js', () => ({
-  useGithubProxyQuery: () => ({ data: '' }),
+vi.mock('../data/jsplugin-query.js', async importOriginal => ({
+  ...await importOriginal<typeof import('../data/jsplugin-query.js')>(),
   useRegistryIconQuery: () => ({ data: undefined }),
 }))
 
 vi.mock('../api/index.js', () => ({
   getJSPluginApi: () => ({
+    getGithubProxy: h.getGithubProxy,
     refreshRegistry: h.refreshRegistry,
     getPluginRegistries: vi.fn(async () => h.registries),
     updatePluginRegistries: h.updateRegistries,
@@ -130,6 +133,7 @@ function makeEntry(over: Partial<RegistryPluginEntry> = {}): RegistryPluginEntry
 const DEFAULT_REGISTRIES = [{ url: 'https://official/registry.json', name: 'Official', enabled: true }]
 
 beforeEach(() => {
+  h.getGithubProxy.mockResolvedValue('')
   h.registries = [...DEFAULT_REGISTRIES]
   h.refreshRegistry.mockImplementation(async () => ({
     plugins: [makeEntry()],
@@ -143,13 +147,17 @@ beforeEach(() => {
 afterEach(() => vi.clearAllMocks())
 
 async function renderPage(props: { onBack?: () => void; onOpenDiscovery?: () => void } = {}) {
-  render(<PluginRegistryPage {...props} />)
-  // Flush the registries load, the first listing fetch it triggers, and the
-  // row render that follows — three chained async layers of state updates.
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })
+  const { unmount } = render(
+    <QueryClientProvider client={queryClient}>
+      <PluginRegistryPage {...props} />
+    </QueryClientProvider>,
+  )
+  // Flush the settings reads, first listing fetch and resulting row render.
   await act(async () => {
     for (let i = 0; i < 20; i++) await Promise.resolve()
   })
-  return getQueriesForElement(elementTree.root!)
+  return { ...getQueriesForElement(elementTree.root!), unmount }
 }
 
 test('renders the store header and fetches on mount', async () => {
@@ -158,6 +166,34 @@ test('renders the store header and fetches on mount', async () => {
   expect(h.refreshRegistry).toHaveBeenCalledWith(
     expect.objectContaining({ allSources: true, page: 1 }),
   )
+})
+
+test('waits for the saved GitHub proxy before loading the catalog', async () => {
+  let resolveProxy!: (proxy: string) => void
+  h.getGithubProxy.mockReturnValue(new Promise(resolve => { resolveProxy = resolve }))
+  await renderPage()
+  expect(h.getGithubProxy).toHaveBeenCalledTimes(1)
+  expect(h.refreshRegistry).not.toHaveBeenCalled()
+
+  await act(async () => {
+    resolveProxy('https://mirror.example/')
+    await vi.waitFor(() => expect(h.refreshRegistry).toHaveBeenCalledWith(
+      expect.objectContaining({ githubProxy: 'https://mirror.example/' }),
+    ))
+  })
+})
+
+test('manual refresh reloads the GitHub proxy even when the cached value is fresh', async () => {
+  h.getGithubProxy.mockResolvedValue('https://old-mirror.example/')
+  const { getByTestId } = await renderPage()
+  h.getGithubProxy.mockResolvedValue('https://new-mirror.example/')
+
+  await act(async () => {
+    fireEvent.tap(getByTestId('registry-force-refresh'))
+    await vi.waitFor(() => expect(h.refreshRegistry).toHaveBeenLastCalledWith(
+      expect.objectContaining({ force: true, githubProxy: 'https://new-mirror.example/' }),
+    ))
+  })
 })
 
 test('renders the first resolved plugin while later metadata is still pending', async () => {
@@ -452,13 +488,12 @@ test('no sources configured shows the empty state with its add button', async ()
 test('GitHub discovery remains available in the globe menu with no configured sources', async () => {
   h.registries = []
   const onOpenDiscovery = vi.fn()
-  const rendered = render(<PluginRegistryPage onOpenDiscovery={onOpenDiscovery} />)
-  await act(async () => { for (let i = 0; i < 20; i++) await Promise.resolve() })
-  await act(async () => { fireEvent.tap(getQueriesForElement(elementTree.root!).getByTestId('registry-source-btn')) })
-  await act(async () => { fireEvent.tap(getQueriesForElement(elementTree.root!).getByTestId('menu-item-__github_discovery__')) })
+  const { getByTestId, unmount } = await renderPage({ onOpenDiscovery })
+  await act(async () => { fireEvent.tap(getByTestId('registry-source-btn')) })
+  await act(async () => { fireEvent.tap(getByTestId('menu-item-__github_discovery__')) })
   expect(onOpenDiscovery).toHaveBeenCalledOnce()
   expect(h.navigate).not.toHaveBeenCalled()
-  rendered.unmount()
+  unmount()
   // Return consumes the snapshot rather than reloading the store from page 1.
   const calls = h.refreshRegistry.mock.calls.length
   await renderPage()
@@ -466,11 +501,10 @@ test('GitHub discovery remains available in the globe menu with no configured so
 })
 
 test('the standalone globe discovery item opens the independent route', async () => {
-  const rendered = render(<PluginRegistryPage />)
-  await act(async () => { for (let i = 0; i < 20; i++) await Promise.resolve() })
-  await act(async () => { fireEvent.tap(getQueriesForElement(elementTree.root!).getByTestId('registry-source-btn')) })
-  await act(async () => { fireEvent.tap(getQueriesForElement(elementTree.root!).getByTestId('menu-item-__github_discovery__')) })
+  const { getByTestId, unmount } = await renderPage()
+  await act(async () => { fireEvent.tap(getByTestId('registry-source-btn')) })
+  await act(async () => { fireEvent.tap(getByTestId('menu-item-__github_discovery__')) })
   expect(h.navigate).toHaveBeenCalledWith({ to: '/settings/plugins/registry/github' })
-  rendered.unmount()
+  unmount()
   await renderPage()
 })

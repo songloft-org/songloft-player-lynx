@@ -1,5 +1,10 @@
 # Lynx Client Development Lessons
 
+### Verify the store proxy through request order and destination
+
+- Lynx at baseline `180f8fe7` requested the initial catalog before the GitHub proxy setting arrived. After saving a replacement in Network Proxy settings, the store could keep using the cached address for five minutes. Both regression tests failed on the previous implementation. [songloft-org/songloft-plugin-registry#21](https://github.com/songloft-org/songloft-plugin-registry/pull/21#issuecomment-7336993532)
+- Wait for the shared proxy query before requesting the catalog, read the setting again on manual refresh and invalidate the shared cache after saving. Headless Chrome delayed the settings response by 1.6 seconds and confirmed that the catalog requests then went to mirror A. After saving mirror B in settings, reopening and refreshing the store both contacted B. Seen 1× (2026-12-02).
+
 ### Verify both native HTML plugin entries with document IDs
 
 - A navigation tab and a home-grid page can share a plugin path. Include the entry type when deciding which WebView is visible. Assign an ID to each uncached test document and read its counter and scroll offset on touch to verify reloads, hit testing and isolation. On Android 14 the tab kept document 3 and the home grid used document 4. Seen 1× (2026-12-02). [Verification](docs/project/progress.md#mobile-html-plugin-tabs)

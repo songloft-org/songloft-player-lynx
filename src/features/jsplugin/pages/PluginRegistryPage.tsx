@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from '@lynx-js/react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { Input } from '@lynx-js/lynx-ui-input'
@@ -16,7 +17,7 @@ import type { RegistryPluginEntry, RegistryRefreshResponse } from '../../../mode
 import { clientRegistryApi, compareRegistryVersions } from '../api/client-registry-api.js'
 import { getJSPluginApi } from '../api/index.js'
 import type { PluginRegistryConfig } from '../api/index.js'
-import { useGithubProxyQuery } from '../data/jsplugin-query.js'
+import { githubProxyQueryOptions, useGithubProxyQuery } from '../data/jsplugin-query.js'
 import { useInstallFromRegistryMutation } from '../data/jsplugin-mutations.js'
 import { saveRegistryReturnState, takeRegistryReturnState } from '../data/registry-return-state.js'
 import { SubPageShell } from '../../settings/widgets/SubPageShell.js'
@@ -30,6 +31,7 @@ const GITHUB_DISCOVERY = '__github_discovery__'
 
 export function PluginRegistryPage({ onBack, onOpenDiscovery }: { onBack?: () => void; onOpenDiscovery?: () => void }) {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const { t } = useTranslation()
   const returnKey = `${appConfig.resolvedBaseUrl}${appConfig.basePath}`
   const [restored] = useState(() => takeRegistryReturnState(returnKey))
@@ -84,7 +86,7 @@ export function PluginRegistryPage({ onBack, onOpenDiscovery }: { onBack?: () =>
    * state-flip race means a callback that just selected a source cannot read
    * `selectedUrl` yet.
    */
-  const fetchList = (
+  const fetchList = async (
     p: number,
     keyword: string,
     mode: { allSources: boolean, url?: string, token?: string },
@@ -117,8 +119,14 @@ export function PluginRegistryPage({ onBack, onOpenDiscovery }: { onBack?: () =>
       if (res.plugins.length || complete) setLoading(false)
       if (complete) { setLoadingMore(false); setCatalogLoading(false) }
     }
-    void clientRegistryApi
-      .refreshRegistry({
+    try {
+      const proxyQuery = githubProxyQueryOptions()
+      const proxy = await queryClient.fetchQuery({
+        ...proxyQuery,
+        staleTime: opts.force ? 0 : proxyQuery.staleTime,
+      }).catch(() => queryClient.getQueryData<string>(proxyQuery.queryKey))
+      if (!valid()) return
+      const response = await clientRegistryApi.refreshRegistry({
         allSources: mode.allSources,
         registryUrl: mode.url,
         // Each source keeps its own credential; the shared GitHub setting is a fallback.
@@ -127,7 +135,7 @@ export function PluginRegistryPage({ onBack, onOpenDiscovery }: { onBack?: () =>
         pageSize,
         search: keyword || undefined,
         force: opts.force,
-        githubProxy: githubProxy || undefined,
+        githubProxy: proxy || undefined,
         registries: opts.sources ?? (registries.length ? registries : undefined),
         signal: controller?.signal,
         onProgress: partial => apply(partial),
@@ -137,28 +145,17 @@ export function PluginRegistryPage({ onBack, onOpenDiscovery }: { onBack?: () =>
           if (mode.url && !sources.some(source => source.url === mode.url && source.enabled !== false)) setSelectedUrl(null)
         },
       })
-      .then((res) => {
-        // Append mode accumulates the next page onto the list (infinite scroll);
-        // a fresh fetch (initial / search / source switch / force-refresh)
-        // replaces it. Warnings describe the current listing and only refresh on
-        // a replace — an append's partial-source failures would just flicker the
-        // banner without adding actionable detail.
-        apply(res, true)
-      })
-      .catch((e: unknown) => {
-        if (!valid()) return
-        // An append failure leaves the already-loaded rows intact: `page` did
-        // not advance and `hasNext` still holds, so the next scroll-to-bottom
-        // retries — mirroring the song list's react-query infinite scroll,
-        // which surfaces `isError` without dropping the rows already shown.
-        if (!opts.append) setError(String(e instanceof Error ? e.message : e))
-      })
-      .finally(() => {
-        if (!valid()) return
+      apply(response, true)
+    } catch (e) {
+      // Keep already loaded rows and the retry position if appending fails.
+      if (valid() && !opts.append) setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      if (valid()) {
         setLoading(false)
         setLoadingMore(false)
         setCatalogLoading(false)
-      })
+      }
+    }
   }
 
   const currentMode = () => {
@@ -171,7 +168,7 @@ export function PluginRegistryPage({ onBack, onOpenDiscovery }: { onBack?: () =>
   }
 
   const doFetch = (p: number, keyword: string, opts: { force?: boolean, append?: boolean } = {}) => {
-    fetchList(p, keyword, currentMode(), opts)
+    void fetchList(p, keyword, currentMode(), opts)
   }
 
   const initialServer = useRef(returnKey)
@@ -193,7 +190,7 @@ export function PluginRegistryPage({ onBack, onOpenDiscovery }: { onBack?: () =>
         setRegistries(list)
         setLoadingRegistries(false)
         if (list.some(source => source.enabled !== false)) {
-          fetchList(1, search, { allSources: true }, { sources: list })
+          void fetchList(1, search, { allSources: true }, { sources: list })
         }
       })
       .catch(() => { if (alive) setLoadingRegistries(false) })
@@ -247,7 +244,7 @@ export function PluginRegistryPage({ onBack, onOpenDiscovery }: { onBack?: () =>
     setSelectedUrl(allSources ? null : url)
     setPlugins([])
     setWarnings([])
-    fetchList(1, search, {
+    void fetchList(1, search, {
       allSources,
       url: allSources ? undefined : url,
       token: allSources ? undefined : (source?.token || undefined),
@@ -457,7 +454,7 @@ export function PluginRegistryPage({ onBack, onOpenDiscovery }: { onBack?: () =>
                 bootedRef.current = true
               }
               const remaining = selectedUrl == null ? undefined : saved.find(source => source.url === selectedUrl && source.enabled !== false)
-              fetchList(1, search, { allSources: !remaining, url: remaining?.url, token: remaining?.token }, { force: true })
+              void fetchList(1, search, { allSources: !remaining, url: remaining?.url, token: remaining?.token }, { force: true })
             }}
           />
         </>
