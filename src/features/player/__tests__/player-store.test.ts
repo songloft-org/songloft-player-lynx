@@ -246,6 +246,39 @@ describe('audio-track selection', () => {
     expect(usePlayerStore.getState()).toMatchObject({ isPlaying: true, audioTrack: null, audioTrackError: 'source_load_unsupported' })
   })
 
+  test('changing quality leaves playback running on hosts without a source-ready event', async () => {
+    await usePlayerStore.getState().playPlaylist([trackSong(1)])
+    const load = vi.spyOn(audio, 'load')
+    const pause = vi.spyOn(audio, 'pause')
+    vi.spyOn(audio, 'getSourceLoadVersion').mockResolvedValue(0)
+    expect(usePlayerStore.getState().isPlaying).toBe(true)
+    const change = usePlayerStore.getState().reloadForQualityChange()
+    await flush()
+    expect(load).not.toHaveBeenCalled()
+    expect(pause).not.toHaveBeenCalled()
+    await change
+    expect(usePlayerStore.getState().isPlaying).toBe(true)
+  })
+
+  test('changing quality completes the audio track selection it supersedes', async () => {
+    await usePlayerStore.getState().playPlaylist([trackSong(1)])
+    const calls: { url: string; sourceId?: string }[] = []
+    vi.spyOn(audio, 'load').mockImplementation(async (url, options) => {
+      calls.push({ url, sourceId: options?.sourceId })
+    })
+    const track = usePlayerStore.getState().setAudioTrack(5)
+    await flush()
+    const quality = usePlayerStore.getState().reloadForQualityChange()
+    await flush()
+    expect(calls).toHaveLength(2)
+    expect(calls[1].url).toContain('track=5')
+    emit({ type: 'sourceReady', sourceId: calls[1].sourceId!, positionMs: 0 })
+    await Promise.all([track, quality])
+    expect(usePlayerStore.getState()).toMatchObject({
+      audioTrack: 5, audioTrackPending: undefined, isAudioTrackSwitching: false,
+    })
+  })
+
   test('a selected-track retry that never becomes ready exits buffering and keeps its retry budget', async () => {
     await usePlayerStore.getState().playPlaylist([trackSong(1)])
     await usePlayerStore.getState().setAudioTrack(2)

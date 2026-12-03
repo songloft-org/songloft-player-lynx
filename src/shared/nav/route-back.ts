@@ -19,7 +19,7 @@
  * generalises it.
  */
 
-import { activeNavPath } from './shell-navigation.js'
+import { activeNavPath, type ContentLocation } from './shell-navigation.js'
 
 /** Where a back press should go. `to` is a router path, never a history delta. */
 export type BackAction =
@@ -69,13 +69,8 @@ export function pluginRouteLocation(
 export interface RouteBackContext {
   videoReturnPlugin?: PluginRouteLocation
   playerReturnPlugin?: PluginRouteLocation
-  /**
-   * The MV was opened from a song row in a list (not from the full-screen
-   * player), so back should return to that list rather than to `/player`.
-   */
-  videoFromList?: boolean
-  /** The cache-tasks page was opened from a content page (playlist/library). */
-  cacheTasksFromContent?: boolean
+  videoReturnContent?: ContentLocation
+  cacheTasksReturnContent?: ContentLocation
 
   /**
    * Live tab roots — the three built-ins plus one per enabled plugin tab. Must
@@ -102,7 +97,7 @@ export interface RouteBackContext {
    * full-screen player this is where the user actually came from, so it wins over
    * the tab root when returning from `/player`.
    */
-  lastContentLocation?: { pathname: string; search: Record<string, unknown> }
+  lastContentLocation?: ContentLocation
   /** The library's last sub-view, so returning to it does not reset the view. */
   lastLibrarySearch: LibrarySearchLike
 }
@@ -197,22 +192,8 @@ export function resolveRouteBack(
   }
   // A "watch MV" row action skips the full-screen player on the way in, so
   // back must skip it on the way out too — return to the list it came from.
-  if (pathname === '/player/video' && ctx.videoFromList && ctx.lastContentLocation) {
-    const src = ctx.lastContentLocation
-    if (src.pathname && src.pathname !== '/' && !src.pathname.startsWith('/player/')) {
-      const search = src.search && Object.keys(src.search).length ? src.search : undefined
-      return { kind: 'navigate', to: src.pathname, ...(search ? { search } : {}) }
-    }
-  }
-  // Cache tasks opened from a playlist/library page are a side trip, not a
-  // settings section — return to where the user queued the downloads.
-  if (pathname === '/settings/cache-tasks' && ctx.cacheTasksFromContent && ctx.lastContentLocation) {
-    const src = ctx.lastContentLocation
-    if (src.pathname && src.pathname !== '/' && !src.pathname.startsWith('/settings')) {
-      const search = src.search && Object.keys(src.search).length ? src.search : undefined
-      return { kind: 'navigate', to: src.pathname, ...(search ? { search } : {}) }
-    }
-  }
+  if (pathname === '/player/video' && ctx.videoReturnContent) return toContent(ctx.videoReturnContent)
+  if (pathname === '/settings/cache-tasks' && ctx.cacheTasksReturnContent) return toContent(ctx.cacheTasksReturnContent)
 
   const explicit = explicitParentOf(pathname)
   if (explicit) return { kind: 'navigate', to: explicit }
@@ -280,6 +261,19 @@ function toLastShell(ctx: RouteBackContext): BackAction {
     return { kind: 'navigate', to: '/library', librarySearch: ctx.lastLibrarySearch }
   }
   return { kind: 'navigate', to: ctx.lastShellLocation }
+}
+
+function toContent({ pathname, search }: ContentLocation): BackAction {
+  const plugin = pluginRouteLocation(pathname, search)
+  if (plugin) return { kind: 'navigate', to: '/plugin/$entryPath', plugin }
+  if (pathname === '/library') {
+    return { kind: 'navigate', to: '/library', librarySearch: {
+      view: typeof search.view === 'string' ? search.view : undefined,
+    } }
+  }
+  return Object.keys(search).length
+    ? { kind: 'navigate', to: pathname, search }
+    : { kind: 'navigate', to: pathname }
 }
 
 /**

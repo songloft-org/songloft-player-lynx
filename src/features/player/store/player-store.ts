@@ -1383,11 +1383,16 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
 
     reloadForQualityChange: async () => {
-      const state = get()
-      const song = state.currentSong
+      const song = get().currentSong
       // Local files have no transcoding variant; casting is handled by the TV.
       if (!song?.url || song.isLive || song.type === 'radio' || cachedSongIdentity(song)
         || useDlnaStore.getState().activeDevice) return
+      const currentGeneration = _loadGeneration
+      const version = await audio.getSourceLoadVersion?.().catch(() => undefined)
+      if (version !== 1 || currentGeneration !== _loadGeneration || get().currentSong !== song
+        || useDlnaStore.getState().activeDevice) return
+      const state = get()
+      const audioTrack = state.audioTrackPending === undefined ? state.audioTrack : state.audioTrackPending
       const positionMs = state.currentTime
       const intent = _trackPlayIntent ?? state.isPlaying
       const pendingReport = _playEventPending
@@ -1409,18 +1414,20 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
             initialPositionMs: positionMs, autoplay: _trackPlayIntent ?? intent },
         })
         if (generation !== _loadGeneration) return
-        set({ isAudioTrackSwitching: false, isBuffering: false, currentTime: restoredPositionMs })
+        set({ audioTrack, audioTrackPending: undefined, isAudioTrackSwitching: false,
+          isBuffering: false, currentTime: restoredPositionMs })
         _trackPlayIntent = null
         syncFavoriteToNative(song.id)
       } catch (error) {
         if (generation !== _loadGeneration || error instanceof SourceLoadCancelled) return
-        await audio.pause()
+        await audio.pause().catch(() => {})
+        if (generation !== _loadGeneration) return
         _loadedSongId = null
         _trackPlayIntent = null
         _awaitingPlayback = null
         _navigation.markFailed(get().currentIndex)
         syncNavigation()
-        set({ isAudioTrackSwitching: false, isBuffering: false,
+        set({ audioTrackPending: undefined, isAudioTrackSwitching: false, isBuffering: false,
           audioTrackError: error instanceof Error ? error.message : String(error) })
       }
     },

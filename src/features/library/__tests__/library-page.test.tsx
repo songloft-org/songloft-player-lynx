@@ -37,6 +37,7 @@ vi.mock('react-i18next', async () =>
 
 vi.mock('../data/songs-query.js', () => ({
   useSongsInfiniteQuery: songsHook,
+  useSongNamesQuery: () => ({ data: [] }),
   useFacetsInfiniteQuery: facetsHook,
   libraryQueryKeys: { songs: () => [], facets: () => [] },
 }))

@@ -1,8 +1,12 @@
 # Handoff (2026-10-14)
 
+## 2026-12-03 · PR #25 review follow-up
+
+PR #25 merged at `00532ecf`. The local follow-up covers karaoke lyric saves, plugin toggles, bulk removal, the cache-task return route, quality switching, and search suggestions. [Verification](../../project/progress.md#lynx-pr25-follow-up)
+
 ## 2026-12-03 · Plugin effects and the player shortcut
 
-PR #24 merged at `1a4d376a`. The local follow-up covers Android EQ gain restoration, borrowing after playback ends, pin preference ordering, the player's shortcut return route, and the mini-player tests. Android listening checks on a physical device are pending. [Verification](../../project/progress.md#lynx-plugin-effects-pr24)
+PR #24 merged at `1a4d376a`, and the follow-up was pushed at `69a0746a`. It covers Android EQ gain restoration, borrowing after playback ends, pin preference ordering, the player's shortcut return route, and the mini-player tests. Android listening checks on a physical device are pending. [Verification](../../project/progress.md#lynx-plugin-effects-pr24)
 
 ## 2026-12-03 · #601 Web Library list scrolling
 

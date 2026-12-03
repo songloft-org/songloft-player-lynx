@@ -2,7 +2,8 @@ import '../../../shims/router-env.js'
 
 import '@testing-library/jest-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { act, fireEvent, getQueriesForElement, render } from '@lynx-js/react/testing-library'
+import { act, fireEvent, getQueriesForElement, render as renderWithLynx, waitFor } from '@lynx-js/react/testing-library'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import type { Song } from '../../../models/song.js'
 import type { LibrarySortId } from '../domain/library-sort.js'
@@ -34,9 +35,9 @@ vi.mock('react-i18next', async () =>
   (await import('../../../__tests__/_render-mocks.js')).mockReactI18next(),
 )
 
-vi.mock('../data/songs-query.js', () => ({
+vi.mock('../data/songs-query.js', async original => ({
+  ...await original<typeof import('../data/songs-query.js')>(),
   useSongsInfiniteQuery: songsHook,
-  libraryQueryKeys: { songs: () => [] },
 }))
 
 vi.mock('@tanstack/react-router', () => ({
@@ -93,6 +94,12 @@ vi.mock('../data/use-debounce.js', () => ({
 
 const { FlatSongsView } = await import('../widgets/FlatSongsView.js')
 const { usePlayerStore } = await import('../../player/store/index.js')
+
+function render(element: Parameters<typeof renderWithLynx>[0], client = new QueryClient()) {
+  return renderWithLynx(element, {
+    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  })
+}
 
 function makeSong(id: number, over: Partial<Song> = {}): Song {
   return {
@@ -415,6 +422,7 @@ test('search suggestions sit beside the input bar and close on selection or keyb
   await type('Blu')
   expect(names).toHaveBeenCalledOnce()
   await act(async () => { resolveNames(['Blue Sky', 'Blue Moon', 'Different Song']) })
+  await waitFor(() => expect(suggestions()).not.toBeNull())
   expect(suggestions()?.closest('.library__songs-view')).toBe(container.querySelector('.library__songs-view'))
   expect(suggestions()?.closest('.library__search-bar')).toBeNull()
   expect([...suggestions()!.querySelectorAll('.library__suggestion-item')].map(item => item.textContent))
@@ -431,6 +439,26 @@ test('search suggestions sit beside the input bar and close on selection or keyb
   await act(async () => { filterInputs.at(-1)!.onConfirm?.('Blue') })
   expect(songsHook.mock.lastCall?.[0].keyword).toBe('Blue')
   expect(suggestions()).toBeNull()
+})
+
+test('suggestions track library invalidation and ignore a late response from another visibility filter', async () => {
+  let returnHidden!: (names: string[]) => void
+  const names = vi.spyOn(SongsApi.prototype, 'getSongNames')
+    .mockReturnValueOnce(new Promise(resolve => { returnHidden = resolve }))
+    .mockResolvedValueOnce(['Blue public'])
+    .mockResolvedValueOnce(['Blue added'])
+  const client = new QueryClient()
+  const props = { sortId: 'added_at', sortOrder: 'desc', onSortChange: () => {}, isWide: false } as const
+  const view = render(<FlatSongsView {...props} showHidden />, client)
+  const visibleNames = () => [...view.container.querySelectorAll('.library__suggestion-item')].map(item => item.textContent)
+  await act(async () => { filterInputs.at(-1)!.onInput('Blu') })
+  expect(names).toHaveBeenCalledTimes(1)
+  await act(async () => { view.rerender(<FlatSongsView {...props} />) })
+  await waitFor(() => expect(visibleNames()).toEqual(['Blue public']))
+  await act(async () => { returnHidden(['Blue hidden']) })
+  expect(visibleNames()).toEqual(['Blue public'])
+  await act(async () => { await client.invalidateQueries({ queryKey: ['library', 'songs'] }) })
+  await waitFor(() => expect(visibleNames()).toEqual(['Blue added']))
 })
 
 test('defaults to added_at/desc with local and remote for the all view', async () => {

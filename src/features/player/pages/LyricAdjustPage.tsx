@@ -14,7 +14,7 @@ import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog.js'
 import { useBackHandler } from '../../../shared/nav/use-back-handler.js'
 import { toast } from '../../../shared/ui/toast-store.js'
 import { getSongsApi } from '../../library/api/index.js'
-import { parseEnhancedLrc, parseLrc, shiftEnhancedLrcByLine, shiftLrcTimestamps, stringifyLyric } from '../domain/lyric-parser.js'
+import { selectTimedLyric, shiftEnhancedLrcByLine, shiftLrcTimestamps, stringifyLyric } from '../domain/lyric-parser.js'
 import { removeCachedLyric } from '../data/lyric-cache.js'
 import { usePlayerStore } from '../store/index.js'
 import { useLyricStore } from '../store/index.js'
@@ -70,14 +70,13 @@ export function LyricAdjustPage() {
   // adjustment is layered on top so "reset" is trivial. When karaoke lyrics
   // are present the player shows *those*, so edit the same source: otherwise
   // the adjustment page lists different lines and saving changes nothing.
-  const baseLines = useMemo(() =>
-    rawEnhancedLyric
-      ? parseEnhancedLrc(rawEnhancedLyric).map((line) => ({ timeMs: line.timeMs, text: line.text }))
-      : parseLrc(rawLyric ?? ''),
-  [rawLyric, rawEnhancedLyric])
+  const { lines: baseLines, fromEnhanced } = useMemo(
+    () => selectTimedLyric(rawLyric ?? '', rawEnhancedLyric ?? ''),
+    [rawLyric, rawEnhancedLyric],
+  )
 
-  const hasChanges =
-    globalOffsetMs !== 0 || Object.values(perLineDeltaMs).some((v) => v !== 0)
+  const hasChanges = baseLines.length > 0
+    && (globalOffsetMs !== 0 || Object.values(perLineDeltaMs).some(v => v !== 0))
 
   const adjustedTime = (index: number): number => {
     const base = baseLines[index]?.timeMs ?? 0
@@ -131,11 +130,13 @@ export function LyricAdjustPage() {
       lyric: newLrc,
     }
     if (rawEnhancedLyric) {
-      const shiftedEnhanced = shiftEnhancedLrcByLine(rawEnhancedLyric, deltas)
-      // The player prefers `lxlyric` when present, so update it too — or the
-      // untouched enhanced track would keep winning and hide the adjustment.
-      payload.lyric = shiftedEnhanced
-      payload.lxlyric = shiftedEnhanced
+      // The PUT replaces the full payload, even when this field is not displayed.
+      payload.lxlyric = fromEnhanced
+        ? shiftEnhancedLrcByLine(rawEnhancedLyric, deltas)
+        : shiftLrcTimestamps(rawEnhancedLyric, globalOffsetMs)
+    }
+    if (!fromEnhanced && rawLyric && baseLines.some(line => line.words?.length)) {
+      payload.lyric = shiftEnhancedLrcByLine(rawLyric, deltas)
     }
     if (rawTranslatedLyric) {
       payload.tlyric = shiftLrcTimestamps(rawTranslatedLyric, globalOffsetMs)

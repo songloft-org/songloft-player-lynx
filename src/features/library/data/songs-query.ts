@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 
 import { defaultPageSize } from '../../../core/config/constants.js'
 import {
@@ -27,6 +27,8 @@ import {
 /** Stable query-key factory (filters/field participate in cache identity). */
 export const libraryQueryKeys = {
   songs: (filters: SongsFilters) => ['library', 'songs', filters] as const,
+  songNames: (filters: Pick<SongsFilters, 'type' | 'excludePlaylistLabels'>) =>
+    ['library', 'songs', 'names', filters] as const,
   facets: (field: string, keyword: string) =>
     ['library', 'facets', field, keyword] as const,
   /**
@@ -36,6 +38,18 @@ export const libraryQueryKeys = {
    * home stats too.
    */
   stats: () => ['library', 'stats'] as const,
+}
+
+/** Song writes and completed scans invalidate names along with the song list. */
+export function useSongNamesQuery(
+  filters: Pick<SongsFilters, 'type' | 'excludePlaylistLabels'>,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: libraryQueryKeys.songNames(filters),
+    queryFn: () => getSongsApi().getSongNames('title', filters),
+    enabled,
+  })
 }
 
 /** Infinite songs list for the given filters (flat "songs" view). */

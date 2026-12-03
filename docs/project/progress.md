@@ -1,5 +1,19 @@
 # 进展与交接（PROGRESS）
 
+<a id="lynx-pr25-follow-up"></a>
+
+## 2026-12-03 · PR #25 审核补修 / PR #25 review follow-up
+
+PR #25 合并于 `00532ecf`。合并版复现了六处问题。逐字歌词编辑写回时剥掉时间标签，插件开关把 `{ plugins }` 当数组，批量缓存目的页覆盖返回来源，音质切换在旧宿主等待不存在的回执，批量移除在缺少 `Promise.allSettled` 时发出请求后抛错，旧的搜索联想结果可覆盖新可见性筛选。后续工作树保留歌词格式与播放顺序、按单项回滚插件状态、把来源写入导航状态、在重载前探测宿主能力、仅保留失败的删除项，并把联想缓存按可见性筛选隔离。 [PR #25](https://github.com/songloft-org/songloft-player-lynx/pull/25)
+
+PR #25 merged at `00532ecf`. The merged code stripped timing tags when saving karaoke lyrics, treated the plugin list object as an array, overwrote the cache-task return route, waited for unsupported audio-source callbacks on older hosts, threw after starting bulk removals on runtimes without `Promise.allSettled`, and could show late suggestions from a previous visibility filter. The follow-up preserves lyric format and playback order, rolls back individual plugin changes, records the return origin in navigation state, probes the host before reloading, keeps failed removals selected, and scopes suggestion caches to the active visibility filter.
+
+验证 / Verification (Linux x86_64, Node 22.17.1, Lynx base `00532ecf3848919baf8739f9b6b2ff0e1fc67c5c`, local source diff SHA-256 `7edd8d94e292216502bd549e43cee7e2b13d20086dc7af22759b8161ccdcad6f`). The pre-fix probes exercised real parser, mutation, player-store, mounted navigation, and suggestion paths and reproduced the five failures. Running the original removal handler with `Promise.allSettled` unavailable started both mocked deletions and then threw before reporting a result. The follow-up passed `pnpm exec tsc -b`, a Lynx/Web dual build, and all 4,026 tests in `pnpm test`. Docker Chrome opened the packaged embedded build against a fixture server, clicked Disable with a previously fetched plugin list, observed the optimistic disabled state while the request was held, and observed the enabled state after an HTTP 500 response. A physical device was not used.
+
+提交前复审确认歌词 PUT 会替换整份歌词。编辑主歌词时一起提交已有的备用逐字字段，没有同步时间的歌词不触发写入。两项页面回归在第一次补修上均复现了问题。复审源码差异 SHA-256 为 `f20dd7ccdfe084afcf2dd751893bb8e62b730d37c08bf0dda57104667c11e701`。
+
+The pre-commit review confirmed that the lyric PUT replaces the entire payload. Editing the main lyric carries the alternate karaoke field along, and untimed lyrics cannot trigger a write. Both page regressions reproduced the problem against the first follow-up. The reviewed source diff SHA-256 is `f20dd7ccdfe084afcf2dd751893bb8e62b730d37c08bf0dda57104667c11e701`. Type checking, the Lynx/Web build, and all 4,028 Vitest tests passed. Docker Chrome saved the main lyric against a fixture server and sent the adjusted alternate timing and translation in the same PUT.
+
 <a id="lynx-plugin-effects-pr24"></a>
 
 ## 2026-12-03 · 插件音效与固定入口 / Plugin effects and player shortcut

@@ -6,6 +6,8 @@ import { getSongsApi, type SongsFilters } from '../../library/api/index.js'
 import { collectCacheSelection } from '../domain/cache-pagination.js'
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog.js'
 import { toast } from '../../../shared/ui/toast-store.js'
+import { getLastContentLocation } from '../../../shared/nav/shell-navigation.js'
+import type { ContentReturnState } from '../../../core/navigation/route-back-action.js'
 import { cacheBatchController, captureCacheBatch, collectPlaylistForCache, initializeCacheBatch,
   prepareCacheBatch, type CacheBatchCapture } from '../data/cache-batch-controller.js'
 import { currentCacheNamespace } from '../data/cache-context.js'
@@ -33,6 +35,7 @@ export function useCacheBatchSubmission() {
   }
   const enqueue = async (batch: PendingBatch) => {
     if (inFlight.current) return
+    const origin = getLastContentLocation()
     inFlight.current = true
     setBusy(true)
     try {
@@ -47,7 +50,7 @@ export function useCacheBatchSubmission() {
         // the playlist/library list instead of switching to the settings tab.
         void navigate({
           to: '/settings/cache-tasks',
-          state: () => ({ cacheTasksFromContent: true }) as never,
+          state: (): ContentReturnState => ({ cacheTasksReturnContent: origin ?? undefined }),
         })
       }
     } catch (error) { report(error) }

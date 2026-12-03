@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 
-import { findCurrentLine, parseLrc, parsePlain, shiftLrcTimestamps, stringifyLyric } from '../domain/lyric-parser.js'
+import { findCurrentLine, parseEnhancedLrc, parseLrc, parsePlain, selectTimedLyric,
+  shiftEnhancedLrcByLine, shiftLrcTimestamps, stringifyLyric } from '../domain/lyric-parser.js'
 
 describe('parseLrc', () => {
   test('parses mm:ss.xx timestamps into ms, sorted', () => {
@@ -117,5 +118,29 @@ describe('shiftLrcTimestamps (lyric timing adjust companions)', () => {
 
   test('clamps negative times to zero', () => {
     expect(shiftLrcTimestamps('[00:00.200]x', -500)).toBe('[00:00.000]x')
+  })
+})
+
+test('shifting enhanced lyrics preserves their timing tags and applies edits in playback order', () => {
+  const source = '[ar:Artist]\n[00:04.00][[00:04.00]]later\n[00:01.00]<00:01.00>Hel<00:01.20>lo\n[00:02.00]<0,200>relative'
+  const shifted = shiftEnhancedLrcByLine(source, [500, 1000, 2000])
+  expect(shifted).toBe('[ar:Artist]\n[00:06.000][[00:06.000]]later\n[00:01.500]<00:01.500>Hel<00:01.700>lo\n[00:03.000]<0,200>relative')
+  expect(parseEnhancedLrc(shifted).map(line => line.timeMs)).toEqual([1500, 3000, 6000])
+})
+
+test('two timestamps sharing a plain row can receive different edits', () => {
+  expect(shiftEnhancedLrcByLine('[00:01.00][00:04.00]repeat', [100, 200]))
+    .toBe('[00:01.100]repeat\n[00:04.200]repeat')
+})
+
+test('relative word timing without a line tag is shifted from its zero anchor', () => {
+  const shifted = shiftEnhancedLrcByLine('<100,200>first<300,100>second', [500])
+  expect(shifted).toBe('<600,200>first<800,100>second')
+  expect(parseEnhancedLrc(shifted)[0]?.timeMs).toBe(600)
+})
+
+test('an unusable enhanced field does not hide the main track from the timing editor', () => {
+  expect(selectTimedLyric('[00:01.00]main', 'untimed filler')).toEqual({
+    lines: [{ timeMs: 1000, text: 'main' }], fromEnhanced: false,
   })
 })

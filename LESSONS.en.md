@@ -131,7 +131,8 @@
 - Validation covers the playback lyric store and word-timed LRC parsing at baseline `f624965610b21fab03d8aec33b08d34cb90a1cba`. [songloft-org/songloft-player#54](https://github.com/songloft-org/songloft-player/issues/54)
 - The existing angle-tag parser tests passed, but the store called that parser only for `lxlyric`. Four new regressions failed on the old implementation, covering inline single brackets, LX relative offsets, double brackets, and field selection.
 - Standard `.lrc` sidecars travel in `lyric`. Prefer `lxlyric` when it has usable word times. Exercise representative files through the store, cache, and player, including consecutive leading tags that repeat a standard LRC line.
-- Seen 1× (2026-11-18).
+- On 2026-12-03, PR #25 stripped the brackets from line and word tags when saving adjusted lyrics. Assert the actual lyric fields in the PUT request, then parse the output and check timestamp order, word tags, and repeated lines. The PUT replaces the entire payload, so include existing companion fields even when the player displays another track. [Verification](docs/project/progress.md#lynx-pr25-follow-up)
+- Seen 2× (2026-11-18, 2026-12-03).
 
 ### DESKTOP-002: isolate Node and Lynx weak N-API C++ wrapper symbols
 

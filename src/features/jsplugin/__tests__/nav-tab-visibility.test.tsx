@@ -115,6 +115,7 @@ function withClient(client: QueryClient) {
 
 test('toggling a plugin invalidates the shell-nav tab query', async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client.setQueryData(['jsplugin', 'list'], { plugins: [makePlugin()] })
   const spy = vi.spyOn(client, 'invalidateQueries')
   const { result } = renderHook(() => useTogglePluginMutation(), { wrapper: withClient(client) })
 
@@ -123,7 +124,35 @@ test('toggling a plugin invalidates the shell-nav tab query', async () => {
   })
 
   expect(h.disable).toHaveBeenCalledWith(1)
+  expect(client.getQueryData(['jsplugin', 'list'])).toMatchObject({
+    plugins: [{ id: 1, status: 'inactive', isActive: false }],
+  })
   expect(spy).toHaveBeenCalledWith({ queryKey: ['settings', 'tab-config'] })
+})
+
+test('a failed toggle rolls back only the affected cached plugin', async () => {
+  const client = new QueryClient()
+  const key = ['jsplugin', 'list']
+  const other = makePlugin({ id: 2 })
+  client.setQueryData(key, { plugins: [makePlugin(), other] })
+  h.disable.mockImplementationOnce(async () => {
+    client.setQueryData(key, (data: { plugins: JSPlugin[] } | undefined) => ({
+      plugins: data!.plugins.map(plugin => plugin.id === 2 ? { ...plugin, name: 'new name' } : plugin),
+    }))
+    throw new Error('offline')
+  })
+  const { result, unmount } = renderHook(() => useTogglePluginMutation(), { wrapper: withClient(client) })
+  try {
+    await act(async () => {
+      await expect(result.current.mutateAsync({ id: 1, enable: false })).rejects.toThrow('offline')
+    })
+    expect(client.getQueryData(key)).toMatchObject({
+      plugins: [{ id: 1, isActive: true }, { id: 2, name: 'new name' }],
+    })
+  } finally {
+    unmount()
+    client.clear()
+  }
 })
 
 test('deleting a plugin invalidates the shell-nav tab query', async () => {

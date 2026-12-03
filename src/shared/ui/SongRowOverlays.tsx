@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import { resolveVideoSourceKind } from '../../core/network/video-source.js'
+import type { ContentReturnState } from '../../core/navigation/route-back-action.js'
 import { getSongsApi } from '../../features/library/api/index.js'
 import { SongEditDialog } from '../../features/library/widgets/SongEditDialog.js'
 import { SongInfoDialog } from '../../features/library/widgets/SongInfoDialog.js'
@@ -14,6 +15,7 @@ import { usePlayerStore } from '../../features/player/store/index.js'
 import { MiniPlayerVolumePanel } from '../../features/player/widgets/MiniPlayerVolumePanel.js'
 import { getPlatformTarget } from '../../native/platform-target.js'
 import type { Song } from '../../models/song.js'
+import { getLastContentLocation } from '../nav/shell-navigation.js'
 import { DeleteConfirmDialog } from './DeleteConfirmDialog.js'
 import { GlobalMenu } from './GlobalMenu.js'
 import { buildSongMenuItems } from './song-menu-items.js'
@@ -88,6 +90,7 @@ export function SongRowOverlays() {
    * `'transcodeFailed'`; neither should be reported as the other.
    */
   const watchVideo = async (song: Song) => {
+    const origin = getLastContentLocation()
     /*
      * A container the host cannot demux is re-encoded server-side, and that request
      * answers only when the whole file is done. There is no player pending state on
@@ -103,7 +106,7 @@ export function SongRowOverlays() {
       // on the way out and returns to the list the row was in.
       void navigate({
         to: '/player/video',
-        state: () => ({ videoFromList: true }) as never,
+        state: (): ContentReturnState => ({ videoReturnContent: origin ?? undefined }),
       })
       return
     }

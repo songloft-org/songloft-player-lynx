@@ -131,7 +131,8 @@
 - 播放歌词 Store 和逐字 LRC 解析使用基线 `f624965610b21fab03d8aec33b08d34cb90a1cba` 验证。[songloft-org/songloft-player#54](https://github.com/songloft-org/songloft-player/issues/54)
 - 原解析器的尖括号单测可通过，但 Store 只在 `lxlyric` 分支调用它。旧实现的四项新增回归分别暴露行内单方括号、洛雪相对偏移、双括号及歌词字段选择问题。
 - 普通 `.lrc` 旁挂歌词经 `lyric` 字段传输，专用 `lxlyric` 有可用逐字时间时优先。使用真实格式夹具走 Store、缓存和播放器，保留普通 LRC 连续行首标签的重复语义。
-- Seen 1× (2026-11-18)。
+- 2026-12-03，PR #25 的保存路径把方括号和尖括号一起替换掉，逐字歌词写回后失去时间标签。保存回归应断言实际 PUT 的歌词字段，再解析写出的文本，核对时间顺序、词级标签及重复行。PUT 会替换整份歌词，须携带现有陪衬字段，即使播放器当前使用的是另一轨歌词。[验证记录](docs/project/progress.md#lynx-pr25-follow-up)
+- Seen 2× (2026-11-18, 2026-12-03)。
 
 ### DESKTOP-002：隔离 Node 与 Lynx weak N-API 的 C++ 包装符号
 

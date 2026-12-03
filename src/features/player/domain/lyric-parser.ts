@@ -11,8 +11,7 @@ export interface LyricLine {
 }
 
 const TIME_TAG = /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]/g
-/** Word-level timestamps in enhanced LRC: `<mm:ss.xx>` or `<offset,duration>`. */
-const ENHANCED_TAG = /<(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?>/g
+const ANGLE_WORD = /<(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?>/g
 
 /**
  * Shift every timestamp in an LRC payload (plain, translation, or enhanced)
@@ -32,7 +31,7 @@ export function shiftLrcTimestamps(content: string, offsetMs: number): string {
   return content
     .replace(TIME_TAG, (_all, min: string, sec: string, frac: string | undefined) =>
       `[${shift(min, sec, frac)}]`)
-    .replace(ENHANCED_TAG, (_all, min: string, sec: string, frac: string | undefined) =>
+    .replace(ANGLE_WORD, (_all, min: string, sec: string, frac: string | undefined) =>
       `<${shift(min, sec, frac)}>`)
 }
 
@@ -95,37 +94,30 @@ export function stringifyLyric(lines: readonly LyricLine[]): string {
 }
 
 /**
- * Re-assemble enhanced LRC from the original text while shifting each line's
- * timestamps by a per-line delta (parallel to `parseLrc` indices). All tags on
- * a line — leading `[mm:ss]` and word-level `<mm:ss>` / `[[mm:ss]]` — shift by
- * that line's delta; relative `<offset,duration>` tags need no change.
- * Used by the timing-adjust page so karaoke lyrics respond to edits instead of
- * staying on their original timestamps.
+ * Apply deltas from the editor's sorted lines to their original LRC rows.
+ * Multiple leading tags can represent separate plain LRC lines on one row.
  */
 export function shiftEnhancedLrcByLine(content: string, deltaByLine: readonly number[]): string {
   if (!content) return ''
-  const lines = content.split('\n')
-  let parsedLine = -1
-  return lines.map((raw) => {
-    const trimmed = raw.trim()
-    if (!trimmed) return raw
-    const hasTag = TIME_TAG.test(trimmed) || ENHANCED_TAG.test(trimmed)
-    TIME_TAG.lastIndex = 0
-    ENHANCED_TAG.lastIndex = 0
-    if (!hasTag) return raw
-    parsedLine++
-    const delta = deltaByLine[parsedLine] ?? 0
-    if (delta === 0) return raw
-    const shiftTag = (_all: string, min: string, sec: string, frac: string | undefined) => {
-      const ms = Math.max(0, toMs(min, sec, frac) + delta)
-      return `${String(Math.floor(ms / 60_000)).padStart(2, '0')}:${String(Math.floor(ms / 1_000) % 60).padStart(2, '0')}.${String(ms % 1_000).padStart(3, '0')}`
+  const rows = content.split('\n')
+  const editsByRow = rows.map((): { line: LyricLine; delta: number }[] => [])
+  rows.flatMap((raw, row) => parseEnhancedRow(raw).map(line => ({ line, row })))
+    .sort((a, b) => a.line.timeMs - b.line.timeMs)
+    .forEach(({ line, row }, index) => editsByRow[row].push({ line, delta: deltaByLine[index] ?? 0 }))
+  return rows.map((raw, row) => {
+    const edits = editsByRow[row]
+    if (!edits.length) return raw
+    const delta = edits[0].delta
+    if (edits.some(edit => edit.delta !== delta)) {
+      return stringifyLyric(edits.map(({ line, delta }) => ({ ...line, timeMs: line.timeMs + delta }))).trimEnd()
     }
-    return raw
-      .replace(TIME_TAG, shiftTag as never)
-      .replace(ENHANCED_TAG, shiftTag as never)
-      .replace(/\[\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]\]/g,
-        (_all, min: string, sec: string, frac: string | undefined) =>
-          `[[${shiftTag('', min, sec, frac)}]]`)
+    if (delta && !LEADING_TIMES.test(raw.trimStart()) && edits[0].line.words?.length) {
+      // Without a leading line tag, the relative offsets are anchored at zero.
+      const shift = Math.max(-edits[0].line.timeMs, delta)
+      return shiftLrcTimestamps(raw, delta).replace(/<(\d+),(\d+)>/g, (_, offset, duration) =>
+        `<${Math.max(0, Number(offset) + shift)},${duration}>`)
+    }
+    return shiftLrcTimestamps(raw, delta)
   }).join('\n')
 }
 
@@ -151,30 +143,32 @@ export function findCurrentLine(lines: readonly LyricLine[], positionMs: number)
 const LEADING_TIMES = /^\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\](?:[ \t]*\[\d{1,2}:\d{2}(?:\.\d{1,3})?\])*/
 const RELATIVE_WORD = /<(\d+),(\d+)>([^<]*)/g
 const DOUBLE_BRACKET_WORD = /\[\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]\]/g
-const ANGLE_WORD = /<(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?>/g
-
 export function parseEnhancedLrc(content: string): LyricLine[] {
-  const out: LyricLine[] = []
-  for (const raw of content.split('\n')) {
-    const line = raw.trim()
-    if (line.length === 0) continue
+  return content.split('\n').flatMap(parseEnhancedRow).sort((a, b) => a.timeMs - b.timeMs)
+}
 
-    const lineTag = LEADING_TIMES.exec(line)
-    const lineTimeMs = lineTag ? toMs(lineTag[1], lineTag[2], lineTag[3]) : undefined
-    const body = line.slice(lineTag?.[0].length ?? 0)
-    const words = parseWords(line, body, lineTimeMs)
-    if (words.length > 0) {
-      out.push({
-        timeMs: lineTimeMs ?? words[0].startMs,
-        text: words.map((word) => word.text).join('').trim(),
-        words,
-      })
-    } else {
-      out.push(...parseLrc(line))
-    }
+function parseEnhancedRow(raw: string): LyricLine[] {
+  const line = raw.trim()
+  if (!line) return []
+  const lineTag = LEADING_TIMES.exec(line)
+  const lineTimeMs = lineTag ? toMs(lineTag[1], lineTag[2], lineTag[3]) : undefined
+  const body = line.slice(lineTag?.[0].length ?? 0)
+  const words = parseWords(line, body, lineTimeMs)
+  if (!words.length) return parseLrc(line)
+  return [{
+    timeMs: lineTimeMs ?? words[0].startMs,
+    text: words.map(word => word.text).join('').trim(),
+    words,
+  }]
+}
+
+/** Select the same timed source for playback and for the timing editor. */
+export function selectTimedLyric(text: string, enhanced = '') {
+  const enhancedLines = parseEnhancedLrc(enhanced)
+  if (enhancedLines.some(line => line.words?.length) || !text.trim()) {
+    return { lines: enhancedLines, fromEnhanced: true }
   }
-  out.sort((a, b) => a.timeMs - b.timeMs)
-  return out
+  return { lines: parseEnhancedLrc(text), fromEnhanced: false }
 }
 
 function parseWords(line: string, body: string, lineTimeMs?: number): LyricWord[] {

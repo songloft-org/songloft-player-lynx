@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { getJSPluginApi, type GithubProxyParams, type InstallFromRegistryParams } from '../api/index.js'
-import type { JSPlugin, JSPluginListResponse } from '../../../models/jsplugin.js'
+import type { JSPluginListResponse } from '../../../models/jsplugin.js'
 import { toast } from '../../../shared/ui/toast-store.js'
 import { endPluginPlayback } from '../../player/store/plugin-audio-effects.js'
 import { pluginQueryKeys } from './jsplugin-query.js'
@@ -28,14 +28,25 @@ export function useTogglePluginMutation() {
     mutationFn: ({ id, enable }: { id: number; enable: boolean }) =>
       enable ? getJSPluginApi().enablePlugin(id) : getJSPluginApi().disablePlugin(id),
     onMutate: async ({ id, enable }) => {
-      await queryClient.cancelQueries({ queryKey: pluginQueryKeys.list() })
-      const previous = queryClient.getQueryData<JSPlugin[]>(pluginQueryKeys.list())
-      queryClient.setQueryData<JSPlugin[]>(pluginQueryKeys.list(), (plugins) =>
-        plugins?.map((p) => p.id === id ? { ...p, isActive: enable } : p))
-      return { previous }
+      const key = pluginQueryKeys.list()
+      await queryClient.cancelQueries({ queryKey: key })
+      const previous = queryClient.getQueryData<JSPluginListResponse>(key)?.plugins.find(plugin => plugin.id === id)
+      if (!previous) return
+      const updated = queryClient.setQueryData<JSPluginListResponse>(key, data => data && ({
+        ...data,
+        plugins: data.plugins.map(plugin => plugin.id === id
+          ? { ...plugin, status: enable ? 'active' : 'inactive', isActive: enable, isError: false }
+          : plugin),
+      }))
+      return { previous, optimistic: updated?.plugins.find(plugin => plugin.id === id) }
     },
     onError: (_error, _vars, context) => {
-      if (context?.previous) queryClient.setQueryData(pluginQueryKeys.list(), context.previous)
+      if (context?.optimistic) {
+        queryClient.setQueryData<JSPluginListResponse>(pluginQueryKeys.list(), data => data && ({
+          ...data,
+          plugins: data.plugins.map(plugin => plugin === context.optimistic ? context.previous : plugin),
+        }))
+      }
       toast.error(_error instanceof Error ? _error.message : String(_error))
     },
     onSuccess: (plugin, { enable }) => {

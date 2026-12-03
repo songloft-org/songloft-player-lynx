@@ -10,7 +10,7 @@ import { isFloatingLyricOverlayEnabled } from '../../settings/domain/floating-ly
 import {
   findCurrentLine,
   mergeTranslations,
-  parseEnhancedLrc,
+  selectTimedLyric,
   parsePlain,
   parseTranslation,
   type LyricLine,
@@ -86,14 +86,9 @@ const EMPTY = {
 }
 
 function parseLyricText(text: string, enhanced?: string): { lyrics: LyricLine[]; synced: boolean } {
-  const enhancedLines = parseEnhancedLrc(enhanced ?? '')
-  if (enhancedLines.some((line) => line.words?.length)) {
-    return { lyrics: enhancedLines, synced: true }
-  }
-  const hasMain = text.trim().length > 0
-  const main = hasMain ? text : enhanced ?? ''
-  const lyrics = hasMain ? parseEnhancedLrc(main) : enhancedLines
-  if (lyrics.length > 0 || !main.trim()) return { lyrics, synced: true }
+  const { lines, fromEnhanced } = selectTimedLyric(text, enhanced)
+  const main = fromEnhanced ? enhanced ?? '' : text
+  if (lines.length > 0 || !main.trim()) return { lyrics: lines, synced: true }
   return { lyrics: parsePlain(main), synced: false }
 }
 

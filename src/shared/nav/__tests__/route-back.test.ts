@@ -407,13 +407,12 @@ test('fullscreen audio returns through the typed plugin route with its original 
 describe('logic-bug round 2: returning from side trips', () => {
   test('an MV opened from a song row returns to that list, not the player', () => {
     const action = resolveRouteBack('/player/video', ctx({
-      videoFromList: true,
-      lastContentLocation: { pathname: '/playlists/7', search: {} },
+      videoReturnContent: { pathname: '/playlists/7', search: {} },
     }))
     expect(action.kind === 'navigate' && action.to).toBe('/playlists/7')
   })
 
-  test('an MV opened from the still falls back to the player', () => {
+  test('an MV opened from the player falls back to the player', () => {
     const action = resolveRouteBack('/player/video', ctx({
       lastContentLocation: { pathname: '/playlists/7', search: {} },
     }))
@@ -422,10 +421,16 @@ describe('logic-bug round 2: returning from side trips', () => {
 
   test('cache tasks opened from a playlist return to that playlist', () => {
     const action = resolveRouteBack('/settings/cache-tasks', ctx({
-      cacheTasksFromContent: true,
-      lastContentLocation: { pathname: '/playlists/7', search: {} },
+      cacheTasksReturnContent: { pathname: '/playlists/7', search: {} },
+      lastContentLocation: { pathname: '/settings/cache-tasks', search: {} },
     }))
     expect(action.kind === 'navigate' && action.to).toBe('/playlists/7')
+  })
+
+  test('cache tasks restore the originating library view', () => {
+    expect(resolveRouteBack('/settings/cache-tasks', ctx({
+      cacheTasksReturnContent: { pathname: '/library', search: { view: 'songs' } },
+    }))).toEqual({ kind: 'navigate', to: '/library', librarySearch: { view: 'songs' } })
   })
 
   test('cache tasks opened from settings still return to settings', () => {

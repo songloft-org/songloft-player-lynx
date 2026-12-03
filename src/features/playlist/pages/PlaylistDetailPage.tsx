@@ -172,6 +172,7 @@ export function PlaylistDetailPage() {
   const [sortMode, setSortMode] = useState(false)
   const [selectMode, setSelectMode] = useState(false)
   const [selected, setSelected] = useState<Set<number>>(new Set())
+  const batchRemovePending = useRef(false)
   const canSort = songs.length > 1
 
   /*
@@ -239,21 +240,27 @@ export function PlaylistDetailPage() {
     return true
   })
   const batchRemove = () => {
-    const ids = Array.from(selected)
-    if (ids.length === 0) return
-    // Settle every request before leaving select mode: a rejected `Promise.all`
-    // used to skip `exitSelectMode` entirely, leaving the selection toolbar up
-    // with no error shown. Report success/failure either way.
-    void Promise.allSettled(ids.map((songId) => removeSongMutation.mutateAsync(songId)))
-      .then((results) => {
-        const failed = results.filter((result) => result.status === 'rejected').length
-        if (failed > 0) {
-          toast.error(t('playlist.removeSongsFailed', { count: failed }))
-          return
-        }
-        toast.success(t('playlist.removeSongsDone', { count: results.length }))
-        exitSelectMode()
-      })
+    if (selected.size === 0 || batchRemovePending.current) return
+    batchRemovePending.current = true
+    // Native PrimJS supports Promise.all. Convert failures to values so all
+    // removals finish and only failed songs remain selected for retry.
+    void Promise.all(Array.from(selected, async songId => {
+      try {
+        await removeSongMutation.mutateAsync(songId)
+        return null
+      } catch {
+        return songId
+      }
+    })).then((results) => {
+      const failed = new Set(results.filter((id): id is number => id !== null))
+      if (failed.size > 0) {
+        setSelected(current => new Set([...current].filter(id => !selected.has(id) || failed.has(id))))
+        toast.error(t('playlist.removeSongsFailed', { count: failed.size }))
+        return
+      }
+      toast.success(t('playlist.removeSongsDone', { count: results.length }))
+      exitSelectMode()
+    }).finally(() => { batchRemovePending.current = false })
   }
   const toggleVisibility = () => {
     visibilityMutation.mutate({ id, hidden: !isHidden })

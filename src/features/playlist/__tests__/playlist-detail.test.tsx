@@ -2,7 +2,7 @@ import '../../../shims/router-env.js'
 
 import '@testing-library/jest-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { act, fireEvent, getQueriesForElement, render } from '@lynx-js/react/testing-library'
+import { act, fireEvent, getQueriesForElement, render, waitFor } from '@lynx-js/react/testing-library'
 
 import type { Playlist } from '../../../models/playlist.js'
 import type { Song } from '../../../models/song.js'
@@ -578,6 +578,31 @@ test('the mobile row menu asks for confirmation before removing a song', async (
   await act(async () => { await Promise.resolve() })
   expect(removeSongMutationHook.mock.results[0]!.value.mutate).toHaveBeenCalledWith(11)
   expect(queries.queryByTestId('playlist-delete-dialog')).not.toBeInTheDocument()
+})
+
+test('batch removal works without Promise.allSettled and leaves failed songs selected', async () => {
+  songsHook.mockReturnValue(songsResult([{ songs: [makeSong(11), makeSong(12)], total: 2 }]))
+  const remove = vi.fn(async (id: number) => {
+    if (id === 12) throw new Error('offline')
+  })
+  removeSongMutationHook.mockReturnValue(mutationResult({ mutateAsync: remove }))
+  const q = await renderPage()
+  fireEvent.tap(q.getByTestId('playlist-toolbar-select'), {})
+  fireEvent.tap(q.getByText('Song 11'), {})
+  fireEvent.tap(q.getByText('Song 12'), {})
+  fireEvent.tap(q.getByText('Remove'), {})
+  const confirm = q.getByTestId('playlist-delete-confirm')
+  await act(async () => {
+    const allSettled = Object.getOwnPropertyDescriptor(Promise, 'allSettled')!
+    Reflect.deleteProperty(Promise, 'allSettled')
+    try {
+      fireEvent.tap(confirm, {})
+    } finally {
+      Object.defineProperty(Promise, 'allSettled', allSettled)
+    }
+  })
+  expect(remove.mock.calls).toEqual([[11], [12]])
+  await waitFor(() => expect(q.getByText('1 selected')).toBeInTheDocument())
 })
 
 test('desktop rows retain the remove shortcut and its confirmation', async () => {

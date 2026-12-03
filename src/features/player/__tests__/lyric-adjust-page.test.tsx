@@ -58,6 +58,7 @@ vi.mock('../store/index.js', async (importOriginal) => {
 })
 
 const { LyricAdjustPage } = await import('../pages/LyricAdjustPage.js')
+const { useLyricStore } = await import('../store/index.js')
 const { mockSong } = await import('../../../__tests__/_render-mocks.js')
 const { useToastStore, toast } = await import('../../../shared/ui/toast-store.js')
 const { resetBackRouterForTests, setBackRouter } = await import(
@@ -148,6 +149,60 @@ describe('adjustments', () => {
 })
 
 describe('saving', () => {
+  test('keeps plain and enhanced lyric fields parseable when saving the displayed track', async () => {
+    const state = useLyricStore.getState()
+    state.rawEnhancedLyric = '[00:01.00]<00:01.00>Hel<00:01.20>lo'
+    state.rawTranslatedLyric = '[00:01.00]你好'
+    try {
+      const { getByTestId } = await renderPage()
+      fireEvent.tap(getByTestId('lyric-adjust-nudge-500'), {})
+      fireEvent.tap(getByTestId('lyric-adjust-save'), {})
+      await act(async () => { await Promise.resolve() })
+      expect(updateLyricsSpy).toHaveBeenCalledWith(currentSong.id, {
+        lyricSource: 'manual',
+        lyric: '[00:01.500]Hello\n',
+        lxlyric: '[00:01.500]<00:01.500>Hel<00:01.700>lo',
+        tlyric: '[00:01.500]你好',
+      })
+    } finally {
+      state.rawEnhancedLyric = null
+      state.rawTranslatedLyric = null
+    }
+  })
+
+  test('replacing the lyric payload keeps a companion field that is not displayed', async () => {
+    const state = useLyricStore.getState()
+    state.rawEnhancedLyric = '[00:09.00]alternate'
+    try {
+      const { getByTestId } = await renderPage()
+      fireEvent.tap(getByTestId('lyric-adjust-nudge-500'), {})
+      fireEvent.tap(getByTestId('lyric-adjust-save'), {})
+      expect(updateLyricsSpy).toHaveBeenCalledWith(currentSong.id, {
+        lyricSource: 'manual',
+        lyric: '[00:01.500]first\n[00:03.000]second\n',
+        lxlyric: '[00:09.500]alternate',
+      })
+    } finally {
+      state.rawEnhancedLyric = null
+    }
+  })
+
+  test('timing edits cannot replace untimed lyrics with an empty payload', async () => {
+    const state = useLyricStore.getState()
+    const previous = state.rawLyric
+    try {
+      const view = render(<LyricAdjustPage />)
+      const { getByTestId } = getQueriesForElement(elementTree.root!)
+      fireEvent.tap(getByTestId('lyric-adjust-nudge-500'), {})
+      state.rawLyric = 'untimed lyric'
+      await act(async () => { view.rerender(<LyricAdjustPage />) })
+      fireEvent.tap(getByTestId('lyric-adjust-save'), {})
+      expect(updateLyricsSpy).not.toHaveBeenCalled()
+    } finally {
+      state.rawLyric = previous
+    }
+  })
+
   test('re-assembles the LRC with all adjustments and PUTs it as manual', async () => {
     updateLyricsSpy.mockResolvedValue({ fileWriteStatus: 'written' })
     const { getByTestId } = await renderPage()
