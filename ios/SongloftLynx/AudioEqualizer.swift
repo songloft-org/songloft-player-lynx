@@ -92,6 +92,20 @@ final class AudioEqualizer {
     var compression: Float = 0
     var vinyl: Float = 0
 
+    private enum CodingKeys: String, CodingKey {
+      case side, dry, taps, compression, vinyl
+    }
+
+    init(from decoder: Decoder) throws {
+      let container = try decoder.container(keyedBy: CodingKeys.self)
+      side = try container.decode(Float.self, forKey: .side)
+      dry = try container.decode(Float.self, forKey: .dry)
+      taps = try container.decode([Tap].self, forKey: .taps)
+      // Older profiles omit the post stages; decodeIfPresent keeps them valid.
+      compression = try container.decodeIfPresent(Float.self, forKey: .compression) ?? 0
+      vinyl = try container.decodeIfPresent(Float.self, forKey: .vinyl) ?? 0
+    }
+
     var valid: Bool {
       (1...2).contains(side) && (0...1).contains(dry) && taps.count <= 48 &&
         taps.allSatisfy { (1...1000).contains($0.milliseconds) && (-1...1).contains($0.gain) } &&
