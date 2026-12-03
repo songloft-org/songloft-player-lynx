@@ -26,6 +26,7 @@ import { clearBackHandlersForTests, dispatchBack, pushBackHandler } from '../../
  */
 const h = vi.hoisted(() => ({
   open: vi.fn(),
+  lynxOpen: vi.fn(),
   postMessage: vi.fn(),
   hide: vi.fn(),
   close: vi.fn(),
@@ -34,6 +35,8 @@ const h = vi.hoisted(() => ({
   isWeb: true,
   managed: false,
   renderEngine: 'webview',
+  zipHash: undefined as string | undefined,
+  pluginUpdatedAt: '2026-12-02T00:00:00Z',
   // `?tab=true` in the search string for this test.
   tab: false,
   handlerCalls: [] as Array<{
@@ -153,22 +156,33 @@ vi.mock('../../../core/storage/index.js', () => ({
   }),
 }))
 
-vi.mock('../data/jsplugin-query.js', () => ({
-  usePluginsQuery: () => ({
-    data: {
-      plugins: [{
-        id: 1,
-        entryPath: 'lx',
-        displayName: 'LX Music',
-        renderEngine: h.renderEngine,
-        isActive: true,
-      }],
-    },
-    isLoading: false,
-    isError: false,
-    refetch: vi.fn(),
-  }),
+vi.mock('../../../native/web-lynx-frame.js', () => ({
+  getLynxFrameModule: () => ({ available: true, open: h.lynxOpen, hide: h.hide }),
+  setLynxFrameBridgeHandlers: vi.fn(),
 }))
+
+vi.mock('../data/jsplugin-query.js', async () => {
+  const { parseJSPlugin } = await import('../../../models/jsplugin.js')
+  return {
+    usePluginsQuery: () => ({
+      data: {
+        plugins: [parseJSPlugin({
+          id: 1,
+          entry_path: 'lx',
+          name: 'LX Music',
+          render_engine: h.renderEngine,
+          status: 'active',
+          version: '1.0.0',
+          zip_hash: h.zipHash,
+          updated_at: h.pluginUpdatedAt,
+        })],
+      },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    }),
+  }
+})
 
 vi.mock('../../player/store/index.js', () => {
   const usePlayerStore = Object.assign(() => ({}), {
@@ -199,6 +213,8 @@ beforeEach(() => {
   h.isWeb = true
   h.managed = false
   h.renderEngine = 'webview'
+  h.zipHash = undefined
+  h.pluginUpdatedAt = '2026-12-02T00:00:00Z'
   h.handlerCalls = []
   h.playerSubs = []
   h.themeSubs = []
@@ -348,6 +364,36 @@ test('a pushed entry renders the topbar with the open-in-browser action', async 
   expect(q.getByTestId('plugin-webview-back')).toBeTruthy()
   expect(q.getByTestId('plugin-webview-open')).toBeTruthy()
   expect(q.getByTestId('plugin-webview-frame')).toBeTruthy()
+})
+
+test('the Web frame requests a new URL when the installed Lynx package changes at the same version', async () => {
+  h.renderEngine = 'lynx'
+  h.zipHash = 'a'.repeat(64)
+  const { rerender } = await renderPage()
+  const getBundle = () => new URL(String(h.lynxOpen.mock.lastCall?.[0]), 'https://songloft.test')
+  expect(getBundle().pathname).toBe('/api/v1/jsplugin/lx/static/main.web.bundle')
+  expect(getBundle().searchParams.get('v')).toBe(h.zipHash)
+
+  h.pluginUpdatedAt = '2026-12-02T01:00:00Z'
+  rerender(<PluginWebViewPage />)
+  expect(h.lynxOpen).toHaveBeenCalledTimes(1)
+
+  h.zipHash = 'b'.repeat(64)
+  rerender(<PluginWebViewPage />)
+  expect(h.lynxOpen).toHaveBeenCalledTimes(2)
+  expect(getBundle().searchParams.get('v')).toBe(h.zipHash)
+  expect(h.lynxOpen.mock.lastCall?.[3]).toBe('lx')
+})
+
+test('older plugin metadata still varies the Web bundle URL on replacement', async () => {
+  h.renderEngine = 'lynx'
+  const { rerender } = await renderPage()
+  const oldUrl = h.lynxOpen.mock.lastCall?.[0]
+  expect(new URL(String(oldUrl), 'https://songloft.test').searchParams.get('v')).toBeTruthy()
+
+  h.pluginUpdatedAt = '2026-12-02T01:00:00Z'
+  rerender(<PluginWebViewPage />)
+  expect(h.lynxOpen.mock.lastCall?.[0]).not.toBe(oldUrl)
 })
 
 test('a retained home entry renders only its topbar while the shell owns the frame', async () => {

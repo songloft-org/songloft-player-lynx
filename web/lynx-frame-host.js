@@ -47,9 +47,8 @@
    * closes that race by waiting for the observable end of dispose before this
    * key may be recreated.
    *
-   * Note web-core already awaits its own dispose when the SAME element's url
-   * changes (`#render` → `if (this.#instance || this.#disposePromise) await
-   * this.#disposeInstance()`), so reusing an element is safe without help.
+   * A replacement bundle also uses this disposal path. Changing the URL on a
+   * running element can leave its runtime and bridge out of sync.
    */
   var childViews = Object.create(null)
   var activeKey = null
@@ -344,10 +343,9 @@
       if (activeKey != null && activeKey !== key) hideChild(activeKey)
 
       var existing = childViews[key]
-      if (existing) {
+      if (existing && existing.getAttribute('url') === bundleUrl) {
         // Re-entry into a kept-alive plugin: no new element, no new worker. Push
-        // the current globalProps, and only re-point `url` if it really moved
-        // (web-core awaits its own dispose in that path).
+        // the current globalProps to the existing worker.
         if (globalPropsJson) {
           try {
             existing.globalProps = Object.assign(
@@ -357,13 +355,12 @@
             )
           } catch (_) {}
         }
-        if (existing.getAttribute('url') !== bundleUrl)
-          existing.setAttribute('url', bundleUrl)
         activeKey = key
         startFollowing(selector)
         resumeChild(key)
         return
       }
+      if (existing) releaseChild(key)
 
       // A freshly released key may still be disposing — never stack a new worker
       // on top of one going down.

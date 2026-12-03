@@ -1,5 +1,11 @@
 # Lynx Client Development Lessons
 
+### Verify Lynx Web plugin upgrades in the original browser session
+
+- The embedded Web host in Songloft v2.13.14 (`a58fe65`) loaded each plugin bundle from a fixed URL, and the server allowed browsers to cache it for a year. Chrome 121 opened MIoT v2026.12.2.2 over a LAN address before upgrading it in place to v2026.12.2.3. The server served the new bytes, yet the original session still threw `isIntercomCommand is not a function`. Clearing the HTTP cache alone restored the voice command panel in the same session. [songloft-org/songloft-plugin-miot#157](https://github.com/songloft-org/songloft-plugin-miot/issues/157#issuecomment-7352490407)
+- Use the installed plugin's `zip_hash` in the Web frame's bundle URL. Both URL regression tests failed at Lynx baseline `80fc7717`. With the updated Web build, repeating the upgrade in one browser session requested the new hash, expanded the voice command panel, and switched back to conversation monitoring.
+- Changing the old frame's URL when reopening the plugin in the same document raised runtime errors. Use the existing disposal path and wait for it to finish before creating a new frame. The new lifecycle regression found the old element with the previous implementation and passed after the change. Seen 1× (2026-12-03).
+
 ### Verify the store proxy through request order and destination
 
 - Lynx at baseline `180f8fe7` requested the initial catalog before the GitHub proxy setting arrived. After saving a replacement in Network Proxy settings, the store could keep using the cached address for five minutes. Both regression tests failed on the previous implementation. [songloft-org/songloft-plugin-registry#21](https://github.com/songloft-org/songloft-plugin-registry/pull/21#issuecomment-7336993532)

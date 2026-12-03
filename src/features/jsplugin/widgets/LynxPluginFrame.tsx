@@ -40,16 +40,11 @@ import {
   type LynxFrameHostCallPayload,
 } from '../../../native/web-lynx-frame.js'
 
-function buildLynxBundleUrl(entryPath: string): string {
-  const base = `${appConfig.baseUrl}${appConfig.basePath}`
-  const bundle = isWebPlatform() ? 'main.web.bundle' : 'main.lynx.bundle'
-  return `${base}/api/v1/jsplugin/${entryPath}/static/${bundle}`
-}
-
 interface Props {
   entryPath: string
   isTabEntry: boolean
   active?: boolean
+  webBundleRevision?: string
 }
 
 /**
@@ -63,7 +58,7 @@ interface Props {
  * the host-call dispatch path (because the Web nested <lynx-view> needs
  * explicit module configuration from the main thread).
  */
-export function LynxPluginFrame({ entryPath, isTabEntry, active }: Props) {
+export function LynxPluginFrame({ entryPath, isTabEntry, active, webBundleRevision }: Props) {
   const reportStartupFailure = useContext(StartupPluginFailure)
   const initialLoadSettled = useRef(false)
   const activeRef = useRef(active !== false)
@@ -134,10 +129,13 @@ export function LynxPluginFrame({ entryPath, isTabEntry, active }: Props) {
     }),
     [entryPath],
   )
-  const bundleUrl = buildLynxBundleUrl(entryPath)
+  const isWeb = isWebPlatform()
+  const bundle = isWeb ? 'main.web.bundle' : 'main.lynx.bundle'
+  // The server serves plugin bundles with immutable caching, even at fixed paths.
+  const versionQuery = isWeb && webBundleRevision ? `?v=${encodeURIComponent(webBundleRevision)}` : ''
+  const bundleUrl = `${appConfig.baseUrl}${appConfig.basePath}/api/v1/jsplugin/${entryPath}/static/${bundle}${versionQuery}`
   const [theme, setTheme] = useState(() => resolveTheme(getAppTheme()))
   const [accessToken, setAccessToken] = useState('')
-  const isWeb = isWebPlatform()
   const nativeHost = useRef<NativePluginHost | null>(null)
 
   // Load access token for Lynx bundle plugins (they don't get it via URL query params)
@@ -318,11 +316,9 @@ export function LynxPluginFrame({ entryPath, isTabEntry, active }: Props) {
       replies.clear()
       setLynxFrameBridgeHandlers(null)
       /*
-       * `hide`, not `close`. Detaching the child <lynx-view> on every tab switch
-       * is what crashed the renderer (error code 11), and it also started an
-       * async dispose that the next `open` raced. Hiding keeps the child's
-       * worker and state; real teardown belongs to the plugin manager and the
-       * logout path. See docs/archive/web-plugin-tab-crash.md.
+       * Hiding keeps the child's worker and state across tab switches. The Web
+       * host handles disposal when the bundle changes or the plugin is released.
+       * See docs/archive/web-plugin-tab-crash.md.
        */
       mod.hide(entryPath)
     }

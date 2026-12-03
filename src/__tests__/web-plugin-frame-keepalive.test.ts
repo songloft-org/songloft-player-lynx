@@ -386,6 +386,25 @@ describe('lynx-frame-host.js keeps nested <lynx-view> children alive', () => {
     expect(first.style['display']).toBe('block')
   })
 
+  test('a new bundle URL replaces the retained child after disposal', async () => {
+    await open(BUNDLE_A, 'alpha')
+    const child = lynxChildren(h)[0]!
+    child.shadowRoot = makeEl('#child-shadow', { mutations: h.mutations })
+    child.shadowRoot.innerHTML = '<div part="page"></div>'
+    h.call('SongloftLynxFrame', 'hide', ['alpha'])
+
+    const updatedBundle = BUNDLE_A + '?v=new'
+    const pending = open(updatedBundle, 'alpha')
+    expect(lynxChildren(h)).toHaveLength(0)
+    expect(child.getAttribute('url')).toBe(BUNDLE_A)
+
+    child.shadowRoot.innerHTML = ''
+    await pending
+    expect(lynxChildren(h)).toHaveLength(1)
+    expect(lynxChildren(h)[0]!.getAttribute('url')).toBe(updatedBundle)
+    expect(h.createdTags.filter((tag) => tag === 'lynx-view')).toHaveLength(2)
+  })
+
   test('switching plugins hides the old child and keeps both attached', async () => {
     await open(BUNDLE_A, 'alpha')
     await open(BUNDLE_B, 'beta')

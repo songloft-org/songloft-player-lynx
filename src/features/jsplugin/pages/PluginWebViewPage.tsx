@@ -25,7 +25,11 @@ export function PluginWebViewPage() {
     <view className='plugin-webview'>
       {topbar}
       {plugin?.renderEngine === 'lynx'
-        ? <LynxPluginFrame entryPath={entryPath} isTabEntry={isTabEntry} />
+        ? <LynxPluginFrame
+            entryPath={entryPath}
+            isTabEntry={isTabEntry}
+            webBundleRevision={plugin.zipHash || JSON.stringify([plugin.version, plugin.updatedAt])}
+          />
         : <HtmlPluginFrame key={`${entryPath}:${isTabEntry}`} entryPath={entryPath} isTabEntry={isTabEntry} />}
     </view>
   )

@@ -1,5 +1,11 @@
 # Lynx 客户端开发经验
 
+### 用原浏览器会话验证 Lynx Web 插件升级
+
+- Songloft v2.13.14（`a58fe65`）的嵌入 Web 宿主从固定 URL 加载插件 bundle，服务端允许缓存一年。Chrome 121 通过局域网地址先打开 MIoT v2026.12.2.2，再原地升级到 v2026.12.2.3。服务器已提供新版字节，原会话仍报 `isIntercomCommand is not a function`。仅清除 HTTP 缓存后，同一会话可以展开口令。[songloft-org/songloft-plugin-miot#157](https://github.com/songloft-org/songloft-plugin-miot/issues/157#issuecomment-7352490407)
+- Web 子帧使用已安装插件的 `zip_hash` 生成版本 URL。Lynx 基线 `80fc7717` 的两项 URL 回归失败。接入修复后的 Web 构建，用同一浏览器会话重复升级，子帧请求带新哈希的 URL，可以展开口令并切回「监听对话与索引」。
+- 页内重开时，直接改旧子帧的 URL 触发了运行时异常。沿用已有销毁流程，等旧子帧释放后再创建新实例。新增生命周期回归在旧实现下仍看到旧节点，修复后通过。Seen 1× (2026-12-03)。
+
 ### 用请求顺序和目标地址验证商店代理
 
 - Lynx 基线 `180f8fe7` 在 GitHub 代理设置返回前发起首次清单请求。网络设置页保存新代理后，商店也可能继续使用 5 分钟内缓存的旧地址。两项回归在旧实现下失败。[songloft-org/songloft-plugin-registry#21](https://github.com/songloft-org/songloft-plugin-registry/pull/21#issuecomment-7336993532)
