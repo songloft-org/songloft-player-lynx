@@ -295,6 +295,7 @@ class ViewController: UIViewController {
 #endif
     config.register(SongloftPlatformModule.self)
     config.register(SongloftDlnaModule.self)
+    config.register(SongloftAirPlayModule.self)
     #if DEBUG
     config.register(SongloftTestBridgeModule.self)
     #endif

@@ -176,6 +176,10 @@ export class SongloftAudioModule extends LynxModule {
     this.engine?.setVolume(volume)
   }
 
+  public setFadeVolume(multiplier: number): void {
+    this.engine?.setPlayerVolume(multiplier)
+  }
+
   public setSpeed(rate: number): void {
     this.currentSpeed = rate
     this.engine?.setSpeed(rate)

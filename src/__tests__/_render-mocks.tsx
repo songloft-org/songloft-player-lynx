@@ -478,6 +478,8 @@ function mockPlayerState(over: Partial<PlayerState> = {}): PlayerState {
     setSleepTimerByDuration: noop,
     setSleepTimerAfterSongs: noop,
     cancelSleepTimer: noop,
+    setABLoop: () => true,
+    clearABLoop: noop,
     setAudioTrack: asyncNoop,
     reloadForQualityChange: asyncNoop,
     setVideoScaleMode: noop,

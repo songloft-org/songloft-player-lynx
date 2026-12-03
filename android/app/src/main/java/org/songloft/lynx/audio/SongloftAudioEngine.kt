@@ -255,6 +255,14 @@ object SongloftAudioEngine {
     private var eqRampRunning = false
     private var hostEqUpdatePending = false
 
+    // The cross-fade and the EQ ramp both drive `p.volume`. They must be
+    // serialized: an epoch lets an in-flight EQ ramp notice that a fade has
+    // taken the knob (and skip its stale restore), while the hold window
+    // defers a *new* EQ ramp until the fade has finished writing.
+    private const val FADE_VOLUME_HOLD_MS = 250L
+    private var playerVolumeEpoch = 0
+    private var fadeActiveUntilMs = 0L
+
     private fun drainEqualizerChanges() {
         while (pendingEqChanges.isNotEmpty()) {
             runCatching { pendingEqChanges.removeFirst().invoke() }.onFailure { error ->
@@ -271,6 +279,17 @@ object SongloftAudioEngine {
     // Keep one restore volume for the entire fade. New updates can join at
     // zero gain or wait for the fade to finish before starting another one.
     private fun startEqualizerRamp() {
+        if (SystemClock.elapsedRealtime() < fadeActiveUntilMs) {
+            // A cross-fade currently owns `p.volume`. Keep the EQ lock held and
+            // retry after the fade window; `updateEqualizerWhileQuiet` keeps
+            // queueing changes while `eqRampRunning` is true.
+            eqRampRunning = true
+            mainHandler.postDelayed({
+                eqRampRunning = false
+                startEqualizerRamp()
+            }, FADE_VOLUME_HOLD_MS)
+            return
+        }
         val p = player
         eqRampRunning = true
         if (p == null || !p.isPlaying) {
@@ -278,17 +297,20 @@ object SongloftAudioEngine {
             eqRampRunning = false
             return
         }
+        val epoch = playerVolumeEpoch
         val originalVolume = p.volume
         var step = 0
         val ramp: Runnable = object : Runnable {
             private fun finish() {
-                if (player === p) p.volume = originalVolume
+                // A fade that started mid-ramp bumped the epoch: its level must
+                // stand, so skip this ramp's stale restore.
+                if (playerVolumeEpoch == epoch && player === p) p.volume = originalVolume
                 eqRampRunning = false
                 if (pendingEqChanges.isNotEmpty()) startEqualizerRamp()
             }
 
             override fun run() {
-                if (player !== p || !p.isPlaying) {
+                if (player !== p || !p.isPlaying || playerVolumeEpoch != epoch) {
                     finish()
                     return
                 }
@@ -1031,6 +1053,20 @@ object SongloftAudioEngine {
     fun seek(positionMs: Long) {
         player?.seekTo(if (positionMs < 0) 0 else positionMs)
         emitProgress()
+    }
+
+    /**
+     * Cross-fade knob: a temporary 0..1 multiplier on the ExoPlayer instance.
+     * Deliberately never touches `AudioManager` — [setVolume] is the *system*
+     * stream volume and must not be changed by a cosmetic fade. The facade
+     * drives this back to 1 once the incoming source is ready.
+     */
+    fun setPlayerVolume(volume: Float) {
+        runOnMain {
+            playerVolumeEpoch++
+            fadeActiveUntilMs = SystemClock.elapsedRealtime() + FADE_VOLUME_HOLD_MS
+            player?.volume = volume.coerceIn(0f, 1f)
+        }
     }
 
     fun setVolume(volume: Float, context: Context) {

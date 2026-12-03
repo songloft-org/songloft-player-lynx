@@ -5,6 +5,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { getPlatformCapabilities } from '../../../native/platform-capabilities.js'
 import { cancelWebFileTransfer } from '../../../native/web-files.js'
 import { canExport, exportPlaylists, importPlaylists } from '../domain/data-transfer.js'
+import { importM3u } from '../domain/m3u-transfer.js'
+import { isWebPlatform } from '../../../native/web-platform.js'
 import { SettingsRow } from '../widgets/SettingsRow.js'
 import { SettingsSection } from '../widgets/SettingsSection.js'
 import { SubPageShell } from '../widgets/SubPageShell.js'
@@ -15,7 +17,8 @@ export function DataPage() {
   const queryClient = useQueryClient()
   const active = useRef(true)
   const pending = useRef(false)
-  const [busy, setBusy] = useState<'import' | 'export' | null>(null)
+  const [busy, setBusy] = useState<'import' | 'export' | 'm3u' | null>(null)
+  const [m3uStatus, setM3uStatus] = useState<string | null>(null)
   const [importStatus, setImportStatus] = useState<string | null>(null)
   const [exportStatus, setExportStatus] = useState<string | null>(null)
   const canTransfer = getPlatformCapabilities().dataTransfer
@@ -70,6 +73,39 @@ export function DataPage() {
     }
   }, [t, queryClient])
 
+  const handleM3uImport = useCallback(async () => {
+    if (pending.current || !canExport() || !isWebPlatform()) return
+    pending.current = true
+    setBusy('m3u')
+    try {
+      setM3uStatus(null)
+      const result = await importM3u({
+        title: t('data.m3uImport'),
+        choose: t('data.chooseFile'),
+        save: t('data.saveFile'),
+        cancel: t('common.cancel'),
+      })
+      void queryClient.invalidateQueries({ queryKey: ['playlist'] })
+      void queryClient.invalidateQueries({ queryKey: ['library'] })
+      if (active.current) setM3uStatus(t('data.m3uImportSuccess', {
+        name: result.name, matched: result.matched, missing: result.missing,
+      }))
+    } catch (e: unknown) {
+      if (!active.current) return
+      const msg = e instanceof Error ? e.message : String(e)
+      if (msg === 'cancelled') setM3uStatus(t('data.m3uImportCancelled'))
+      else {
+        const known = ['invalid_m3u', 'no_matching_songs', 'file_too_large', 'file_read_failed',
+          'file_transfer_failed', 'file_transfer_unavailable', 'session_changed', 'not_logged_in']
+        const error = known.includes(msg) ? t(`data.errors.${msg}`) : msg
+        setM3uStatus(t('data.m3uImportFailed', { error }))
+      }
+    } finally {
+      pending.current = false
+      if (active.current) setBusy(null)
+    }
+  }, [t, queryClient])
+
   return (
     <SubPageShell title={t('settings.categoryData')} backTestId='data-back' grouped>
       {canTransfer
@@ -93,6 +129,21 @@ export function DataPage() {
               disabled={busy !== null}
               testId='settings-import'
             />
+            {isWebPlatform()
+              ? (
+                <SettingsRow
+                  icon='folder-open'
+                  title={t('data.m3uImport')}
+                  subtitle={busy === 'm3u'
+                    ? t('data.m3uImportBusy')
+                    : m3uStatus ?? t('data.m3uImportSubtitle')}
+                  trailingIcon='chevron-right'
+                  onTap={() => void handleM3uImport()}
+                  disabled={busy !== null}
+                  testId='settings-m3u-import'
+                />
+                )
+              : null}
           </SettingsSection>
         )
         : (

@@ -345,3 +345,56 @@ describe('facade selection (native present → native, else mock)', () => {
     expect(audio).toBeInstanceOf(NativeSongloftAudio)
   })
 })
+
+describe('cross-fade on track switch', () => {
+  function fadeableModule() {
+    const native = makeNativeModule()
+    const load = vi.fn()
+    const setFadeVolume = vi.fn()
+    ;(native as Record<string, unknown>).load = load
+    ;(native as Record<string, unknown>).setFadeVolume = setFadeVolume
+    ;(native as Record<string, unknown>).getSourceLoadVersion =
+      (callback: (version: number) => void) => callback(1)
+    return { native, load, setFadeVolume, emitter: makeEmitter() }
+  }
+
+  test('fades out, loads, then fades in on sourceReady and restores the multiplier', async () => {
+    const { native, load, setFadeVolume, emitter } = fadeableModule()
+    const audio = new NativeSongloftAudio(native, emitter)
+    const loading = audio.load('https://host/next.mp3', { fadeOutMs: 40, fadeInMs: 40 })
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect(load).toHaveBeenCalledTimes(1)
+    const opts = load.mock.calls[0][1] as { sourceId?: string }
+    expect(opts.sourceId).toMatch(/^audio-/)
+    const fadeOutCalls = setFadeVolume.mock.calls.map(([value]) => value as number)
+    expect(fadeOutCalls.length).toBeGreaterThan(1)
+    expect(Math.min(...fadeOutCalls)).toBeLessThan(0.5)
+
+    emitter.fire(NATIVE_EVENT.sourceReady, { sourceId: opts.sourceId, positionMs: 0 })
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    await loading
+    expect(setFadeVolume.mock.calls.at(-1)?.[0]).toBe(1)
+    // The user-facing volume method must never be used as a fade knob.
+    expect(native.setVolume).not.toHaveBeenCalled()
+    audio.dispose()
+  })
+
+  test('play() during an in-flight load is replayed after the new source is handed off', async () => {
+    const { native } = fadeableModule()
+    const audio = new NativeSongloftAudio(native, makeEmitter())
+    const loading = audio.load('https://host/next.mp3', { fadeOutMs: 40, fadeInMs: 40 })
+    await audio.play()
+    expect(native.play).not.toHaveBeenCalled()
+    await loading
+    expect(native.play).toHaveBeenCalledTimes(1)
+    audio.dispose()
+  })
+
+  test('a load without fade options only resets stale multipliers', async () => {
+    const { native, setFadeVolume } = fadeableModule()
+    const audio = new NativeSongloftAudio(native, makeEmitter())
+    await audio.load('https://host/live.m3u8', { hls: true })
+    expect(setFadeVolume.mock.calls.every(([value]) => value === 1)).toBe(true)
+    audio.dispose()
+  })
+})

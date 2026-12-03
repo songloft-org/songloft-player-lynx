@@ -32,6 +32,7 @@ import { getFavoriteState, toggleFavoriteNonReact } from '../../library/data/fav
 import { getPlaylistApi } from '../../playlist/api/index.js'
 import { getSongsApi } from '../../library/api/index.js'
 import { cyclePlayMode, resolveStartIndex, type PlayMode } from '../domain/play-mode.js'
+import { abLoopTick, createAbLoop, type AbLoop } from '../domain/ab-loop.js'
 import { playlistIdOf, type PlaybackContext } from '../domain/playback-context.js'
 import { queueSongKey, removeAt, scheduleNext } from '../domain/queue.js'
 import { QueueNavigation } from '../domain/queue-navigation.js'
@@ -171,6 +172,11 @@ export interface PlayerState extends PlayerData {
   setSleepTimerByDuration: (durationMs: number) => void
   setSleepTimerAfterSongs: (count: number) => void
   cancelSleepTimer: () => void
+
+  // ── A→B segment loop ──
+  /** Returns false when the two points are invalid for the current track. */
+  setABLoop: (aMs: number, bMs: number) => boolean
+  clearABLoop: () => void
 
   /**
    * Switch the current song to the server-transcoded HLS video stream.
@@ -809,7 +815,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     if (!song) return
     _completedSongId = undefined
     const generation = invalidateSourceLoad()
-    set({ confirmedSongId: undefined, playlistCompleted: false })
+    // An A→B loop belongs to one track. Carrying it into the next song would
+    // seek the new track into a range that means nothing.
+    _abLoopArmed = true
+    set({ confirmedSongId: undefined, playlistCompleted: false, abLoop: undefined })
     cancelRetry()
     _livePlayIntent = song.isLive
     try {
@@ -865,7 +874,13 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           durationMs: durationMsOf(song), hls: source.hls, initialPositionMs, autoplay: !authorize,
         } })
       } else {
-        await audio.load(source.url, { durationMs: durationMsOf(song), hls: source.hls })
+        await audio.load(source.url, {
+          durationMs: durationMsOf(song),
+          hls: source.hls,
+          // A short cross-fade on normal track switches; live streams keep
+          // their immediate start (a fade would hide the first seconds).
+          ...(song.isLive ? {} : { fadeOutMs: 80, fadeInMs: 100 }),
+        })
       }
       if (generation !== _loadGeneration) return
       if (song.isLive && _retryTimer != null) return
@@ -1449,6 +1464,19 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       set({ sleepTimer: undefined })
     },
 
+    setABLoop: (aMs, bMs) => {
+      const loop = createAbLoop(aMs, bMs, get().duration)
+      if (!loop) return false
+      _abLoopArmed = true
+      set({ abLoop: loop })
+      return true
+    },
+
+    clearABLoop: () => {
+      _abLoopArmed = true
+      set({ abLoop: undefined })
+    },
+
     enterVideoSource: async (): Promise<VideoSourceOutcome> => {
       const song = get().currentSong
       if (!song) return 'skipped'
@@ -1494,6 +1522,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       _loadedSongId = null
       _loadedSourceKind = null
       _completedSongId = undefined
+      _abLoopArmed = true
       set({ ...INITIAL, showAudioTrackSheet: false })
     },
 
@@ -1506,6 +1535,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 // native module posts these over the event channel. `completed` drives
 // play-mode routing via the store's own actions.
 let _prefetchedForIndex: number | null = null
+// Progress ticks arrive every 250ms (up to 500ms on iOS). One seek per loop
+// pass, never one per tick — see `abLoopTick`.
+let _abLoopArmed = true
 
 audio.on('progress', (e) => {
   if (useDlnaStore.getState().activeDevice) return
@@ -1517,6 +1549,15 @@ audio.on('progress', (e) => {
   useLyricStore.getState().syncPosition(e.positionMs)
 
   const s = usePlayerStore.getState()
+  const loop = s.abLoop
+  if (
+    loop && canSeekBy(s) &&
+    !(s.currentSong?.isLive || s.currentSong?.type === 'radio')
+  ) {
+    const step = abLoopTick(loop, e.positionMs, _abLoopArmed)
+    _abLoopArmed = step.armed
+    if (step.restart) void s.seek(loop.aMs).catch(() => {})
+  }
   if (
     s.duration > 0 &&
     s.currentSong != null && !cachedSongIdentity(s.currentSong) &&

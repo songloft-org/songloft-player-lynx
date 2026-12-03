@@ -11,8 +11,13 @@ import { ModalMaterial } from '../../../shared/ui/ModalMaterial.js'
 import { ModalScrim } from '../../../shared/ui/ModalScrim.js'
 import { ScrollingText } from '../../../shared/ui/ScrollingText.js'
 import { usePresence } from '../../../shared/ui/usePresence.js'
+import { AddToPlaylistSheet } from '../../playlist/widgets/AddToPlaylistSheet.js'
+import { toast } from '../../../shared/ui/toast-store.js'
+import { isWebPlatform } from '../../../native/web-platform.js'
+import { exportM3u } from '../../settings/domain/m3u-transfer.js'
 import '../../../shared/ui/overlay-motion.css'
 import './SheetShell.css'
+import './SleepTimerSheet.css'
 
 export function PlaylistDrawer() {
   const { t } = useTranslation()
@@ -20,6 +25,8 @@ export function PlaylistDrawer() {
   const playlist = usePlayerStore((s) => s.playlist)
   const currentIndex = usePlayerStore((s) => s.currentIndex)
   const fontScale = useSyncExternalStore(subscribeFontScale, getFontScaleNumber)
+  const [saveOpen, setSaveOpen] = useState(false)
+  const [sortMode, setSortMode] = useState(false)
 
   useBackHandler(show, () => {
     usePlayerStore.getState().closePlaylistDrawer()
@@ -27,6 +34,20 @@ export function PlaylistDrawer() {
   })
 
   const close = () => usePlayerStore.getState().closePlaylistDrawer()
+
+  const onExportM3u = async () => {
+    try {
+      await exportM3u(playlist, t('player.upNext'), {
+        title: t('data.m3uExport'),
+        choose: t('data.chooseFile'),
+        save: t('data.saveFile'),
+        cancel: t('common.cancel'),
+      })
+      toast.success(t('player.m3uExported'))
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : String(e))
+    }
+  }
 
   const { mounted, leaving } = usePresence(show)
   if (!mounted) return null
@@ -53,8 +74,51 @@ export function PlaylistDrawer() {
             )}
           </text>
         </view>
-        <QueueRows key={fontScale} playlist={playlist} currentIndex={currentIndex} fontScale={fontScale} />
+        <view className='sleep-timer__chips'>
+          <view
+            className='sleep-timer__chip'
+            bindtap={() => setSaveOpen(true)}
+            data-testid='queue-save'
+          >
+            <text className='sleep-timer__chip-text'>{t('player.saveQueueAsPlaylist')}</text>
+          </view>
+          <view
+            className={sortMode
+              ? 'sleep-timer__chip sleep-timer__chip--active'
+              : 'sleep-timer__chip'}
+            bindtap={() => setSortMode((value) => !value)}
+            data-testid='queue-sort-toggle'
+          >
+            <text className='sleep-timer__chip-text'>{t('player.sortQueue')}</text>
+          </view>
+          {isWebPlatform()
+            ? (
+              <view
+                className='sleep-timer__chip'
+                bindtap={() => void onExportM3u()}
+                data-testid='queue-export-m3u'
+              >
+                <text className='sleep-timer__chip-text'>{t('player.exportM3u')}</text>
+              </view>
+              )
+            : null}
+        </view>
+        <QueueRows
+          key={fontScale}
+          playlist={playlist}
+          currentIndex={currentIndex}
+          fontScale={fontScale}
+          sortMode={sortMode}
+        />
       </view>
+      {saveOpen
+        ? (
+          <AddToPlaylistSheet
+            songIds={playlist.map((song) => song.id)}
+            onClose={() => setSaveOpen(false)}
+          />
+          )
+        : null}
     </view>
   )
 }
@@ -65,13 +129,15 @@ export function PlaylistDrawer() {
  * JS child set bounded too. The scroller contains only a viewport plus overscan;
  * two spacers preserve the full queue's scroll range on native and Web.
  */
-function QueueRows({ playlist, currentIndex, fontScale }: {
+function QueueRows({ playlist, currentIndex, fontScale, sortMode }: {
   playlist: readonly Song[]
   currentIndex: number
   fontScale: number
+  sortMode: boolean
 }) {
   // 12px padding on each side of a >=44px control/two-line metadata block.
   // The same height sizes rows and offsets; large type expands both together.
+  const { t } = useTranslation()
   const rowHeight = 24 + 44 * Math.max(1, fontScale)
   const initialIndex = useRef(Math.max(0, Math.min(currentIndex, playlist.length - 1))).current
   const initialLength = useRef(playlist.length).current
@@ -125,12 +191,37 @@ function QueueRows({ playlist, currentIndex, fontScale }: {
                   ? <text className='drawer__row-artist'>{song.artist}</text>
                   : null}
               </view>
-              <view
-                className='drawer__row-remove'
-                catchtap={() => usePlayerStore.getState().removeFromPlaylist(index)}
-              >
-                <text className='drawer__row-remove-glyph'>✕</text>
-              </view>
+              {sortMode
+                ? (
+                  <view className='drawer__row-actions'>
+                    <view
+                      className='drawer__row-remove'
+                      catchtap={() => usePlayerStore.getState().reorderPlaylist(index, index - 1)}
+                      accessibility-element={true}
+                      accessibility-label={t('player.moveUp')}
+                      data-testid={`drawer-up-${index}`}
+                    >
+                      <text className='drawer__row-remove-glyph'>↑</text>
+                    </view>
+                    <view
+                      className='drawer__row-remove'
+                      catchtap={() => usePlayerStore.getState().reorderPlaylist(index, index + 2)}
+                      accessibility-element={true}
+                      accessibility-label={t('player.moveDown')}
+                      data-testid={`drawer-down-${index}`}
+                    >
+                      <text className='drawer__row-remove-glyph'>↓</text>
+                    </view>
+                  </view>
+                  )
+                : (
+                  <view
+                    className='drawer__row-remove'
+                    catchtap={() => usePlayerStore.getState().removeFromPlaylist(index)}
+                  >
+                    <text className='drawer__row-remove-glyph'>✕</text>
+                  </view>
+                  )}
             </view>
           )
         })}

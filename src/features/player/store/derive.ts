@@ -3,6 +3,7 @@ import type { ScaleMode } from '../../../native/video.js'
 import { hasNextForMode, hasPrevForMode, type PlayMode } from '../domain/play-mode.js'
 import type { PlaybackContext } from '../domain/playback-context.js'
 import type { SleepTimerStatus } from '../domain/sleep-timer.js'
+import type { AbLoop } from '../domain/ab-loop.js'
 
 /**
  * Player state **data** shape (no actions), ported from the Flutter
@@ -30,6 +31,8 @@ export interface PlayerData {
   showFullPlayer: boolean
   showPlaylistDrawer: boolean
   sleepTimer?: SleepTimerStatus
+  /** A→B segment loop, scoped to the current track. */
+  abLoop?: AbLoop
   /** Volume before muting, for restore on unmute. */
   previousVolume?: number
   errorMessage?: string

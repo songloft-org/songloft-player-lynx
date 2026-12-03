@@ -29,6 +29,7 @@ import { PlayerTopBar } from '../widgets/PlayerTopBar.js'
 import { PlaylistDrawer } from '../widgets/PlaylistDrawer.js'
 import { ProgressBar } from '../widgets/ProgressBar.js'
 import { SleepTimerSheet } from '../widgets/SleepTimerSheet.js'
+import { AbLoopSheet } from '../widgets/AbLoopSheet.js'
 import './FullPlayerPage.css'
 
 /**
@@ -165,6 +166,7 @@ export function FullPlayerPage() {
   // back through the shared resolver so online and offline behave identically.
   useBackHandler(local, () => { performRouteBack(); return true })
   const sleepTimer = usePlayerStore((s) => s.sleepTimer)
+  const abLoop = usePlayerStore((s) => s.abLoop)
   /*
    * The `'.full-player'` selector is load-bearing. `/player` mounts on navigation,
    * and on Web `bindlayoutchange` only ever fires for elements present at first
@@ -193,6 +195,7 @@ export function FullPlayerPage() {
     useBreakpoint(0, '.full-player__stage')
   const layout = resolvePlayerLayout({ width, height: stageHeight, breakpoint })
   const [showSleepTimer, setShowSleepTimer] = useState(false)
+  const [showAbLoop, setShowAbLoop] = useState(false)
   useEffect(() => {
     if (
       typeof __SONGLOFT_TEST_BRIDGE__ === 'undefined' ||
@@ -340,7 +343,9 @@ export function FullPlayerPage() {
             isWide={isWide}
             onClose={closePlayer}
             onOpenSleepTimer={() => setShowSleepTimer(true)}
+            onOpenABLoop={() => setShowAbLoop(true)}
             timerActive={timerActive}
+            abLoopActive={abLoop != null}
             timerLabel={timerLabel}
           />
 
@@ -421,6 +426,7 @@ export function FullPlayerPage() {
 
       <PlaylistDrawer />
       <SleepTimerSheet show={showSleepTimer} onClose={() => setShowSleepTimer(false)} />
+      <AbLoopSheet show={showAbLoop} onClose={() => setShowAbLoop(false)} />
     </view>
   )
 }

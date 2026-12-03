@@ -61,6 +61,8 @@ export interface CreatePlaylistParams {
    * the wire body.
    */
   type?: Playlist['type']
+  /** Parent playlist id; omitted or 0 creates a root playlist. */
+  parentId?: number | null
 }
 
 export interface UpdatePlaylistParams {
@@ -68,6 +70,36 @@ export interface UpdatePlaylistParams {
   name?: string
   description?: string
   coverSongId?: number
+  /** Move a playlist: null = root, `0` = root, positive = parent id. */
+  parentId?: number | null
+  /** Empty string removes the rule (turns a smart playlist back into a normal one). */
+  ruleJson?: string
+}
+
+export interface PlaylistTreeNode {
+  id: number
+  name: string
+  parent_id: number | null
+  position: number
+  children: PlaylistTreeNode[]
+}
+
+export interface PlaylistShare {
+  id: string
+  playlist_id: number
+  prefix: string
+  scope: 'read' | 'read_songs'
+  created_at: string
+  expires_at?: string
+  revoked_at?: string
+  last_used_at?: string
+  view_count: number
+}
+
+export interface PlaylistShareCreated {
+  share: PlaylistShare
+  /** Only returned once, at creation time. */
+  token: string
 }
 
 function putStr(
@@ -121,14 +153,15 @@ export function buildPlaylistSongsQuery(
  * one, which is why the whole-page flow worked while the add-to-playlist sheet's
  * quick-create — name only — failed with the backend's own "创建歌单失败".
  */
-export function buildCreatePlaylistBody(params: CreatePlaylistParams): Record<string, string> {
-  const body: Record<string, string> = {
+export function buildCreatePlaylistBody(params: CreatePlaylistParams): Record<string, string | number> {
+  const body: Record<string, string | number> = {
     name: params.name,
     type: params.type ?? 'normal',
   }
   if (params.description != null && params.description !== '') {
     body.description = params.description
   }
+  if (params.parentId != null && params.parentId > 0) body.parent_id = params.parentId
   return body
 }
 
@@ -140,6 +173,8 @@ export function buildUpdatePlaylistBody(params: UpdatePlaylistParams): Record<st
   }
   if (params.name != null && params.name !== '') body.name = params.name
   if (params.description != null) body.description = params.description
+  if (params.parentId != null) body.parent_id = params.parentId > 0 ? params.parentId : 0
+  if (params.ruleJson != null) body.rule_json = params.ruleJson
   return body
 }
 
@@ -177,6 +212,36 @@ export class PlaylistApi {
   async getPlaylist(id: number): Promise<Playlist> {
     const res = await this.client.get<unknown>(`${apiPrefix}/playlists/${id}`)
     return parsePlaylist(res.data)
+  }
+
+  /** Nested playlist/folder tree. The flat `getPlaylists` stays the default. */
+  async getPlaylistTree(): Promise<PlaylistTreeNode[]> {
+    const res = await this.client.get<{ tree?: PlaylistTreeNode[] }>(`${apiPrefix}/playlists/tree`)
+    return res.data?.tree ?? []
+  }
+
+  async refreshSmartPlaylist(id: number): Promise<void> {
+    await this.client.post(`${apiPrefix}/playlists/${id}/refresh`, {})
+  }
+
+  async createPlaylistShare(
+    id: number,
+    scope: PlaylistShare['scope'] = 'read_songs',
+  ): Promise<PlaylistShareCreated> {
+    const res = await this.client.post<PlaylistShareCreated>(
+      `${apiPrefix}/playlists/${id}/shares`,
+      { scope },
+    )
+    return res.data
+  }
+
+  async listPlaylistShares(id: number): Promise<PlaylistShare[]> {
+    const res = await this.client.get<{ shares?: PlaylistShare[] }>(`${apiPrefix}/playlists/${id}/shares`)
+    return res.data?.shares ?? []
+  }
+
+  async revokePlaylistShare(shareId: string): Promise<void> {
+    await this.client.delete(`${apiPrefix}/shares/${encodeURIComponent(shareId)}`)
   }
 
   async getPlaylistSongs(

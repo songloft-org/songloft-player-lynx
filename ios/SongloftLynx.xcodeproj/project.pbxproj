@@ -34,6 +34,7 @@
 		AA000000000000000000002D /* AudioEqualizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000002C /* AudioEqualizer.swift */; };
 		AA000000000000000000002F /* LiveActivityModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000002E /* LiveActivityModule.swift */; };
 		AA0000000000000000000035 /* SongloftDlnaModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000034 /* SongloftDlnaModule.swift */; };
+		AA0000000000000000000051 /* SongloftAirPlayModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000050 /* SongloftAirPlayModule.swift */; };
 		AA0000000000000000000037 /* InsecureTls.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000036 /* InsecureTls.swift */; };
 		AA0000000000000000000041 /* InsecureMediaLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000040 /* InsecureMediaLoader.swift */; };
 		AA0000000000000000000043 /* SongloftVideoModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000042 /* SongloftVideoModule.swift */; };
@@ -93,6 +94,7 @@
 		AA000000000000000000002C /* AudioEqualizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEqualizer.swift; sourceTree = "<group>"; };
 		AA000000000000000000002E /* LiveActivityModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivityModule.swift; sourceTree = "<group>"; };
 		AA0000000000000000000034 /* SongloftDlnaModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongloftDlnaModule.swift; sourceTree = "<group>"; };
+		AA0000000000000000000050 /* SongloftAirPlayModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongloftAirPlayModule.swift; sourceTree = "<group>"; };
 		AA0000000000000000000036 /* InsecureTls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsecureTls.swift; sourceTree = "<group>"; };
 		AA0000000000000000000040 /* InsecureMediaLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsecureMediaLoader.swift; sourceTree = "<group>"; };
 		AA0000000000000000000042 /* SongloftVideoModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongloftVideoModule.swift; sourceTree = "<group>"; };
@@ -173,6 +175,7 @@
 				AE0000000000000000000011 /* PlaybackBackgroundTask.swift */,
 				AA000000000000000000002E /* LiveActivityModule.swift */,
 				AA0000000000000000000034 /* SongloftDlnaModule.swift */,
+				AA0000000000000000000050 /* SongloftAirPlayModule.swift */,
 				AA0000000000000000000036 /* InsecureTls.swift */,
 				AA0000000000000000000040 /* InsecureMediaLoader.swift */,
 				AA0000000000000000000042 /* SongloftVideoModule.swift */,
@@ -354,6 +357,7 @@
 				AE0000000000000000000001 /* PlaybackBackgroundTask.swift in Sources */,
 				AA000000000000000000002F /* LiveActivityModule.swift in Sources */,
 				AA0000000000000000000035 /* SongloftDlnaModule.swift in Sources */,
+				AA0000000000000000000051 /* SongloftAirPlayModule.swift in Sources */,
 				AA0000000000000000000037 /* InsecureTls.swift in Sources */,
 				AA0000000000000000000041 /* InsecureMediaLoader.swift in Sources */,
 				AA0000000000000000000043 /* SongloftVideoModule.swift in Sources */,

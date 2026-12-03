@@ -11,8 +11,12 @@ export interface PlayerTopBarProps {
   onClose: () => void
   /** Opens the sleep-timer sheet, reached from the overflow menu. */
   onOpenSleepTimer: () => void
+  /** Optional A→B loop entry, forwarded to the overflow menu. */
+  onOpenABLoop?: () => void
   /** True while a sleep timer is running, so the menu can flag it. */
   timerActive: boolean
+  /** True while an A→B loop is set, so the menu can flag it. */
+  abLoopActive?: boolean
   /** Countdown text, rendered beside the overflow button when a timer is set. */
   timerLabel?: string
 }
@@ -35,7 +39,9 @@ export function PlayerTopBar({
   isWide,
   onClose,
   onOpenSleepTimer,
+  onOpenABLoop,
   timerActive,
+  abLoopActive = false,
   timerLabel,
 }: PlayerTopBarProps) {
   const { t } = useTranslation()
@@ -71,7 +77,13 @@ export function PlayerTopBar({
               : <text className='full-player__timer-glyph'>🌙</text>
           )
           : null}
-        <PlayerMoreMenu song={song} onOpenSleepTimer={onOpenSleepTimer} timerActive={timerActive} />
+        <PlayerMoreMenu
+          song={song}
+          onOpenSleepTimer={onOpenSleepTimer}
+          onOpenABLoop={onOpenABLoop}
+          timerActive={timerActive}
+          abLoopActive={abLoopActive}
+        />
       </view>
     </view>
   )

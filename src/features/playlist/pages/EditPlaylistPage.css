@@ -102,3 +102,8 @@
 .edit-playlist__nav-inset {
   height: calc(var(--nav-inset, 80px) + var(--safe-bottom));
 }
+
+/* Parent-playlist picker: capped so the form below stays reachable. */
+.edit-playlist__parent-list {
+  max-height: calc(10 * var(--space-8));
+}

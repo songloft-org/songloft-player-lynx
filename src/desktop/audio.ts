@@ -130,6 +130,9 @@ export function createDesktopAudio() {
     },
     seek: (value) => command('seek', value),
     setVolume: (value) => command('volume', value),
+    // Cross-fade multiplier, deliberately a different command from `volume`:
+    // the host tracks the user's level separately and never persists this.
+    setFadeVolume: (value) => command('setFadeVolume', value),
     setSpeed: (value) => command('speed', value),
     setQueue(items, startIndex) {
       const item = items[startIndex] as AudioItem | undefined

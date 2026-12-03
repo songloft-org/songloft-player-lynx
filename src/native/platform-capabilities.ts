@@ -27,6 +27,8 @@ export interface PlatformCapabilities {
   liveActivity: boolean
   /** DLNA/UPnP media casting. */
   dlna: boolean
+  /** iOS AirPlay route picker (`SongloftAirPlay`); absent on other platforms. */
+  airplay: boolean
   /** Native file picker (Web has `<input type="file">`, but not from this realm). */
   nativeFilePicker: boolean
   /** Bundle mode (Go backend embedded in the client). */
@@ -124,6 +126,9 @@ export function getPlatformCapabilities(): PlatformCapabilities {
     floatingLyric: hasNativeModule('SongloftFloatingLyric'),
     liveActivity: hasNativeModule('SongloftLiveActivity'),
     dlna: hasNativeModule('SongloftDlna'),
+    // Method-level: a hot-updated bundle on a shell that registered the module
+    // without `presentRoutePicker` must not offer a dead AirPlay row.
+    airplay: hasNativeMethod('SongloftAirPlay', 'presentRoutePicker'),
     nativeFilePicker: desktop
       ? desktop.capabilities.filePicker === true
       : hasPlatform,

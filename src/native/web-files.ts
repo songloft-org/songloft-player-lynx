@@ -6,6 +6,10 @@ export interface FileTransferLabels {
   choose: string
   save: string
   cancel: string
+  /** Overrides the default `.json,application/json` picker filter. */
+  accept?: string
+  /** Overrides the default JSON MIME when saving a text file. */
+  mimeType?: string
 }
 
 interface TextFilesModule {

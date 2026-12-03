@@ -7,6 +7,28 @@
   padding-bottom: var(--space-2);
 }
 
+/*
+ * The bright copy sits exactly over the dim one. clip-path inset() is driven
+ * from JS in KaraokeLine (percentage of the line already sung); Lynx supports
+ * it on every host, unlike background-clip:text or mask-image with src().
+ */
+.karaoke-line-mask-host {
+  position: relative;
+}
+
+.karaoke-line-mask {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+}
+
+.karaoke-line--mask {
+  color: var(--player-lyric-active);
+}
+
 .karaoke-line--video {
   font-size: calc(22px * var(--font-scale));
   text-shadow:

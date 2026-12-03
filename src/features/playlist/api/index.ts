@@ -17,6 +17,9 @@ export type {
   PageParams,
   CreatePlaylistParams,
   UpdatePlaylistParams,
+  PlaylistTreeNode,
+  PlaylistShare,
+  PlaylistShareCreated,
 } from './playlist-api.js'
 
 export function getPlaylistApi(): PlaylistApi {

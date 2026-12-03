@@ -25,6 +25,9 @@ export class DesktopPlayer extends EventEmitter {
   #pluginSpatial = ''
   #pendingFilterWrite = Promise.resolve()
   #metadata = {}
+  // User volume (0–1) is kept separately from the cross-fade multiplier so a
+  // fade can never persist a changed level into mpv's `volume` property.
+  #volume = 1
   constructor({ native, network, media = null }) {
     super()
     Object.assign(this, { native, network, media })
@@ -139,8 +142,17 @@ export class DesktopPlayer extends EventEmitter {
         ])
         break
       case 'volume':
-        this.native.player('set', 'volume', String(finite(value, 0, 1) * 100))
+        this.#volume = finite(value, 0, 1)
+        this.native.player('set', 'volume', String(this.#volume * 100))
         break
+      case 'setFadeVolume': {
+        // mpv volume is 0–100. `value` is a temporary 0–1 multiplier on top of
+        // the user's level; the facade drives it back to 1 after each fade.
+        // Do NOT touch `af` here — that property belongs to the equalizer.
+        const multiplier = finite(value, 0, 1)
+        this.native.player('set', 'volume', String(this.#volume * multiplier * 100))
+        break
+      }
       case 'speed':
         this.#metadata.speed = finite(value, 0.5, 3)
         this.native.player('set', 'speed', String(finite(value, 0.5, 3)))

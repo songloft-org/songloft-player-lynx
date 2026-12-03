@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import type { Song } from '../../../models/song.js'
 import { cachedSongIdentity } from '../domain/offline-cache.js'
 import { getPlatformCapabilities } from '../../../native/platform-capabilities.js'
+import { getAirPlayModule } from '../../../native/airplay.js'
 import { Icon, ICON_COLORS } from '../../../shared/ui/Icon.js'
 import { songRowOverlays } from '../../../shared/ui/song-row-overlays.js'
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog.js'
@@ -27,7 +28,11 @@ export interface PlayerMoreMenuProps {
   /** The song being played; its per-song entries are omitted when nothing is loaded. */
   song: Song | null
   onOpenSleepTimer: () => void
+  /** Opens the A→B segment-loop sheet, reached from the overflow menu. */
+  onOpenABLoop?: () => void
   timerActive: boolean
+  /** True while an A→B loop is active, so the menu can flag it. */
+  abLoopActive?: boolean
   /** Where the panel opens. The mini player anchors it upward from the bottom. */
   placement?: Placement
   /** Glyph box. The mini-player row uses the same 20px as its secondary icons. */
@@ -71,7 +76,9 @@ export interface PlayerMoreMenuProps {
 export function PlayerMoreMenu({
   song,
   onOpenSleepTimer,
+  onOpenABLoop,
   timerActive,
+  abLoopActive = false,
   placement = 'bottom-end',
   iconSize = 22,
   triggerClassName = 'full-player__icon-btn',
@@ -181,6 +188,11 @@ export function PlayerMoreMenu({
     ...(getPlatformCapabilities().dlna && !local
       ? [{ key: 'cast', label: t('player.cast'), icon: 'cast' as const }]
       : []),
+    // iOS only. AirPlay is a system audio route (handled by AVPlayer), so the
+    // native module only needs to show the route picker — no cast session here.
+    ...(getPlatformCapabilities().airplay && !local
+      ? [{ key: 'airplay', label: t('player.airplay'), icon: 'cast' as const }]
+      : []),
     /*
      * The equalizer's only entry point. Its page lives at `/player/eq` (a
      * chrome-less sibling of `/player`, not a settings sub-page) so returning
@@ -197,6 +209,15 @@ export function PlayerMoreMenu({
         key: `plugin:${pinnedPlugin.entryPath}`,
         label: pinnedPlugin.displayName,
         icon: 'tune' as const,
+      }]
+      : []),
+    // A→B is only meaningful for a seekable, non-live track.
+    ...(song != null && song.type !== 'radio' && !song.isLive
+      ? [{
+        key: 'abLoop',
+        label: t('player.abLoop'),
+        icon: 'repeat' as const,
+        selected: abLoopActive,
       }]
       : []),
     {
@@ -235,6 +256,7 @@ export function PlayerMoreMenu({
           }
           else if (key === 'cache') onCacheEntry()
           else if (key === 'cast') void navigate({ to: '/player/dlna' })
+          else if (key === 'airplay') void getAirPlayModule().presentRoutePicker()
           else if (key === 'equalizer') void navigate({ to: '/player/eq' })
           else if (key.startsWith('plugin:')) {
             void navigate({
@@ -243,6 +265,7 @@ export function PlayerMoreMenu({
               search: { from: 'player' },
             })
           }
+          else if (key === 'abLoop') onOpenABLoop?.()
           else onOpenSleepTimer()
         }}
       />

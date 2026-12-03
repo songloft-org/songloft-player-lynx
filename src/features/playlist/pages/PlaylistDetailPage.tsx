@@ -11,6 +11,7 @@ import { Icon, ICON_COLORS } from '../../../shared/ui/Icon.js'
 import { ScrollingText } from '../../../shared/ui/ScrollingText.js'
 import { useLibraryViewport } from '../../library/pages/library-viewport.js'
 import { ManageTagsSheet } from '../../library/widgets/ManageTagsSheet.js'
+import { PlaylistShareSheet } from '../widgets/PlaylistShareSheet.js'
 import { PlaylistTagLine } from '../widgets/PlaylistTagLine.js'
 import { playlistDisplayDescription } from '../domain/playlist-description.js'
 import { DragHandle } from '../../../shared/ui/DragHandle.js'
@@ -164,6 +165,7 @@ export function PlaylistDetailPage() {
   const [showHistory, setShowHistory] = useState(false)
   const [showDesc, setShowDesc] = useState(false)
   const [showTags, setShowTags] = useState(false)
+  const [showShare, setShowShare] = useState(false)
   useEffect(() => {
     const g = globalThis as Record<string, unknown>
     const prev = g.__E2E_PLAYLIST_DETAIL__ as Record<string, unknown> | undefined
@@ -508,6 +510,7 @@ export function PlaylistDetailPage() {
                        */
                       { key: 'addSongs', label: t('playlist.addSongs'), icon: 'plus' as const },
                       { key: 'tags', label: t('songTag.manageTags'), icon: 'label' as const },
+                      { key: 'share', label: t('playlist.sharePlaylist'), icon: 'link' as const },
                       ...(canCacheBatch && playlist?.type !== 'radio'
                         ? [{ key: 'cache', label: cacheBatch.busy ? t('common.loading') : t('cacheTasks.wholePlaylist'), icon: 'download' as const }]
                         : []),
@@ -549,6 +552,7 @@ export function PlaylistDetailPage() {
                     onSelect={(key) => {
                       if (key === 'addSongs') setShowAddSongs(true)
                       else if (key === 'tags') setShowTags(true)
+                      else if (key === 'share') setShowShare(true)
                       else if (key === 'cache') { if (!cacheBatch.busy) void cacheBatch.beginPlaylist(id) }
                       else if (key === 'pin') togglePin()
                       else if (key === 'editCover') void navigate({ to: '/playlists/$id/edit', params: { id: String(id) }, search: { coverOnly: true } })
@@ -841,6 +845,9 @@ export function PlaylistDetailPage() {
         )
         : null}
       <ManageTagsSheet playlistIds={showTags ? [id] : []} onClose={() => setShowTags(false)} />
+      {showShare
+        ? <PlaylistShareSheet playlistId={id} show={showShare} onClose={() => setShowShare(false)} />
+        : null}
       {showDesc && description
         ? (
           <PlaylistDescPanel

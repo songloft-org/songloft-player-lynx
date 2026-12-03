@@ -40,6 +40,8 @@ export class SongloftAudioEngine {
   private sourceReadyPending: boolean = false
   private initialSeekPending: boolean = false
   private volume: number = 1
+  /** Temporary cross-fade multiplier, kept separate from the user's volume. */
+  private fadeMultiplier: number = 1
   private speed: number = 1
   onSourceReady: (sourceId: string, positionMs: number) => void = () => {}
 
@@ -111,7 +113,8 @@ export class SongloftAudioEngine {
           this.itemReady = true
           this.onStateChange('ready')
           if (this.sourceReadyPending) {
-            this.avPlayer?.setVolume(this.volume)
+            // Re-apply both parts: a player reset can drop the AVPlayer volume.
+            this.avPlayer?.setVolume(this.volume * this.fadeMultiplier)
             this.setSpeed(this.speed)
             if (this.initialPositionMs > 0) {
               this.initialSeekPending = true
@@ -282,7 +285,13 @@ export class SongloftAudioEngine {
   setVolume(volume: number): void {
     this.volume = volume
     // volume: 0-1 float (converted from 0-100 by store layer)
-    this.avPlayer?.setVolume(volume)
+    this.avPlayer?.setVolume(this.volume * this.fadeMultiplier)
+  }
+
+  /** Cross-fade knob only — must never overwrite the user's `volume`. */
+  setPlayerVolume(multiplier: number): void {
+    this.fadeMultiplier = Math.min(1, Math.max(0, multiplier))
+    this.avPlayer?.setVolume(this.volume * this.fadeMultiplier)
   }
 
   getVolume(): number { return this.volume }

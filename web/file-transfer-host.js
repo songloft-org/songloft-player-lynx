@@ -114,7 +114,7 @@
       return operation(function (op) {
         var input = document.createElement('input')
         input.type = 'file'
-        input.accept = '.json,application/json'
+        input.accept = labels.accept || '.json,application/json'
         input.setAttribute('aria-label', labels.choose)
         var choosing = false
         input.addEventListener('change', async function () {
@@ -139,7 +139,7 @@
     },
     saveTextFile: function (options) {
       return operation(function (op) {
-        var blob = new Blob([options.text], { type: 'application/json;charset=utf-8' })
+        var blob = new Blob([options.text], { type: options.mimeType || 'application/json;charset=utf-8' })
         var url = URL.createObjectURL(blob)
         var anchor = document.createElement('a')
         anchor.href = url
