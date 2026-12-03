@@ -76,12 +76,12 @@ export class QueueNavigation {
     this.selected = null
   }
 
-  previous(current: number, length: number): number | null {
+  previous(current: number, length: number, manual = false): number | null {
     if (length === 0) return null
     this.selected = null
     if (this.mode !== 'random') {
       this.pendingCursor = null
-      return resolvePrev(this.mode, current, length)
+      return resolvePrev(this.mode, current, length, Math.random, manual)
     }
     const cursor = this.previousCursor(current)
     if (cursor < 0) return null
@@ -98,7 +98,7 @@ export class QueueNavigation {
     return unplayed ? cursor : cursor - 1
   }
 
-  next(current: number, length: number): number | null {
+  next(current: number, length: number, manual = false): number | null {
     if (length === 0) return null
     if (this.hasPriority) {
       this.pendingCursor = null
@@ -111,19 +111,19 @@ export class QueueNavigation {
       return this.history[this.pendingCursor]
     }
     this.pendingCursor = null
-    const index = this.peekNext(current, length)
+    const index = this.peekNext(current, length, manual)
     this.selected = null
     return index
   }
 
   /** Does not consume priority/history. Random selection is reused by playback. */
-  peekNext(current: number, length: number): number | null {
+  peekNext(current: number, length: number, manual = false): number | null {
     if (length === 0 || current < 0) return null
     if (this.hasPriority) return this.priority[0]
     if (this.mode === 'random' && this.effectiveCursor + 1 < this.history.length) {
       return this.history[this.effectiveCursor + 1]
     }
-    if (this.mode !== 'random') return resolveNext(this.mode, current, length)
+    if (this.mode !== 'random') return resolveNext(this.mode, current, length, Math.random, manual)
     if (this.selected != null) return this.selected
     if (length === 1) return this.selected = 0
     let candidates = Array.from({ length }, (_, index) => index)

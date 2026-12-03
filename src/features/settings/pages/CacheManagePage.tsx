@@ -7,6 +7,7 @@ import { Input } from '@lynx-js/lynx-ui-input'
 import { formatBytes } from '../../home/domain/stats-format.js'
 import { Icon, ICON_COLORS } from '../../../shared/ui/Icon.js'
 import { getPlatformCapabilities } from '../../../native/platform-capabilities.js'
+import { toast } from '../../../shared/ui/toast-store.js'
 import { getSongCacheSize, clearSongCache } from '../../player/data/song-cache.js'
 import { readLocalCacheMaxSize, writeLocalCacheMaxSize } from '../../player/data/song-cache-prefs.js'
 import { subscribePreferencesApplied } from '../../../core/storage/user-preference-events.js'
@@ -195,6 +196,11 @@ export function CacheManagePage() {
     void clearSongCache().then(() => {
       setConfirmClearDevice(false)
       setDeviceCacheSize(0)
+      toast.success('本机缓存已清除')
+    }).catch((error: unknown) => {
+      // Without this the two-tap confirm stayed armed forever with no feedback.
+      setConfirmClearDevice(false)
+      toast.error(error instanceof Error ? error.message : String(error))
     })
   }
 

@@ -51,7 +51,7 @@ import { currentOfflineOwner } from '../data/offline-identity.js'
 import { getCachedAccessToken } from '../../../core/network/token-cache.js'
 import { getIndexedCachedPath } from '../data/cache-context.js'
 import type { CacheVariant } from '../domain/cache-identity.js'
-import { useLyricStore } from './lyric-store.js'
+import { setLyricPositionProvider, useLyricStore } from './lyric-store.js'
 import { canSeekBy, type PlayerData } from './derive.js'
 import { configureDlnaPlayer, useDlnaStore } from './dlna-store.js'
 import { useAppSessionStore } from '../../../store/app-session.js'
@@ -164,6 +164,8 @@ export interface PlayerState extends PlayerData {
 
   // ── audio track ──
   setAudioTrack: (trackIndex: number | null) => Promise<void>
+  /** Re-load the current stream after an audio-quality preference change. */
+  reloadForQualityChange: () => Promise<void>
 
   // ── sleep timer ──
   setSleepTimerByDuration: (durationMs: number) => void
@@ -1105,7 +1107,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     playNext: async (authorize) => {
       const s = get()
       if (s.playlist.length === 0) return
-      const idx = _navigation.next(s.currentIndex, s.playlist.length)
+      const idx = _navigation.next(s.currentIndex, s.playlist.length, true)
       if (idx == null) return
       await playAtIndex(idx, 0, authorize)
     },
@@ -1118,7 +1120,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         await get().seek(0)
         return
       }
-      const idx = _navigation.previous(s.currentIndex, s.playlist.length)
+      const idx = _navigation.previous(s.currentIndex, s.playlist.length, true)
       if (idx == null || idx === s.currentIndex) {
         await get().seek(0)
         return
@@ -1376,6 +1378,49 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         _navigation.markFailed(get().currentIndex)
         syncNavigation()
         set({ audioTrackPending: undefined, isAudioTrackSwitching: false, isBuffering: false,
+          audioTrackError: error instanceof Error ? error.message : String(error) })
+      }
+    },
+
+    reloadForQualityChange: async () => {
+      const state = get()
+      const song = state.currentSong
+      // Local files have no transcoding variant; casting is handled by the TV.
+      if (!song?.url || song.isLive || song.type === 'radio' || cachedSongIdentity(song)
+        || useDlnaStore.getState().activeDevice) return
+      const positionMs = state.currentTime
+      const intent = _trackPlayIntent ?? state.isPlaying
+      const pendingReport = _playEventPending
+      const generation = invalidateSourceLoad()
+      _playEventPending = pendingReport
+      _trackPlayIntent = intent
+      cancelRetry()
+      set({ isAudioTrackSwitching: true, audioTrackError: undefined })
+      try {
+        const source = await resolvePlaybackSource(song)
+        await syncQueueWindow(get().playlist, get().currentIndex)
+        if (generation !== _loadGeneration) return
+        _loadedSongId = song.id
+        _loadedSourceKind = source.cached ? 'cache' : 'stream'
+        _awaitingPlayback = { song, generation }
+        const restoredPositionMs = await loadAudioSource(audio, {
+          url: source.url,
+          load: { durationMs: durationMsOf(song), hls: source.hls,
+            initialPositionMs: positionMs, autoplay: _trackPlayIntent ?? intent },
+        })
+        if (generation !== _loadGeneration) return
+        set({ isAudioTrackSwitching: false, isBuffering: false, currentTime: restoredPositionMs })
+        _trackPlayIntent = null
+        syncFavoriteToNative(song.id)
+      } catch (error) {
+        if (generation !== _loadGeneration || error instanceof SourceLoadCancelled) return
+        await audio.pause()
+        _loadedSongId = null
+        _trackPlayIntent = null
+        _awaitingPlayback = null
+        _navigation.markFailed(get().currentIndex)
+        syncNavigation()
+        set({ isAudioTrackSwitching: false, isBuffering: false,
           audioTrackError: error instanceof Error ? error.message : String(error) })
       }
     },
@@ -1775,6 +1820,16 @@ useAppSessionStore.subscribe((session, previous) => {
 
 useDlnaStore.subscribe((session, previous) => {
   if (session.activeDevice !== previous.activeDevice) endPluginPlayback()
+  // While casting, `setVolume` writes to the TV only (the local engine keeps
+  // its pre-cast level). On disconnect the UI still shows the last volume the
+  // user picked, so apply that value to the local engine — otherwise the
+  // slider reads e.g. 80 while the phone actually plays at the old 50.
+  if (previous.activeDevice && !session.activeDevice) {
+    const level = usePlayerStore.getState().volume
+    void audio.setVolume(level / 100)
+    volumeRestored = true
+    persistVolume(level)
+  }
   if (!session.activeDevice && !previous.activeDevice) return
   usePlayerStore.setState({
     isPlaying: session.isPlaying,
@@ -1972,6 +2027,14 @@ export function resetVolumePersistenceForTests(): void {
 }
 
 export async function restorePlaybackState({ allowAutoResume = true } = {}): Promise<void> {
+  // Register lazily: doing this at module scope hits a circular-import TDZ with
+  // lyric-store (which player-store already imports). By call time both modules
+  // are initialised, so the lyric store can ask for the live position after its
+  // async load and highlight the current line even when auto-resume is off.
+  setLyricPositionProvider((songId) => {
+    const state = usePlayerStore.getState()
+    return state.currentSong?.id === songId ? state.currentTime : undefined
+  })
   const restoreGeneration = _loadGeneration
   const [saved, speed, autoResume, videoScaleMode] = await Promise.all([
     loadPlaybackState(), readPlaybackSpeed(), readAutoResume(), readVideoScaleMode(),

@@ -21,8 +21,13 @@ describe('resolveNext', () => {
     expect(resolveNext('loop', 0, 3)).toBe(1)
   })
 
-  test('single stays on the current index', () => {
+  test('single stays on the current index on auto-advance', () => {
     expect(resolveNext('single', 1, 3)).toBe(1)
+  })
+
+  test('single advances through the queue on a manual next', () => {
+    expect(resolveNext('single', 1, 3, Math.random, true)).toBe(2)
+    expect(resolveNext('single', 2, 3, Math.random, true)).toBeNull()
   })
 
   test('random stays in range and avoids an immediate repeat', () => {
@@ -53,8 +58,10 @@ describe('resolvePrev', () => {
     expect(resolvePrev('loop', 0, 3)).toBe(2)
   })
 
-  test('single stays put', () => {
+  test('single stays put on auto-advance but steps back on manual prev', () => {
     expect(resolvePrev('single', 2, 3)).toBe(2)
+    expect(resolvePrev('single', 2, 3, Math.random, true)).toBe(1)
+    expect(resolvePrev('single', 0, 3, Math.random, true)).toBeNull()
   })
 })
 

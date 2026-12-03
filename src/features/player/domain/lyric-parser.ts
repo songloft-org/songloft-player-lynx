@@ -11,6 +11,30 @@ export interface LyricLine {
 }
 
 const TIME_TAG = /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]/g
+/** Word-level timestamps in enhanced LRC: `<mm:ss.xx>` or `<offset,duration>`. */
+const ENHANCED_TAG = /<(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?>/g
+
+/**
+ * Shift every timestamp in an LRC payload (plain, translation, or enhanced)
+ * by `offsetMs`. Companion tracks must move together with the main lyric:
+ * shifting only the main LRC breaks the 500 ms translation pairing and leaves
+ * karaoke word timing pointing at the old positions.
+ */
+export function shiftLrcTimestamps(content: string, offsetMs: number): string {
+  if (!content || offsetMs === 0) return content
+  const shift = (min: string, sec: string, frac: string | undefined): string => {
+    const ms = Math.max(0, toMs(min, sec, frac) + offsetMs)
+    const m = String(Math.floor(ms / 60_000)).padStart(2, '0')
+    const s = String(Math.floor(ms / 1_000) % 60).padStart(2, '0')
+    const f = String(ms % 1_000).padStart(3, '0')
+    return `${m}:${s}.${f}`
+  }
+  return content
+    .replace(TIME_TAG, (_all, min: string, sec: string, frac: string | undefined) =>
+      `[${shift(min, sec, frac)}]`)
+    .replace(ENHANCED_TAG, (_all, min: string, sec: string, frac: string | undefined) =>
+      `<${shift(min, sec, frac)}>`)
+}
 
 function toMs(min: string, sec: string, frac: string | undefined): number {
   const ms = frac == null ? 0 : Number(frac.padEnd(3, '0'))
@@ -68,6 +92,41 @@ export function stringifyLyric(lines: readonly LyricLine[]): string {
     out += `[${minutes}:${seconds}.${ms}]${line.text}\n`
   }
   return out
+}
+
+/**
+ * Re-assemble enhanced LRC from the original text while shifting each line's
+ * timestamps by a per-line delta (parallel to `parseLrc` indices). All tags on
+ * a line — leading `[mm:ss]` and word-level `<mm:ss>` / `[[mm:ss]]` — shift by
+ * that line's delta; relative `<offset,duration>` tags need no change.
+ * Used by the timing-adjust page so karaoke lyrics respond to edits instead of
+ * staying on their original timestamps.
+ */
+export function shiftEnhancedLrcByLine(content: string, deltaByLine: readonly number[]): string {
+  if (!content) return ''
+  const lines = content.split('\n')
+  let parsedLine = -1
+  return lines.map((raw) => {
+    const trimmed = raw.trim()
+    if (!trimmed) return raw
+    const hasTag = TIME_TAG.test(trimmed) || ENHANCED_TAG.test(trimmed)
+    TIME_TAG.lastIndex = 0
+    ENHANCED_TAG.lastIndex = 0
+    if (!hasTag) return raw
+    parsedLine++
+    const delta = deltaByLine[parsedLine] ?? 0
+    if (delta === 0) return raw
+    const shiftTag = (_all: string, min: string, sec: string, frac: string | undefined) => {
+      const ms = Math.max(0, toMs(min, sec, frac) + delta)
+      return `${String(Math.floor(ms / 60_000)).padStart(2, '0')}:${String(Math.floor(ms / 1_000) % 60).padStart(2, '0')}.${String(ms % 1_000).padStart(3, '0')}`
+    }
+    return raw
+      .replace(TIME_TAG, shiftTag as never)
+      .replace(ENHANCED_TAG, shiftTag as never)
+      .replace(/\[\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]\]/g,
+        (_all, min: string, sec: string, frac: string | undefined) =>
+          `[[${shiftTag('', min, sec, frac)}]]`)
+  }).join('\n')
 }
 
 export function findCurrentLine(lines: readonly LyricLine[], positionMs: number): number {

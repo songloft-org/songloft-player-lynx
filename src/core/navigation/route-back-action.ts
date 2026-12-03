@@ -39,6 +39,8 @@ export function getBackRouter(): AppRouter | null {
 interface PlayerRouteState extends HistoryState {
   playerReturnPlugin?: PluginRouteLocation
   videoReturnPlugin?: PluginRouteLocation
+  videoFromList?: boolean
+  cacheTasksFromContent?: boolean
 }
 
 function preparePluginRoute(entryPath: string) {
@@ -89,6 +91,8 @@ export function currentBackAction(): BackAction | null {
     navPaths: getNavPaths(),
     playerReturnPlugin: state?.playerReturnPlugin,
     videoReturnPlugin: state?.videoReturnPlugin,
+    videoFromList: state?.videoFromList,
+    cacheTasksFromContent: state?.cacheTasksFromContent,
     // A plugin page entered through its nav tab (`?tab=true`) is a tab root;
     // the same pathname pushed from the grid / manager is a sub-page. See
     // `RouteBackContext.pluginTabEntry`.

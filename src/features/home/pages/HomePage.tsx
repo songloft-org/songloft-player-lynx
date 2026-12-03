@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { isWebPlatform } from '../../../native/web-platform.js'
 import { useShellSeededBreakpoint } from '../../../shared/responsive/use-shell-seeded-breakpoint.js'
 import { useScrollNotifier } from '../../../shared/nav/scroll-visibility.js'
+import { useScrollMemory } from '../../../shared/nav/scroll-memory.js'
 
 import { EMPTY_LIBRARY_STATS } from '../../../models/library-stats.js'
 import type { Playlist } from '../../../models/playlist.js'
@@ -132,18 +133,27 @@ export function HomePage() {
   // Scroll-edge: report the page's scroll to the cross-layer signal so the
   // floating capsule deepens its shadow when content rolls under it.
   const { onScroll: onScrollEdge } = useScrollNotifier()
+  const { initialOffset, onScroll: onScrollMemory } = useScrollMemory('home')
   // Platform, not realm: this render runs on the background thread, which on Web
   // is a worker with no `window`/`document` (see `isWebPlatform`).
   const isWeb = isWebPlatform()
   const onStartRefresh = () => {
     cursors.current = {}
-    void Promise.all([normal.refetch(), ...(homeConfig.showRadios ? [radio.refetch()] : []), statsQuery.refetch()]).finally(() => {
-      refreshRef.current?.invoke({ method: 'finishRefresh' }).exec()
-    })
+    void Promise.all([normal.refetch(), ...(homeConfig.showRadios ? [radio.refetch()] : []), statsQuery.refetch()])
+      .then((results) => {
+        // refetch resolves even on failure — without checking isError the old
+        // data stayed on screen and the pull looked successful.
+        if (results.some((result) => result.isError)) toast.error(t('home.refreshFailed'))
+      })
+      .finally(() => {
+        refreshRef.current?.invoke({ method: 'finishRefresh' }).exec()
+      })
   }
 
   const scroller = (
-    <scroll-view className='home__scroll' scroll-y enable-nested-scroll={true} bindscroll={onScrollEdge}>
+    <scroll-view className='home__scroll' scroll-y enable-nested-scroll={true}
+      initial-scroll-offset={initialOffset}
+      bindscroll={(event) => { onScrollEdge(event); onScrollMemory(event) }}>
       <view className='home__content'>
         {isFirstLoad
           ? loadingSlow

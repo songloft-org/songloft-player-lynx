@@ -241,7 +241,19 @@ export function PlaylistDetailPage() {
   const batchRemove = () => {
     const ids = Array.from(selected)
     if (ids.length === 0) return
-    void Promise.all(ids.map((songId) => removeSongMutation.mutateAsync(songId))).then(exitSelectMode)
+    // Settle every request before leaving select mode: a rejected `Promise.all`
+    // used to skip `exitSelectMode` entirely, leaving the selection toolbar up
+    // with no error shown. Report success/failure either way.
+    void Promise.allSettled(ids.map((songId) => removeSongMutation.mutateAsync(songId)))
+      .then((results) => {
+        const failed = results.filter((result) => result.status === 'rejected').length
+        if (failed > 0) {
+          toast.error(t('playlist.removeSongsFailed', { count: failed }))
+          return
+        }
+        toast.success(t('playlist.removeSongsDone', { count: results.length }))
+        exitSelectMode()
+      })
   }
   const toggleVisibility = () => {
     visibilityMutation.mutate({ id, hidden: !isHidden })

@@ -479,6 +479,7 @@ function mockPlayerState(over: Partial<PlayerState> = {}): PlayerState {
     setSleepTimerAfterSongs: noop,
     cancelSleepTimer: noop,
     setAudioTrack: asyncNoop,
+    reloadForQualityChange: asyncNoop,
     setVideoScaleMode: noop,
     // Answers the same value the real action does for "there was nothing to switch"
     // — the only outcome that needs no picture to exist.
@@ -520,6 +521,9 @@ function mockLyricState(over: Partial<LyricState> = {}): LyricState {
     hasTranslation: false,
     hasRomanization: false,
     rawLyric: null,
+    rawTranslatedLyric: null,
+    rawRomanizedLyric: null,
+    rawEnhancedLyric: null,
     loadForSong: asyncNoop,
     refetch: asyncNoop,
     setLyricsFromText: noop,

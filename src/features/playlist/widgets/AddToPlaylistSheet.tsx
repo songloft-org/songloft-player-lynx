@@ -99,8 +99,13 @@ export function AddToPlaylistSheet({ songIds, onClose, onAdded }: AddToPlaylistS
     setCreating(false)
     setSubmitting(true)
     void getPlaylistApi().createPlaylist({ name })
-      .then((created) =>
-        getPlaylistApi().addSongsToPlaylist(created.id, songIds)
+      .then(async (created) => {
+        // The playlist already exists on the server. Refresh the picker NOW so
+        // a later add failure leaves it visible and retryable instead of an
+        // invisible empty playlist that a second "create" would duplicate.
+        invalidate()
+        await query.refetch()
+        return getPlaylistApi().addSongsToPlaylist(created.id, songIds)
           .then(({ added, skipped }) => {
             invalidate()
             toast.success(skipped > 0
@@ -108,7 +113,8 @@ export function AddToPlaylistSheet({ songIds, onClose, onAdded }: AddToPlaylistS
               : t('addToPlaylist.created', { name, added }))
             onAdded?.()
             onClose()
-          }))
+          })
+      })
       .catch((e) => failed(e, 'addToPlaylist.createFailed'))
       .finally(() => setSubmitting(false))
   }
