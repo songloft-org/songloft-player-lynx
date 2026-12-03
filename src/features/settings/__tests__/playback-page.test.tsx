@@ -10,6 +10,7 @@ import { getSongTitleScrolling, PREF_SONG_TITLE_SCROLLING, songTitleScrolling } 
 const {
   writeQualitySpy,
   setQualityCacheSpy,
+  reloadQualitySpy,
   writeNormalizeSpy,
   setNormalizeEnabledSpy,
   updateVolumeNormalizeSpy,
@@ -27,6 +28,7 @@ const {
 } = vi.hoisted(() => ({
   writeQualitySpy: vi.fn(async () => {}),
   setQualityCacheSpy: vi.fn(),
+  reloadQualitySpy: vi.fn(async () => {}),
   writeNormalizeSpy: vi.fn(async () => {}),
   setNormalizeEnabledSpy: vi.fn(),
   updateVolumeNormalizeSpy: vi.fn(async () => {}),
@@ -82,6 +84,7 @@ vi.mock('../data/settings-prefs.js', () => ({
 vi.mock('../../player/store/player-store.js', () => ({
   setAudioQualityCache: setQualityCacheSpy,
   setNormalizeEnabled: setNormalizeEnabledSpy,
+  usePlayerStore: { getState: () => ({ reloadForQualityChange: reloadQualitySpy }) },
 }))
 vi.mock('../api/index.js', () => ({
   getSettingsApi: () => ({ updateVolumeNormalize: updateVolumeNormalizeSpy }),
@@ -186,6 +189,8 @@ test('picking a concrete quality persists it and overrides the player store', as
 
   expect(writeQualitySpy).toHaveBeenCalledWith('320')
   expect(setQualityCacheSpy).toHaveBeenCalledWith('320')
+  // A changed bitrate must reload the current stream, not wait for the next song.
+  expect(reloadQualitySpy).toHaveBeenCalled()
 })
 
 test('Web shortcuts are visible only with the host method and the switch changes the local preference', async () => {
