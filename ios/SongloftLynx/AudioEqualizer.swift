@@ -17,7 +17,7 @@ final class AudioEqualizer {
   private let stateLock = NSLock()
   private var enabled = false
   private var userGains = [Float](repeating: 0, count: bandCount)
-  private var pluginProfile = PluginProfile(gains: nil, spatial: nil)
+  private var pluginProfile = PluginProfile(gains: nil, spatial: nil, compression: nil, vinyl: nil)
   private weak var currentTap: TapContext?
   private var supported = 0
   private var historyReset = 0
@@ -46,7 +46,7 @@ final class AudioEqualizer {
   }
 
   func setPluginAudioEffects(_ raw: String, available: Int, equalizerOnly: Bool = false) -> Bool {
-    var profile = PluginProfile(gains: nil, spatial: nil)
+    var profile = PluginProfile(gains: nil, spatial: nil, compression: nil, vinyl: nil)
     if !raw.isEmpty {
       guard let decoded = try? JSONDecoder().decode(PluginProfile.self, from: Data(raw.utf8)),
             decoded.gains.map({ $0.count == Self.bandCount &&
@@ -328,12 +328,12 @@ final class AudioEqualizer {
         var outL = convolve(mid + side, history: &left, config: config)
         var outR = channels == 2 ? convolve(mid - side, history: &right, config: config) : outL
         if config.compression > 0 {
-          outL = AudioEqualizer.compress(outL, amount: config.compression)
-          outR = AudioEqualizer.compress(outR, amount: config.compression)
+          outL = Self.compress(outL, amount: config.compression)
+          outR = Self.compress(outR, amount: config.compression)
         }
         if config.vinyl > 0 {
-          outL = AudioEqualizer.vinyl(outL, amount: config.vinyl)
-          outR = AudioEqualizer.vinyl(outR, amount: config.vinyl)
+          outL = Self.vinyl(outL, amount: config.vinyl)
+          outR = Self.vinyl(outR, amount: config.vinyl)
         }
         first[index] = outL
         if channels == 2 {

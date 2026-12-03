@@ -149,7 +149,7 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
     /** tanh soft-clip mixed with the dry signal, matching fx.js's vinyl curve. */
     private fun vinyl(input: Float, amount: Float): Float {
         val x = input / Short.MAX_VALUE
-        val shaped = Math.tanh(x * 2.2) * 0.85 * amount
+        val shaped = (Math.tanh(x * 2.2) * 0.85 * amount).toFloat()
         val mixed = x * (1f - amount) + shaped
         return mixed * Short.MAX_VALUE
     }
