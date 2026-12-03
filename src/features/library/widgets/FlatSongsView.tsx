@@ -97,17 +97,7 @@ export function FlatSongsView({
 
   // Autocomplete: fetch names matching prefix for suggestions
   const [namesCache, setNamesCache] = useState<string[]>([])
-  const [namesFetched, setNamesFetched] = useState(false)
-  if (searchText.length >= 2 && !namesFetched) {
-    setNamesFetched(true)
-    void getSongsApi().getSongNames('title', {
-      type,
-      excludePlaylistLabels: nameExcludePlaylistLabels,
-    }).then(setNamesCache).catch(() => {})
-  }
-  const activeSuggestions = searchText !== dismissedSearch && searchText.length >= 2
-    ? namesCache.filter(n => n.toLowerCase().includes(searchText.toLowerCase())).slice(0, 5)
-    : []
+  const [namesFetchedFor, setNamesFetchedFor] = useState<string | null>(null)
 
   const filters = useMemo<SongsFilters>(() => {
     const f: SongsFilters = { ...librarySortFilters(sortId, sortOrder) }
@@ -137,6 +127,20 @@ export function FlatSongsView({
   }, [searchText, sortId, sortOrder, type, showHidden])
 
   const query = useSongsInfiniteQuery(filters)
+  // A snapshot from session start went stale as soon as a song was added or
+  // removed: suggestions offered deleted songs and missed new ones. Refresh
+  // whenever the song list itself changes (writes invalidate that query).
+  if (searchText.length >= 2 && namesFetchedFor !== `${query.dataUpdatedAt}:${type}`) {
+    setNamesFetchedFor(`${query.dataUpdatedAt}:${type}`)
+    void getSongsApi().getSongNames('title', {
+      type,
+      excludePlaylistLabels: nameExcludePlaylistLabels,
+    }).then(setNamesCache).catch(() => {})
+  }
+  const activeSuggestions = searchText !== dismissedSearch && searchText.length >= 2
+    ? namesCache.filter(n => n.toLowerCase().includes(searchText.toLowerCase())).slice(0, 5)
+    : []
+
   const songs = useMemo(() => flattenSongs(query.data?.pages), [query.data?.pages])
   const total = query.data?.pages[0]?.total ?? 0
 

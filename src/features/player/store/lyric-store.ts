@@ -31,6 +31,10 @@ export interface LyricState {
   hasTranslation: boolean
   hasRomanization: boolean
   rawLyric: string | null
+  /** Raw companion tracks, kept so the timing-adjust page can shift them too. */
+  rawTranslatedLyric: string | null
+  rawRomanizedLyric: string | null
+  rawEnhancedLyric: string | null
   notificationLyricInTitle: boolean
 
   loadForSong: (
@@ -47,6 +51,17 @@ export interface LyricState {
 }
 
 const EMPTY_MAP = new Map<number, string>()
+
+/**
+ * The player registers a "current position" reader here so a finished lyric
+ * load can immediately highlight the right line. A static import of the player
+ * store would be circular (it already imports this module) and a dynamic one
+ * would emit a lazy bundle that never reaches the device.
+ */
+let positionProvider: ((songId: number) => number | undefined) | undefined
+export function setLyricPositionProvider(provider: (songId: number) => number | undefined): void {
+  positionProvider = provider
+}
 
 /** Keep per-line log entries one line long. */
 function truncLog(text: string): string {
@@ -65,6 +80,9 @@ const EMPTY = {
   hasTranslation: false,
   hasRomanization: false,
   rawLyric: null as string | null,
+  rawTranslatedLyric: null as string | null,
+  rawRomanizedLyric: null as string | null,
+  rawEnhancedLyric: null as string | null,
 }
 
 function parseLyricText(text: string, enhanced?: string): { lyrics: LyricLine[]; synced: boolean } {
@@ -180,7 +198,18 @@ export const useLyricStore = create<LyricState>((set, get) => {
           hasTranslation,
           hasRomanization,
           rawLyric: payload.lyric ?? null,
+          rawTranslatedLyric: payload.tlyric ?? null,
+          rawRomanizedLyric: payload.rlyric ?? null,
+          rawEnhancedLyric: payload.lxlyric ?? null,
         })
+        // A paused restore (auto-resume off) never drives the audio engine, so no
+        // `progress` event fires and currentIndex would stay at -1 until play.
+        // Sync against whatever position the player reports now — harmless when
+        // it is 0, and correct when a saved position was restored.
+        if (synced) {
+          const position = positionProvider?.(song.id)
+          if (position != null) useLyricStore.getState().syncPosition(position)
+        }
         logInfo(
           'lyric',
           `loaded song=${song.id} lines=${lyrics.length} synced=${synced} translation=${hasTranslation}`,
@@ -212,12 +241,16 @@ export const useLyricStore = create<LyricState>((set, get) => {
         hasTranslation: false,
         hasRomanization: false,
         rawLyric: text,
+        rawTranslatedLyric: null,
+        rawRomanizedLyric: null,
+        rawEnhancedLyric: null,
       })
     },
 
     setRawLyric: (text) => {
       const { lyrics, synced } = parseLyricText(text)
-      set({ rawLyric: text, lyrics, synced, currentIndex: -1 })
+      set({ rawLyric: text, rawTranslatedLyric: null, rawRomanizedLyric: null,
+        rawEnhancedLyric: null, lyrics, synced, currentIndex: -1 })
     },
 
     /**

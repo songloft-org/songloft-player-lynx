@@ -21,6 +21,10 @@ export function parseHomeFavorites(raw: unknown): HomeFavoritesVisibility {
 
 /** Only home cards are filtered; never change playlist labels or song queries. */
 export function isHomePlaylistVisible(playlist: Playlist, config: HomeFavoritesVisibility): boolean {
+  // Hiding a playlist is a global choice: it disappears from the library AND
+  // from the home cards. Otherwise the home page would keep exposing (and
+  // letting the user play) a playlist they deliberately hid.
+  if (playlist.isHidden) return false
   if (!playlist.isBuiltIn) return true
   if (String(playlist.id) === favoritePlaylistId) return config.showFavorites
   if (String(playlist.id) === radioFavoritePlaylistId) return config.showRadioFavorites

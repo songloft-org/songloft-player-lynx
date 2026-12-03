@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
+import { toast } from '../../../shared/ui/toast-store.js'
 import { getCacheApi } from '../api/index.js'
 import type { CacheConfigUpdate, DirValidateRequest } from '../domain/cache-model.js'
 import { cacheQueryKeys } from './cache-query.js'
@@ -16,7 +17,9 @@ export function useUpdateCacheConfigMutation() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: cacheQueryKeys.config() })
       void queryClient.invalidateQueries({ queryKey: cacheQueryKeys.stats() })
+      toast.success('缓存设置已保存')
     },
+    onError: (error) => toast.error(error instanceof Error ? error.message : String(error)),
   })
 }
 
@@ -27,7 +30,9 @@ export function useCleanCacheMutation() {
     mutationFn: () => getCacheApi().cleanCache(),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: cacheQueryKeys.stats() })
+      toast.success('缓存已清理')
     },
+    onError: (error) => toast.error(error instanceof Error ? error.message : String(error)),
   })
 }
 

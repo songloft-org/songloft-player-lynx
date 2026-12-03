@@ -144,15 +144,22 @@ export function DuplicateCheckPage({ onBack }: DuplicateCheckPageProps = {}) {
   }, [progress?.isFinished, progressQuery.dataUpdatedAt, phase])
 
   // ── Pre-select recommended keeps when duplicates arrive ────────────────────
+  // Only seed once per fresh detection result: `phase` flips status→results both
+  // when the user returns from the results view and when they re-enter it. Back
+  // is explicitly "step back" (see the handler below) and must keep the user's
+  // chosen keepers / ignored groups — otherwise a round trip silently resets
+  // them and "clean up" would delete the wrong copies (files included).
+  const preselectedResultRef = useRef<unknown>(null)
   useEffect(() => {
-    if (duplicatesQuery.data && phase === 'results') {
-      const newKeep = new Map<number, number>()
-      for (let i = 0; i < duplicatesQuery.data.groups.length; i++) {
-        newKeep.set(i, recommendedKeepId(duplicatesQuery.data.groups[i]))
-      }
-      setSelectedKeep(newKeep)
-      setIgnoredGroups(new Set())
+    const data = duplicatesQuery.data
+    if (!data || phase !== 'results' || preselectedResultRef.current === data) return
+    preselectedResultRef.current = data
+    const newKeep = new Map<number, number>()
+    for (let i = 0; i < data.groups.length; i++) {
+      newKeep.set(i, recommendedKeepId(data.groups[i]))
     }
+    setSelectedKeep(newKeep)
+    setIgnoredGroups(new Set())
   }, [duplicatesQuery.data, phase])
 
   // ── Handlers ───────────────────────────────────────────────────────────────
@@ -188,6 +195,7 @@ export function DuplicateCheckPage({ onBack }: DuplicateCheckPageProps = {}) {
   const onRecheck = () => {
     setPhase('status')
     setFetchDuplicates(false)
+    preselectedResultRef.current = null
     setSelectedKeep(new Map())
     setIgnoredGroups(new Set())
     void statusQuery.refetch()

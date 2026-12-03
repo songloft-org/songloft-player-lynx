@@ -15,6 +15,7 @@ import type { SongloftStorage } from '../../../core/storage/types.js'
 import { getQueryClient } from '../../../lib/query/index.js'
 import { applyInsecureTls } from '../../../native/native-platform.js'
 import { usePlayerStore } from '../../player/store/index.js'
+import { toast } from '../../../shared/ui/toast-store.js'
 import { duringAuthTransition, useAppSessionStore } from '../../../store/app-session.js'
 import { AuthApi } from '../api/auth-api.js'
 import type { AuthStatus } from './guard.js'
@@ -326,5 +327,9 @@ export const useAuthStore = createAuthStore()
 // store's expiry handler. Expiry preserves proven offline ownership; explicit sign-out revokes it.
 // fires once for the process-wide singleton (P2-1).
 setSharedOnTokenExpired(() => {
+  // The interceptor fires this only on a real 401 refresh failure — tell the
+  // user why they were bounced instead of silently clearing the queue and
+  // dropping them on the login page.
+  toast.show('登录状态已失效，请重新登录')
   return useAuthStore.getState().expireSession()
 })

@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { getJSPluginApi, type GithubProxyParams, type InstallFromRegistryParams } from '../api/index.js'
-import type { JSPluginListResponse } from '../../../models/jsplugin.js'
+import type { JSPlugin, JSPluginListResponse } from '../../../models/jsplugin.js'
+import { toast } from '../../../shared/ui/toast-store.js'
 import { endPluginPlayback } from '../../player/store/plugin-audio-effects.js'
 import { pluginQueryKeys } from './jsplugin-query.js'
 
@@ -26,10 +27,22 @@ export function useTogglePluginMutation() {
   return useMutation({
     mutationFn: ({ id, enable }: { id: number; enable: boolean }) =>
       enable ? getJSPluginApi().enablePlugin(id) : getJSPluginApi().disablePlugin(id),
+    onMutate: async ({ id, enable }) => {
+      await queryClient.cancelQueries({ queryKey: pluginQueryKeys.list() })
+      const previous = queryClient.getQueryData<JSPlugin[]>(pluginQueryKeys.list())
+      queryClient.setQueryData<JSPlugin[]>(pluginQueryKeys.list(), (plugins) =>
+        plugins?.map((p) => p.id === id ? { ...p, isActive: enable } : p))
+      return { previous }
+    },
+    onError: (_error, _vars, context) => {
+      if (context?.previous) queryClient.setQueryData(pluginQueryKeys.list(), context.previous)
+      toast.error(_error instanceof Error ? _error.message : String(_error))
+    },
     onSuccess: (plugin, { enable }) => {
       if (!enable) endPluginPlayback(plugin.entryPath)
       void queryClient.invalidateQueries({ queryKey: pluginQueryKeys.list() })
       void queryClient.invalidateQueries({ queryKey: tabConfigKeys })
+      toast.success(enable ? '插件已启用' : '插件已停用')
     },
   })
 }

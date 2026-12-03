@@ -191,7 +191,7 @@ export function AddSongsToPlaylistSheet({
                 <view className='playlist-add-songs__state-block'>
                   <Icon name='music' size={40} color={ICON_COLORS.contentMuted} />
                   <text className='playlist-add-songs__state' data-testid='add-songs-empty'>
-                    {t('playlist.pickerEmpty')}
+                    {t(keyword ? 'library.noSearchResults' : 'playlist.pickerEmpty')}
                   </text>
                 </view>
               )

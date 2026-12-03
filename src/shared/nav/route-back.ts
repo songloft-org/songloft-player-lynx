@@ -69,6 +69,13 @@ export function pluginRouteLocation(
 export interface RouteBackContext {
   videoReturnPlugin?: PluginRouteLocation
   playerReturnPlugin?: PluginRouteLocation
+  /**
+   * The MV was opened from a song row in a list (not from the full-screen
+   * player), so back should return to that list rather than to `/player`.
+   */
+  videoFromList?: boolean
+  /** The cache-tasks page was opened from a content page (playlist/library). */
+  cacheTasksFromContent?: boolean
 
   /**
    * Live tab roots — the three built-ins plus one per enabled plugin tab. Must
@@ -181,6 +188,24 @@ export function resolveRouteBack(
 
   if (pathname === '/player/video' && ctx.videoReturnPlugin) {
     return { kind: 'navigate', to: '/plugin/$entryPath', plugin: ctx.videoReturnPlugin }
+  }
+  // A "watch MV" row action skips the full-screen player on the way in, so
+  // back must skip it on the way out too — return to the list it came from.
+  if (pathname === '/player/video' && ctx.videoFromList && ctx.lastContentLocation) {
+    const src = ctx.lastContentLocation
+    if (src.pathname && src.pathname !== '/' && !src.pathname.startsWith('/player/')) {
+      const search = src.search && Object.keys(src.search).length ? src.search : undefined
+      return { kind: 'navigate', to: src.pathname, ...(search ? { search } : {}) }
+    }
+  }
+  // Cache tasks opened from a playlist/library page are a side trip, not a
+  // settings section — return to where the user queued the downloads.
+  if (pathname === '/settings/cache-tasks' && ctx.cacheTasksFromContent && ctx.lastContentLocation) {
+    const src = ctx.lastContentLocation
+    if (src.pathname && src.pathname !== '/' && !src.pathname.startsWith('/settings')) {
+      const search = src.search && Object.keys(src.search).length ? src.search : undefined
+      return { kind: 'navigate', to: src.pathname, ...(search ? { search } : {}) }
+    }
   }
 
   const explicit = explicitParentOf(pathname)

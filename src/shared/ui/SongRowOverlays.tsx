@@ -99,7 +99,12 @@ export function SongRowOverlays() {
     }
     await usePlayerStore.getState().playSong(song)
     if (usesJsVideoSurface()) {
-      void navigate({ to: '/player/video' })
+      // Row action skipped the full-screen player on the way in; back skips it
+      // on the way out and returns to the list the row was in.
+      void navigate({
+        to: '/player/video',
+        state: () => ({ videoFromList: true }) as never,
+      })
       return
     }
     const outcome = await openCurrentSongVideo()

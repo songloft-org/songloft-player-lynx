@@ -389,3 +389,35 @@ test('fullscreen audio returns through the typed plugin route with its original 
     plugin: { entryPath: 'radio', search: { from: 'manager' } },
   })
 })
+
+describe('logic-bug round 2: returning from side trips', () => {
+  test('an MV opened from a song row returns to that list, not the player', () => {
+    const action = resolveRouteBack('/player/video', ctx({
+      videoFromList: true,
+      lastContentLocation: { pathname: '/playlists/7', search: {} },
+    }))
+    expect(action.kind === 'navigate' && action.to).toBe('/playlists/7')
+  })
+
+  test('an MV opened from the still falls back to the player', () => {
+    const action = resolveRouteBack('/player/video', ctx({
+      lastContentLocation: { pathname: '/playlists/7', search: {} },
+    }))
+    expect(action.kind === 'navigate' && action.to).toBe('/player')
+  })
+
+  test('cache tasks opened from a playlist return to that playlist', () => {
+    const action = resolveRouteBack('/settings/cache-tasks', ctx({
+      cacheTasksFromContent: true,
+      lastContentLocation: { pathname: '/playlists/7', search: {} },
+    }))
+    expect(action.kind === 'navigate' && action.to).toBe('/playlists/7')
+  })
+
+  test('cache tasks opened from settings still return to settings', () => {
+    const action = resolveRouteBack('/settings/cache-tasks', ctx({
+      lastContentLocation: { pathname: '/settings', search: {} },
+    }))
+    expect(action.kind === 'navigate' && action.to).toBe('/settings')
+  })
+})

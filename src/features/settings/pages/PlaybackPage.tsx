@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 
 import { getFloatingLyricModule } from '../../../native/floating-lyric.js'
 import { getPlatformCapabilities } from '../../../native/platform-capabilities.js'
-import { setAudioQualityCache, setNormalizeEnabled } from '../../player/store/player-store.js'
+import { setAudioQualityCache, setNormalizeEnabled, usePlayerStore } from '../../player/store/player-store.js'
 import { remotePlayer, setRemotePlayerEnabled } from '../../player/data/remote-player.js'
 import { useLyricStore } from '../../player/store/lyric-store.js'
 import { resetShortcutBindings, webShortcuts } from '../../player/data/web-shortcuts.js'
@@ -156,8 +156,12 @@ export function PlaybackPage() {
     setAudioQuality(next)
     // 'original' means "don't ask the backend to transcode", which the player
     // store expresses as a null override — not as the literal string.
+    const changed = next !== audioQuality
     setAudioQualityCache(next === 'original' ? null : next)
     void writeAudioQuality(next)
+    // Re-load the current stream so the new bitrate is audible right away,
+    // not only from the next track (matches how switching audio tracks works).
+    if (changed) void usePlayerStore.getState().reloadForQualityChange()
   }
 
   return (

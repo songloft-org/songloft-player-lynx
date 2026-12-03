@@ -15,21 +15,25 @@ function randomIndex(currentIndex: number, length: number, rng: Rng): number {
 }
 
 /**
- * Resolve the next track index for a play mode (used for both auto-advance on
- * completion and the manual "next" button — matching the Flutter
- * `PlayModeResolver.nextIndex`). Returns `null` when playback should stop
- * (order mode at the end of the queue).
+ * Resolve the next track index for a play mode. Returns `null` when playback
+ * should stop (order mode at the end of the queue).
  *
  * - `order`  → `index + 1`, or `null` past the end.
  * - `loop`   → wraps with modulo.
- * - `single` → stays on `index` (single-track repeat).
+ * - `single` → stays on `index` on auto-advance (single-track repeat), but
+ *              advances like `order` for an explicit manual "next" — repeat
+ *              one track only governs what happens when a track finishes on
+ *              its own, never the user's own navigation.
  * - `random` → a random index (avoiding an immediate repeat when `length > 1`).
+ *
+ * `manual` defaults to false so auto-advance keeps the historical behaviour.
  */
 export function resolveNext(
   mode: PlayMode,
   index: number,
   length: number,
   rng: Rng = Math.random,
+  manual = false,
 ): number | null {
   if (length <= 0) return null
   switch (mode) {
@@ -41,7 +45,8 @@ export function resolveNext(
     case 'loop':
       return (index + 1) % length
     case 'single':
-      return index
+      if (!manual) return index
+      return index + 1 < length ? index + 1 : null
     case 'random':
       return randomIndex(index, length, rng)
     default:
@@ -59,6 +64,7 @@ export function resolvePrev(
   index: number,
   length: number,
   rng: Rng = Math.random,
+  manual = false,
 ): number | null {
   if (length <= 0) return null
   switch (mode) {
@@ -70,7 +76,9 @@ export function resolvePrev(
     case 'loop':
       return (index - 1 + length) % length
     case 'single':
-      return index
+      // Same rule as next: manual navigation moves through the queue.
+      if (!manual) return index
+      return index - 1 >= 0 ? index - 1 : null
     case 'random':
       return randomIndex(index, length, rng)
     default:

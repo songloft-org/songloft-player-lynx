@@ -42,7 +42,14 @@ export function useCacheBatchSubmission() {
       await cacheBatchController.setNamespace(batch.captured.namespace)
       const added = cacheBatchController.submit(prepared.requests, prepared.failed)
       toast.success(t(added ? 'cacheTasks.queued' : 'cacheTasks.duplicate', { count: added }))
-      if (alive.current) void navigate({ to: '/settings/cache-tasks' })
+      if (alive.current) {
+        // Remember that the user came from a content page so back returns to
+        // the playlist/library list instead of switching to the settings tab.
+        void navigate({
+          to: '/settings/cache-tasks',
+          state: () => ({ cacheTasksFromContent: true }) as never,
+        })
+      }
     } catch (error) { report(error) }
     finally { inFlight.current = false; if (alive.current) setBusy(false) }
   }

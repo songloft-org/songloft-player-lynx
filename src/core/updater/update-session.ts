@@ -34,7 +34,10 @@ export function checkClientRelease(input: { force?: boolean } = {}): Promise<Cli
   if (checking) return checking
   if (updateSession.getState().operation || updateSession.getState().native?.download) return Promise.resolve(null)
   const current = ++checkRevision
-  updateSession.setState({ checking: true, checkError: null })
+  // Clear the previous result too: keeping it while a new check fails shows a
+  // stale "up to date" / "new version" block next to the error, which reads as
+  // a fresh verdict. Show only the current attempt's outcome.
+  updateSession.setState({ checking: true, check: null, checkError: null })
   checking = (async () => {
     let proxy = ''
     try { proxy = await getSettingsApi().getGithubProxy() } catch { /* Public releases work without the backend. */ }

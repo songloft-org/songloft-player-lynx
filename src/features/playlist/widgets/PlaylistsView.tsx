@@ -11,6 +11,7 @@ import { Icon, ICON_COLORS } from '../../../shared/ui/Icon.js'
 import { DragHandle } from '../../../shared/ui/DragHandle.js'
 import { useBackHandler } from '../../../shared/nav/use-back-handler.js'
 import { useScrollNotifier } from '../../../shared/nav/scroll-visibility.js'
+import { useScrollMemory } from '../../../shared/nav/scroll-memory.js'
 import { playlistContext } from '../../player/domain/playback-context.js'
 import { playAllWithBackgroundFill } from '../../player/data/play-all.js'
 import { getPlaylistApi } from '../api/index.js'
@@ -51,6 +52,9 @@ export function PlaylistsView(
 ) {
   const navigate = useNavigate()
   const { onScroll: onScrollEdge } = useScrollNotifier()
+  const { initialOffset, onScroll: onScrollMemory } = useScrollMemory(
+    showHidden ? 'playlists-hidden' : 'playlists',
+  )
   const { t } = useTranslation()
   const [searchText, setSearchText] = useState('')
   const debouncedSearch = useDebounce(searchText, 350)
@@ -430,7 +434,8 @@ export function PlaylistsView(
         className='playlists__scroll'
         scroll-y
         lower-threshold={200}
-        bindscroll={onScrollEdge}
+        initial-scroll-offset={initialOffset}
+        bindscroll={(event) => { onScrollEdge(event); onScrollMemory(event) }}
         bindscrolltolower={() => {
           if (query.hasNextPage && !query.isFetchingNextPage) {
             void query.fetchNextPage()

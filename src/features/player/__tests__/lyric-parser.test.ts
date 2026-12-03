@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { findCurrentLine, parseLrc, parsePlain, stringifyLyric } from '../domain/lyric-parser.js'
+import { findCurrentLine, parseLrc, parsePlain, shiftLrcTimestamps, stringifyLyric } from '../domain/lyric-parser.js'
 
 describe('parseLrc', () => {
   test('parses mm:ss.xx timestamps into ms, sorted', () => {
@@ -99,5 +99,23 @@ describe('stringifyLyric', () => {
 
   test('returns empty string for no lines', () => {
     expect(stringifyLyric([])).toBe('')
+  })
+})
+
+describe('shiftLrcTimestamps (lyric timing adjust companions)', () => {
+  test('shifts plain LRC line tags by the global offset', () => {
+    const shifted = shiftLrcTimestamps('[00:01.000]one\n[00:02.500]two', 1000)
+    expect(shifted).toBe('[00:02.000]one\n[00:03.500]two')
+  })
+
+  test('shifts enhanced word tags but leaves relative offsets untouched', () => {
+    const src = '[00:01.00]<00:01.00>Hel<00:01.20>lo\n[00:02.00]<0,200>ok'
+    const shifted = shiftLrcTimestamps(src, 500)
+    expect(shifted).toContain('[00:01.500]<00:01.500>Hel<00:01.700>lo')
+    expect(shifted).toContain('<0,200>ok')
+  })
+
+  test('clamps negative times to zero', () => {
+    expect(shiftLrcTimestamps('[00:00.200]x', -500)).toBe('[00:00.000]x')
   })
 })
