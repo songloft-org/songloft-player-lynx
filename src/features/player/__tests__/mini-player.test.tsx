@@ -38,6 +38,11 @@ vi.mock('../../library/data/favorites.js', () => ({
 vi.mock('../data/audio-tracks-query.js', () => ({
   useAudioTracks: () => ({ data: [], isPending: false, isError: false, refetch: async () => {} }),
 }))
+// PlayerMoreMenu also reads the pinned plugin list through react-query. No
+// QueryClient is mounted in this smoke test, so keep that lookup inert.
+vi.mock('../../jsplugin/data/jsplugin-query.js', () => ({
+  usePluginsQuery: () => ({ data: { plugins: [] }, isPending: false, isError: false }),
+}))
 vi.mock('../store/dlna-store.js', async (original) => {
   const actual = await original<typeof import('../store/dlna-store.js')>()
   const { makeDlnaStoreMock } = await import('../../../__tests__/_render-mocks.js')
