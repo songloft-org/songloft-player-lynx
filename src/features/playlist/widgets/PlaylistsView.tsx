@@ -28,11 +28,13 @@ import { playlistRowMenuKeys } from '../domain/playlist-row-menu.js'
 import { flattenPlaylists } from '../data/pagination.js'
 import { usePlaylistsInfiniteQuery } from '../data/playlist-query.js'
 import {
+  useCopyPlaylistMutation,
   useDeletePlaylistMutation,
   useReorderPlaylistsMutation,
   useSetPinnedMutation,
   useSetVisibilityMutation,
 } from '../data/playlist-mutations.js'
+import { sortPlaylistsByCreatedAt, sortPlaylistsBySongCount } from '../domain/playlist-extras.js'
 
 import { useDebounce } from '../../library/data/use-debounce.js'
 import { PlaylistCard } from './PlaylistCard.js'
@@ -75,6 +77,7 @@ export function PlaylistsView(
   const deleteMutation = useDeletePlaylistMutation()
   const pinnedMutation = useSetPinnedMutation()
   const visibilityMutation = useSetVisibilityMutation()
+  const copyMutation = useCopyPlaylistMutation()
 
   const [sortMode, setSortMode] = useState(false)
   const [selectMode, setSelectMode] = useState(false)
@@ -104,6 +107,8 @@ export function PlaylistsView(
     { key: 'nameAsc',  label: t('playlist.sortNameAsc'),  icon: 'sort', selected: sortType === 'nameAsc' },
     { key: 'nameDesc', label: t('playlist.sortNameDesc'), icon: 'sort', selected: sortType === 'nameDesc' },
     { key: 'number',   label: t('playlist.sortNumberPrefix'), icon: 'sort', selected: sortType === 'number' },
+    { key: 'songCount', label: t('playlist.sortBySongCount'), icon: 'sort', selected: sortType === 'songCount' },
+    { key: 'created',  label: t('playlist.sortByCreated'), icon: 'sort', selected: sortType === 'created' },
     { key: 'manual',   label: t('playlist.sortManual'),  icon: 'sort', selected: sortType === 'manual' },
   ]
 
@@ -208,6 +213,8 @@ export function PlaylistsView(
 
       case 'edit':
         return { key, label: t('playlist.editPlaylist'), icon: 'brush' as const }
+      case 'copy':
+        return { key, label: t('playlist.copyPlaylist'), icon: 'copy' as const }
       case 'visibility':
         return {
           key,
@@ -231,6 +238,12 @@ export function PlaylistsView(
       })
     } else if (key === 'edit') {
       void navigate({ to: '/playlists/$id/edit', params: { id: String(playlist.id) } })
+    } else if (key === 'copy') {
+      const name = `${playlist.name || t('common.untitled')} ${t('playlist.copySuffix')}`
+      copyMutation.mutate({ source: playlist, name }, {
+        onSuccess: () => toast.success(t('playlist.copied')),
+        onError: (error) => toast.error(String(error instanceof Error ? error.message : error)),
+      })
     } else if (key === 'visibility') {
       visibilityMutation.mutate({ id: playlist.id, hidden: !playlist.isHidden })
     } else if (key === 'delete') {
@@ -290,6 +303,27 @@ export function PlaylistsView(
       onSuccess: () => toast.success(t('playlist.sortedByNumber')),
       onError: () => toast.error(t('playlist.sortFailed')),
     })
+  }
+
+  const applySort = (ids: number[] | null, message: string) => {
+    if (!ids) {
+      toast.success(t('playlist.alreadySortedPlaylists'))
+      return
+    }
+    reorderMutation.mutate(ids, {
+      onSuccess: () => toast.success(message),
+      onError: () => toast.error(t('playlist.sortFailed')),
+    })
+  }
+
+  const onSortSongCount = async () => {
+    setSortOpen(false)
+    applySort(sortPlaylistsBySongCount(await loadAllPlaylists()), t('playlist.sortedBySongCount'))
+  }
+
+  const onSortCreated = async () => {
+    setSortOpen(false)
+    applySort(sortPlaylistsByCreatedAt(await loadAllPlaylists()), t('playlist.sortedByCreated'))
   }
 
   if (playlists.length === 0) {
@@ -402,6 +436,8 @@ export function PlaylistsView(
                   if (key === 'nameAsc') onSortNameAsc()
                   else if (key === 'nameDesc') onSortNameDesc()
                   else if (key === 'number') onSortNumber()
+                  else if (key === 'songCount') void onSortSongCount()
+                  else if (key === 'created') void onSortCreated()
                   else if (key === 'manual') setSortMode(true)
                 }}
               />

@@ -10,6 +10,7 @@ import type { Song } from '../../../models/song.js'
 // feature (API client included) into the player's graph for one getter.
 import { performRouteBack } from '../../../core/navigation/route-back-action.js'
 import { cachedSongIdentity } from '../domain/offline-cache.js'
+import { isDoubleTap } from '../domain/double-tap.js'
 import { setShellWidth } from '../../../shared/nav/shell-navigation.js'
 import { useBackHandler } from '../../../shared/nav/use-back-handler.js'
 import { readAutoEnterLyrics } from '../../settings/data/settings-prefs.js'
@@ -51,13 +52,25 @@ function CoverArt({ song, size }: { song: Song, size: number }) {
   const navigate = useNavigate()
   const [pending, setPending] = useState(false)
   const [note, setNote] = useState('')
+  // Double-tap the artwork to toggle play/pause (the same gesture players use).
+  // A single tap is intentionally a no-op: one handler, no view nesting, and the
+  // video badge below stops propagation so opening a MV never toggles playback.
+  const lastTapRef = useRef(0)
 
   const canWatch = canWatchVideo(song)
 
   useEffect(() => {
     setPending(false)
     setNote('')
+    lastTapRef.current = 0
   }, [song.id])
+
+  const onCoverTap = () => {
+    const now = Date.now()
+    const doubled = isDoubleTap(now, lastTapRef.current)
+    lastTapRef.current = doubled ? 0 : now
+    if (doubled) void usePlayerStore.getState().togglePlay()
+  }
 
   const openVideo = async (): Promise<void> => {
     if (usesJsVideoSurface()) {
@@ -97,7 +110,15 @@ function CoverArt({ song, size }: { song: Song, size: number }) {
         * `aspectFill` matches Flutter's `BoxFit.cover`: fill the square and crop,
         * rather than letterbox a non-square cover inside it.
         */}
-      <view className='full-player__cover' style={box}>
+      <view
+        className='full-player__cover'
+        style={box}
+        bindtap={onCoverTap}
+        accessibility-element={true}
+        accessibility-label={t('player.coverTogglePlay')}
+        accessibility-traits='button'
+        data-testid='cover-art'
+      >
         {cover
           ? <image className='full-player__cover-img' style={box} src={cover} mode='aspectFill' />
           : (
@@ -110,7 +131,7 @@ function CoverArt({ song, size }: { song: Song, size: number }) {
           ? (
             <view
               className='full-player__video-badge'
-              bindtap={canWatch && !pending ? () => { void openVideo() } : undefined}
+              catchtap={canWatch && !pending ? () => { void openVideo() } : undefined}
               data-testid={canWatch ? 'video-fullscreen' : undefined}
             >
               {/* Pill badge: the old "▶" text was too small to read at a glance and

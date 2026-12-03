@@ -30,6 +30,7 @@ import { PlaylistToolbar } from '../widgets/PlaylistToolbar.js'
 import { AddSongsToPlaylistSheet } from '../widgets/AddSongsToPlaylistSheet.js'
 import { getPlaylistApi } from '../api/index.js'
 import { songGroupInitial } from '../domain/song-title-initial.js'
+import { findDuplicateSongIds, formatTotalDuration, totalDurationSeconds } from '../domain/playlist-extras.js'
 import { playlistContext } from '../../player/domain/playback-context.js'
 import { usePlayerStore } from '../../player/store/index.js'
 import { indexedSongCacheAvailable } from '../../player/data/indexed-song-cache.js'
@@ -142,6 +143,12 @@ export function PlaylistDetailPage() {
     songCount === 1 ? 'common.songCountOne' : 'common.songCountOther',
     { count: songCount },
   )
+  // Only accurate when every song is loaded (pagination). Show it when the
+  // loaded window covers the whole playlist; otherwise showing a partial sum
+  // would read as the playlist's real length and mislead.
+  const durationLabel = songs.length === songCount && songCount > 0
+    ? formatTotalDuration(totalDurationSeconds(songs))
+    : null
 
   const isBuiltIn = playlist?.isBuiltIn ?? false
   const isHidden = playlist?.isHidden ?? false
@@ -170,6 +177,11 @@ export function PlaylistDetailPage() {
   const [permanentSortBusy, setPermanentSortBusy] = useState(false)
   const [pendingSort, setPendingSort] = useState<'name_asc' | 'name_desc' | 'number_prefix' | 'shuffle' | null>(null)
   const [sortMode, setSortMode] = useState(false)
+  // Duplicate cleanup: the ids to remove are computed once when the menu item
+  // is tapped and frozen into this state, so the confirm dialog shows the same
+  // count it asked about even while mutations invalidate the song query.
+  const [pendingDedupe, setPendingDedupe] = useState<number[] | null>(null)
+  const dedupeBusy = useRef(false)
   const [selectMode, setSelectMode] = useState(false)
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const batchRemovePending = useRef(false)
@@ -262,6 +274,35 @@ export function PlaylistDetailPage() {
       exitSelectMode()
     }).finally(() => { batchRemovePending.current = false })
   }
+  const askDedupe = () => {
+    const ids = findDuplicateSongIds(songs)
+    if (!ids) {
+      toast.success(t('playlist.dedupeNone'))
+      return
+    }
+    setPendingDedupe(ids)
+  }
+
+  const performDedupe = async () => {
+    const ids = pendingDedupe
+    setPendingDedupe(null)
+    if (!ids || dedupeBusy.current) return
+    dedupeBusy.current = true
+    const results = await Promise.all(ids.map(async (songId) => {
+      try {
+        await removeSongMutation.mutateAsync(songId)
+        return null
+      } catch {
+        return songId
+      }
+    }))
+    dedupeBusy.current = false
+    const failed = results.filter((id): id is number => id !== null).length
+    const done = ids.length - failed
+    if (done > 0) toast.success(t('playlist.dedupeDone', { count: done }))
+    if (failed > 0) toast.error(t('playlist.removeSongsFailed', { count: failed }))
+  }
+
   const toggleVisibility = () => {
     visibilityMutation.mutate({ id, hidden: !isHidden })
   }
@@ -481,6 +522,9 @@ export function PlaylistDetailPage() {
                       ...(canSort
                         ? [{ key: 'sort', label: t('playlist.sortSongs'), icon: 'sort' as const }]
                         : []),
+                      ...(!isBuiltIn && !keyword
+                        ? [{ key: 'dedupe', label: t('playlist.dedupe'), icon: 'copy' as const }]
+                        : []),
                       ...(!keyword && canSort && !permanentSortBusy
                         ? (['name_asc', 'name_desc', 'number_prefix', 'shuffle'] as const).map(action => ({
                           key: `permanent_${action}`, label: t(`playlist.permanent_${action}`), icon: 'sort' as const,
@@ -509,6 +553,7 @@ export function PlaylistDetailPage() {
                       else if (key === 'pin') togglePin()
                       else if (key === 'editCover') void navigate({ to: '/playlists/$id/edit', params: { id: String(id) }, search: { coverOnly: true } })
                       else if (key === 'sort') enterSortMode()
+                      else if (key === 'dedupe') askDedupe()
                       else if (key.startsWith('permanent_')) setPendingSort(key.slice(10) as typeof pendingSort)
                       else if (key === 'edit') onStartEdit()
                       else if (key === 'visibility') toggleVisibility()
@@ -538,6 +583,11 @@ export function PlaylistDetailPage() {
           <ScrollingText text={playlist?.name ?? (detail.isLoading ? t('common.loading') : t('playlist.fallbackName'))} textClassName='playlist-detail__name' />
           {playlist?.type === 'normal' && <PlaylistResumeCard id={id} audiobook={playlist.labels.includes('audiobook')} onLocate={locateSong} />}
           <text className='playlist-detail__count'>{countLabel}</text>
+          {durationLabel
+            ? <text className='playlist-detail__count' data-testid='playlist-detail-duration'>
+                {t('playlist.totalDuration', { duration: durationLabel })}
+              </text>
+            : null}
           <PlaylistTagLine labels={playlist?.labels} />
           {playlist?.labels.includes('audiobook') && <text className='playlist-detail__count'>{t('playlistAudiobook')}</text>}
           {description
@@ -757,6 +807,16 @@ export function PlaylistDetailPage() {
         onCancel={() => setPendingSort(null)}
         testId='playlist-permanent-sort-dialog'
         confirmTestId='playlist-permanent-sort-confirm'
+      />
+      <ConfirmDialog
+        show={pendingDedupe != null}
+        title={t('playlist.dedupeTitle')}
+        message={t('playlist.dedupeMessage', { count: pendingDedupe?.length ?? 0 })}
+        confirmLabel={t('playlist.dedupe')}
+        onConfirm={() => { void performDedupe() }}
+        onCancel={() => setPendingDedupe(null)}
+        testId='playlist-dedupe-dialog'
+        confirmTestId='playlist-dedupe-confirm'
       />
       {/* Mounted only while open, so entering the page costs no history request. */}
       {showHistory && playlistCtx

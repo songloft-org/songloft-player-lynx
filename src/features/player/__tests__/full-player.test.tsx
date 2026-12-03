@@ -107,6 +107,7 @@ vi.mock('../store/lyric-store.js', async () => {
 })
 
 const { FullPlayerPage } = await import('../pages/FullPlayerPage.js')
+const { usePlayerStore } = await import('../store/index.js')
 
 afterEach(() => vi.clearAllMocks())
 
@@ -153,6 +154,25 @@ test('renders the now-playing header, song meta and transport', async () => {
   // song that is actually playing.
   expect(queryByTestId('favorite-btn')).toBeInTheDocument()
   expect(queryByTestId('icon-heart')).toBeInTheDocument()
+})
+
+test('double-tapping the cover toggles playback; a single tap does not', async () => {
+  const { getByTestId } = await renderPage()
+  const toggle = vi.spyOn(usePlayerStore.getState(), 'togglePlay').mockResolvedValue(undefined)
+  const cover = getByTestId('cover-art')
+
+  // First tap arms the detector but must not toggle.
+  await act(async () => { fireEvent.tap(cover) })
+  expect(toggle).not.toHaveBeenCalled()
+
+  // Second tap inside the window toggles once.
+  await act(async () => { fireEvent.tap(cover) })
+  expect(toggle).toHaveBeenCalledTimes(1)
+
+  // A tap after the detector reset arms again without toggling.
+  await act(async () => { fireEvent.tap(cover) })
+  expect(toggle).toHaveBeenCalledTimes(1)
+  toggle.mockRestore()
 })
 
 test('the favorite button toggles the song through the shared favorites hook', async () => {

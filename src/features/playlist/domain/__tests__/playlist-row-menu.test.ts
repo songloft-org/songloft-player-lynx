@@ -28,10 +28,11 @@ function makePlaylist(over: Partial<Playlist> = {}): Playlist {
 }
 
 describe('playlistRowMenuKeys', () => {
-  test('a normal playlist gets pin, edit, visibility, delete', () => {
+  test('a normal playlist gets pin, edit, copy, visibility, delete', () => {
     expect(playlistRowMenuKeys(makePlaylist())).toEqual([
       'pin',
       'edit',
+      'copy',
       'visibility',
       'delete',
     ])

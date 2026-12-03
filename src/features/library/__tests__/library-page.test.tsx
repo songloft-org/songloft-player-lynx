@@ -74,6 +74,7 @@ vi.mock('../../playlist/data/playlist-mutations.js', () => ({
   useDeletePlaylistMutation: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(async () => {}) }),
   useSetPinnedMutation: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(async () => {}) }),
   useSetVisibilityMutation: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(async () => {}) }),
+  useCopyPlaylistMutation: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(async () => {}) }),
 }))
 
 vi.mock('../widgets/VirtualList.js', async () =>

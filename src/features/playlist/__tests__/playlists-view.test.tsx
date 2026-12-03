@@ -13,6 +13,7 @@ const {
   deleteMutationHook,
   pinnedMutationHook,
   visibilityMutationHook,
+  copyMutationHook,
 } = vi.hoisted(() => ({
   listHook: vi.fn(),
   createMutationHook: vi.fn(),
@@ -20,6 +21,7 @@ const {
   deleteMutationHook: vi.fn(),
   pinnedMutationHook: vi.fn(),
   visibilityMutationHook: vi.fn(),
+  copyMutationHook: vi.fn(),
 }))
 
 vi.mock('react-i18next', async () =>
@@ -58,6 +60,7 @@ vi.mock('../data/playlist-mutations.js', () => ({
   useDeletePlaylistMutation: deleteMutationHook,
   useSetPinnedMutation: pinnedMutationHook,
   useSetVisibilityMutation: visibilityMutationHook,
+  useCopyPlaylistMutation: copyMutationHook,
 }))
 
 
@@ -115,6 +118,7 @@ beforeEach(() => {
   deleteMutationHook.mockReturnValue({ mutate: vi.fn(), mutateAsync: vi.fn(async () => {}), isPending: false })
   pinnedMutationHook.mockReturnValue({ mutate: vi.fn(), mutateAsync: vi.fn(async () => {}), isPending: false })
   visibilityMutationHook.mockReturnValue({ mutate: vi.fn(), mutateAsync: vi.fn(async () => {}), isPending: false })
+  copyMutationHook.mockReturnValue({ mutate: vi.fn(), mutateAsync: vi.fn(async () => {}), isPending: false })
 })
 
 test('controlled visibility fetches hidden playlists and clears selections when hiding again', async () => {

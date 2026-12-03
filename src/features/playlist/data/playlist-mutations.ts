@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
+import type { Playlist } from '../../../models/playlist.js'
 import {
   getPlaylistApi,
   type CreatePlaylistParams,
@@ -12,6 +13,34 @@ export function useCreatePlaylistMutation() {
   return useMutation({
     mutationFn: (params: CreatePlaylistParams) =>
       getPlaylistApi().createPlaylist(params),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['playlist', 'list'] })
+    },
+  })
+}
+
+/**
+ * Duplicate a playlist: create a copy of the metadata, then copy the song ids.
+ * Built-ins are excluded by the callers. Song ids are read through the API so
+ * only the server's canonical order is copied; duplicates are skipped by the
+ * backend's unique constraint.
+ */
+export function useCopyPlaylistMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ source, name }: { source: Playlist; name: string }) => {
+      const api = getPlaylistApi()
+      const created = await api.createPlaylist({ name, type: source.type, description: source.description })
+      try {
+        const songIds = await api.getPlaylistSongIds(source.id)
+        if (songIds.length) await api.addSongsToPlaylist(created.id, songIds)
+      } catch (error) {
+        // Leave the created shell rather than a half-copied one that is worse to
+        // find; surface the error so the caller can tell the user to retry.
+        throw error
+      }
+      return created
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['playlist', 'list'] })
     },
