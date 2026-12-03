@@ -14,6 +14,19 @@ vi.mock('../store/dlna-store.js', async (original) => {
   const { makeDlnaStoreMock } = await import('../../../__tests__/_render-mocks.js')
   return makeDlnaStoreMock(actual)
 })
+const pinned = vi.hoisted(() => ({ current: null as string | null }))
+vi.mock('../../jsplugin/data/pinned-player-plugin.js', () => ({
+  usePinnedPlayerPlugin: () => pinned.current,
+}))
+vi.mock('../../jsplugin/data/jsplugin-query.js', () => ({
+  usePluginsQuery: () => ({
+    data: {
+      plugins: [
+        { id: 1, entryPath: 'audio-fx', displayName: 'Audio FX', isActive: true },
+      ],
+    },
+  }),
+}))
 import { expect, test, vi } from 'vitest'
 import { render, getQueriesForElement, fireEvent, act } from '@lynx-js/react/testing-library'
 
@@ -128,4 +141,40 @@ test('unsupported EQ has no menu entry while other playback actions remain', () 
     render(<PlayerMoreMenu song={song} onOpenSleepTimer={() => {}} timerActive={false} />)
     expect((popoverProps.current.items as { key: string }[]).map(i => i.key)).toEqual(['songInfo', 'sleepTimer'])
   } finally { capability.equalizer = true }
+})
+
+test('pinned active plugin gets a player menu entry', () => {
+  pinned.current = 'audio-fx'
+  try {
+    render(<PlayerMoreMenu song={song} onOpenSleepTimer={() => {}} timerActive={false} />)
+    const items = popoverProps.current.items as { key: string; label: string }[]
+    expect(items.map(i => i.key)).toEqual(['songInfo', 'equalizer', 'plugin:audio-fx', 'sleepTimer'])
+    expect(items.find(i => i.key === 'plugin:audio-fx')?.label).toBe('Audio FX')
+  } finally { pinned.current = null }
+})
+
+test('tapping the pinned plugin entry opens its tabbed webview', async () => {
+  pinned.current = 'audio-fx'
+  try {
+    render(<PlayerMoreMenu song={song} onOpenSleepTimer={() => {}} timerActive={false} />)
+    const { getByTestId } = getQueriesForElement(elementTree.root!)
+    await act(async () => {
+      fireEvent.tap(getByTestId('more-menu-item-plugin:audio-fx')!)
+      await Promise.resolve()
+    })
+    expect(navigateSpy).toHaveBeenCalledWith({
+      to: '/plugin/$entryPath',
+      params: { entryPath: 'audio-fx' },
+      search: { tab: true },
+    })
+  } finally { pinned.current = null }
+})
+
+test('a pinned plugin that is no longer installed stays out of the menu', () => {
+  pinned.current = 'missing-plugin'
+  try {
+    render(<PlayerMoreMenu song={song} onOpenSleepTimer={() => {}} timerActive={false} />)
+    expect((popoverProps.current.items as { key: string }[]).map(i => i.key))
+      .toEqual(['songInfo', 'equalizer', 'sleepTimer'])
+  } finally { pinned.current = null }
 })

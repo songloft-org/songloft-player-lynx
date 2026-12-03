@@ -788,6 +788,9 @@ export const en = {
     author: 'Author: {{author}}',
     openHomepage: 'Open Homepage',
     keepAlive: 'Keep Running',
+    pinToPlayerMenu: 'Pin to Player Menu',
+    playerMenuPinned: 'Pinned to the player menu',
+    playerMenuUnpinned: 'Removed from the player menu',
     keepData: 'Keep plugin data',
     keepDataHint: 'Keep file storage data for easy reinstallation later',
     // Update flow, mirroring the Flutter `jsplugin*` arb entries.
@@ -2126,6 +2129,9 @@ export const zh: TranslationTree = {
     author: '作者: {{author}}',
     openHomepage: '打开主页',
     keepAlive: '常驻运行',
+    pinToPlayerMenu: '固定到播放菜单',
+    playerMenuPinned: '已固定到播放菜单',
+    playerMenuUnpinned: '已从播放菜单移除',
     keepData: '保留插件数据',
     keepDataHint: '保留文件存储数据，方便日后重装',
     // 更新流程，文案对齐 Flutter 的 jsplugin* 词条。

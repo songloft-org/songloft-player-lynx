@@ -20,6 +20,8 @@ import { cacheSongToDevice, removeSongCache } from '../domain/song-cache-actions
 import { useAudioTracks } from '../data/audio-tracks-query.js'
 import { usePlayerStore } from '../store/player-store.js'
 import { useDlnaStore } from '../store/dlna-store.js'
+import { usePluginsQuery } from '../../jsplugin/data/jsplugin-query.js'
+import { usePinnedPlayerPlugin } from '../../jsplugin/data/pinned-player-plugin.js'
 
 export interface PlayerMoreMenuProps {
   /** The song being played; its per-song entries are omitted when nothing is loaded. */
@@ -92,6 +94,11 @@ export function PlayerMoreMenu({
   const indexedCache = indexedSongCacheAvailable()
   const cacheVariant = song ? currentCacheVariant(song) : null
   const audioTracks = useAudioTracks(casting ? null : song)
+  const pinnedEntryPath = usePinnedPlayerPlugin()
+  const { data: pluginsData } = usePluginsQuery(!!pinnedEntryPath)
+  const pinnedPlugin = pinnedEntryPath
+    ? pluginsData?.plugins.find(p => p.entryPath === pinnedEntryPath && p.isActive && p.entryPath)
+    : undefined
 
   // Track whether the current song is already on device so the entry reads as
   // "remove" vs "cache". Re-runs when the song changes.
@@ -185,6 +192,13 @@ export function PlayerMoreMenu({
     ...(getPlatformCapabilities().equalizer
       ? [{ key: 'equalizer', label: t('player.equalizer'), icon: 'tune' as const }]
       : []),
+    ...(pinnedPlugin
+      ? [{
+        key: `plugin:${pinnedPlugin.entryPath}`,
+        label: pinnedPlugin.displayName,
+        icon: 'tune' as const,
+      }]
+      : []),
     {
       key: 'sleepTimer',
       label: t('player.sleepTimer'),
@@ -222,6 +236,13 @@ export function PlayerMoreMenu({
           else if (key === 'cache') onCacheEntry()
           else if (key === 'cast') void navigate({ to: '/player/dlna' })
           else if (key === 'equalizer') void navigate({ to: '/player/eq' })
+          else if (key.startsWith('plugin:')) {
+            void navigate({
+              to: '/plugin/$entryPath',
+              params: { entryPath: key.slice('plugin:'.length) },
+              search: { tab: true },
+            })
+          }
           else onOpenSleepTimer()
         }}
       />

@@ -34,6 +34,10 @@ import { PluginUpdateDialog } from '../widgets/PluginUpdateDialog.js'
 import { PluginBatchUpdateDialog } from '../widgets/PluginBatchUpdateDialog.js'
 import { useNavigationSettings, type NavigationSettings } from '../data/navigation-settings.js'
 import {
+  usePinnedPlayerPlugin,
+  setPinnedPlayerPlugin,
+} from '../data/pinned-player-plugin.js'
+import {
   NavigationOrder,
   NavigationSummary,
 } from '../widgets/PluginNavigationSettings.js'
@@ -48,6 +52,7 @@ export function PluginManagerPage({ onOpenStore }: { onOpenStore?: () => void })
   const plugins = data?.plugins ?? []
   const { data: keepAliveList } = usePluginKeepAliveQuery()
   const { data: autoUpdate, isLoading: autoUpdateLoading } = usePluginAutoUpdateQuery()
+  const pinnedEntryPath = usePinnedPlayerPlugin()
 
   const toggleMutation = useTogglePluginMutation()
   const deleteMutation = useDeletePluginMutation()
@@ -131,6 +136,15 @@ export function PluginManagerPage({ onOpenStore }: { onOpenStore?: () => void })
     keepAliveMutation.mutate(next, {
       onError: (e: unknown) => toast.error(String(e instanceof Error ? e.message : e)),
     })
+  }
+
+  /** Pin/unpin this plugin to the player's `⋯` menu (local preference, one at a time). */
+  const onTogglePlayerMenuPin = (plugin: JSPlugin) => {
+    const entryPath = plugin.entryPath
+    if (!entryPath) return
+    const next = pinnedEntryPath === entryPath ? undefined : entryPath
+    setPinnedPlayerPlugin(next)
+    toast.success(next ? t('jsplugin.playerMenuPinned') : t('jsplugin.playerMenuUnpinned'))
   }
 
   /**
@@ -404,8 +418,10 @@ export function PluginManagerPage({ onOpenStore }: { onOpenStore?: () => void })
                     openingBlocked={openingBlocked}
                     navigation={navigation}
                     navigationBusy={openingBlocked || isFetching || isError}
+                    pinnedEntryPath={pinnedEntryPath}
                     onToggleActive={onToggle}
                     onToggleKeepAlive={onToggleKeepAlive}
+                    onTogglePlayerMenuPin={onTogglePlayerMenuPin}
                     onCheckUpdate={setUpdateTarget}
                     onForceUpdate={(p) => {
                       setForceTarget(p)
@@ -438,8 +454,10 @@ function PluginRow({
   openingBlocked,
   navigation,
   navigationBusy,
+  pinnedEntryPath,
   onToggleActive,
   onToggleKeepAlive,
+  onTogglePlayerMenuPin,
   onCheckUpdate,
   onForceUpdate,
   onRequestDelete,
@@ -450,8 +468,10 @@ function PluginRow({
   openingBlocked: boolean
   navigation: NavigationSettings
   navigationBusy: boolean
+  pinnedEntryPath: string | null
   onToggleActive: (plugin: JSPlugin) => void
   onToggleKeepAlive: (plugin: JSPlugin) => void
+  onTogglePlayerMenuPin: (plugin: JSPlugin) => void
   onCheckUpdate: (plugin: JSPlugin) => void
   onForceUpdate: (plugin: JSPlugin) => void
   onRequestDelete: (plugin: JSPlugin) => void
@@ -459,6 +479,7 @@ function PluginRow({
   const { t } = useTranslation()
   const [menuOpen, setMenuOpen] = useState(false)
   const isKeepAlive = plugin.entryPath != null && keepAlive.includes(plugin.entryPath)
+  const isPinnedToPlayerMenu = plugin.entryPath != null && pinnedEntryPath === plugin.entryPath
   const canOpen = plugin.isActive && Boolean(plugin.entryPath) && !openingBlocked
 
   const tone = plugin.isError ? 'error' : plugin.isActive ? 'active' : 'inactive'
@@ -471,7 +492,10 @@ function PluginRow({
   const items: PopoverMenuItem[] = [
     ...(plugin.homepage ? [{ key: 'homepage', label: t('jsplugin.openHomepage') }] : []),
     ...(plugin.isActive
-      ? [{ key: 'keep-alive', label: t('jsplugin.keepAlive'), selected: isKeepAlive }]
+      ? [
+        { key: 'keep-alive', label: t('jsplugin.keepAlive'), selected: isKeepAlive },
+        { key: 'player-menu', label: t('jsplugin.pinToPlayerMenu'), selected: isPinnedToPlayerMenu },
+      ]
       : []),
     { key: 'check-update', label: t('jsplugin.checkUpdate') },
     { key: 'force-update', label: t('jsplugin.forceUpdate') },
@@ -525,6 +549,7 @@ function PluginRow({
             onSelect={(key) => {
               if (key === 'homepage' && plugin.homepage) openURL(plugin.homepage)
               else if (key === 'keep-alive') onToggleKeepAlive(plugin)
+              else if (key === 'player-menu') onTogglePlayerMenuPin(plugin)
               else if (key === 'check-update') onCheckUpdate(plugin)
               else if (key === 'force-update') onForceUpdate(plugin)
               else if (key === 'delete') onRequestDelete(plugin)
