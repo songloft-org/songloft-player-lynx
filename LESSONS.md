@@ -42,6 +42,7 @@
 - 登录后的布局也要量实际尺寸。#601 的 WebKit 15.4 已加载应用样式表，但忽略 `@property`，使子元素继承父元素的 `--flex`。兼容样式逐元素重置该简写后，首页顶栏从 322px 恢复到 74px，歌单区从 105px 恢复到 168px。此项仍属同一次 #601 调查。[首页验证](docs/project/progress.md#issue-601-web-home-flex)
 - 触摸命中后还要检查浏览器是否派发 `click`。#601 的旧 WebKit 底栏和曲库分类收到触摸事件，鼠标点击也成功，但在 ShadowRoot 上委托的点击没有触发。给 Web Core 生成的实际页面元素加被动监听后，触摸能产生正常的点击。曲库滚动另外用可信触摸滑动、滚动偏移和分页请求验证。此项仍属同一次 #601 调查。[点击与滚动验证](docs/project/progress.md#issue-601-web-page-touch)
 - #601 的真机首个手势只报告了 `SCROLL-VIEW`。取证时按页面保留各自的纵向滑动，并在同一实际滚动节点上读取 `clientHeight`、`scrollHeight` 和 `scrollTop`。Web `x-list` 的 `scrollHeight` 转发到 shadow 内层，宿主的 `clientHeight` 仍来自外层。此项属于同一次调查。[曲库滚动取证](docs/project/progress.md#issue-601-web-library-scroll)
+- Web `x-list` 的内层滚动节点会继承宿主的 `overflow`。核对发布包中的实际声明，CSS 压缩可能将两轴合并成旧浏览器会整条丢弃的 `overflow: clip scroll`。在原声明前补 `overflow: hidden scroll`，横向列表交换两轴。此项属于同一次 #601 调查。[滚动回退验证](docs/project/progress.md#issue-601-web-list-overflow)
 
 ### 路由返回策略只依赖纯导航数据
 

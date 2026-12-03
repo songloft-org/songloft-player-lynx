@@ -1,5 +1,23 @@
 # 进展与交接（PROGRESS）
 
+<a id="issue-601-web-list-overflow"></a>
+
+## 2026-12-03 · #601 Web 虚拟列表滚动回退 / Web virtual-list overflow fallback
+
+iOS 15.4 Safari 的两轮真机数据中，曲库滚动节点高 440px，内容高 1382px，`overflow-y` 为 `visible`，两次滑动偏移均为 `0 → 0`。Web Core 0.26.9 发布包将纵向 `x-list` 的两轴溢出合并为 `overflow: clip scroll`，而内层 `::part(content)` 使用 `overflow: inherit`。旧浏览器会丢弃包含不支持值的整条简写。发布包补丁在原声明前加 `overflow: hidden scroll`，同时给横向列表加 `overflow: scroll hidden`。[真机原始日志](https://github.com/songloft-org/songloft/issues/601#issuecomment-7364155113)
+
+In both iOS 15.4 Safari reports, the Library scroller had a 440px viewport, 1382px of content, `overflow-y: visible`, and a `0 → 0` offset after swiping. The Web Core 0.26.9 production bundle combines the vertical `x-list` axes into `overflow: clip scroll`, and `::part(content)` inherits the host's overflow. Older browsers drop the entire shorthand when it contains an unsupported value. The production patch adds `overflow: hidden scroll` before the original value and `overflow: scroll hidden` for horizontal lists. [Raw device reports](https://github.com/songloft-org/songloft/issues/601#issuecomment-7364155113)
+
+验证 / Verification (Linux x86_64, Node 22.17.1, Lynx base `3ab92ac4d7aaad9ae47e36bcf37fac59eb8f9699`, parent base `dd0bfa3cc17e8ecdc4934ccd7631ed41d8c66f56`, uncommitted code diff SHA-256 `e76c13858ecd5232aeb2bc9ec961207d71eac2fc9daf7aa8b50150e388cb20b4`). Both new assertions failed against the old production asset. The patch ran twice, followed by `tsc -b`, `rspeedy build` (Lynx and Web), `copy-bundle-web.mjs` in standalone and embedded modes, 3,995 Vitest tests and 95 release checks. Docker Chrome 121 at 390 × 690 over HTTPS scrolled both outputs with touch and fetched the next song page (`offset=20`, HTTP 200). Removing the two preferred declarations for the list in a browser fixture also left the candidate scrollable and loading the next page. The original iPhone and iOS 16/17 Safari retests remain pending.
+
+更早的 Linux WPE WebKit 15.4 构建（Playwright revision 1596）对 `CSS.supports('overflow', 'clip scroll')` 返回 `false`。打开未经改写的构建产物并使用实际注册的 `x-list`，旧版宿主和内层都是 `visible`，两轴偏移均为 `0 → 0`。候选独立版和内嵌版的滚动轴均为 `scroll`，偏移可设为 100px。两版的禁用滚动样式仍为 `hidden`。
+
+The earlier Linux WPE WebKit 15.4 build (Playwright revision 1596) returned `false` for `CSS.supports('overflow', 'clip scroll')`. With unmodified build outputs and the registered `x-list`, the baseline host and inner scroller both reported `visible`, and both axes stayed at `0 → 0`. In the standalone and embedded candidates, both scrolling axes reported `scroll` and accepted a 100px offset. Disabled scrolling still computed to `hidden` in both packages.
+
+Linux WPE WebKit 15.4（Playwright revision 1616）实际支持 `overflow: clip`。在实际 Web Core 注册的 `x-list` 上验证两轴及 `enable-scroll="false"` 的样式后，再在夹具中删除两条含 `clip` 的列表声明。删除后旧版两个滚动偏移均保持 0，候选独立版和内嵌版均可从 0 移到 100px。该 WPE 夹具的完整登录重试卡在输入动作，曲库分页由上面的 Chrome 验证覆盖。
+
+Linux WPE WebKit 15.4 (Playwright revision 1616) supports `overflow: clip`. The probe used Web Core's registered `x-list` and checked both axes and `enable-scroll="false"`. With the two list declarations containing `clip` removed in the fixture, both baseline offsets stayed at zero. Both candidate packages moved from 0 to 100px. A full WPE login retry timed out during input. The Chrome run above covered Library pagination.
+
 <a id="issue-601-web-library-scroll"></a>
 
 ## 2026-12-02 · #601 曲库滚动诊断 / Library scroll diagnostics

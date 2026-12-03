@@ -370,6 +370,15 @@ self.postMessage({ songloftStartup: 'background-worker-ready' });`,
     newText: 'A=a??s;A&&s&&(',
   },
   {
+    // Older WebKit drops the whole overflow shorthand when it contains clip.
+    // Keep a scrollable axis on the list host so its content can inherit it.
+    file: join(WEB_CORE_JS, 'async', 'web-core-main-chunk.js'),
+    marker: 'x-list{overflow:hidden scroll!important;overflow:clip scroll!important}',
+    oldText: 'x-list{overflow:clip scroll!important}x-list[scroll-orientation=horizontal]{overflow:scroll clip!important}',
+    newText: 'x-list{overflow:hidden scroll!important;overflow:clip scroll!important}'
+      + 'x-list[scroll-orientation=horizontal]{overflow:scroll hidden!important;overflow:scroll clip!important}',
+  },
+  {
     // Fix 3a, on web-core-main-chunk.js: x-input placeholder colour.
     // web-elements hard-codes `--placeholder-color: grey` on the input part, and the
     // Lynx `-x-placeholder-color` property never reaches it on Web (the browser drops

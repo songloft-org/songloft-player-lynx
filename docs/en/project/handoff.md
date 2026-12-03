@@ -1,8 +1,8 @@
 # Handoff (2026-10-14)
 
-## 2026-12-02 · #601 Web Library list scrolling
+## 2026-12-03 · #601 Web Library list scrolling
 
-The original iPhone confirmed the Home layout and Library taps were restored. The Library song list still does not scroll on that device. With `?startup-diagnostics=1`, the local standalone and embedded builds export swipe, viewport, and scroll offset measurements for Home and Library. Device evidence is pending a build with the diagnostics. [Verification](../../project/progress.md#issue-601-web-library-scroll)
+Both captures on the original iPhone showed overflowing Library content, `overflow-y: visible`, and a scroll offset that stayed at zero. The local Lynx Web build includes a list overflow fallback for browsers that lack `overflow: clip`. Docker Chrome verified touch scrolling and pagination in both standalone and embedded builds. The original iPhone still needs a retest. [Verification](../../project/progress.md#issue-601-web-list-overflow)
 
 ## 2026-12-02 · #601 Web Home layout
 

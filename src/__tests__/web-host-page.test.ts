@@ -124,6 +124,15 @@ function webCoreStatic(): string {
   return path.join(realpathSync(link), 'dist', 'client_prod', 'static')
 }
 
+test.each([
+  ['x-list', 'hidden scroll', 'clip scroll'],
+  ['x-list[scroll-orientation=horizontal]', 'scroll hidden', 'scroll clip'],
+])('Web Core retains scrolling on browsers without overflow: clip for %s', (selector, fallback, preferred) => {
+  const source = readFileSync(path.join(webCoreStatic(), 'js/async/web-core-main-chunk.js'), 'utf8')
+  const rule = `${selector}{overflow:${fallback}!important;overflow:${preferred}!important}`
+  expect(source.includes(rule), `missing ordered overflow fallback for ${selector}`).toBe(true)
+})
+
 describe('web/index.html references files the build actually ships', () => {
   const html = read('web/index.html')
 

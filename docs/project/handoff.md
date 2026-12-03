@@ -1,8 +1,8 @@
 # 工作交接（2026-10-14）
 
-## 2026-12-02 · #601 Web 曲库列表滚动
+## 2026-12-03 · #601 Web 曲库列表滚动
 
-原 iPhone 已确认首页布局和曲库按钮恢复，曲库歌曲列表仍无法滚动。本地独立版和内嵌版的 `?startup-diagnostics=1` 可复制首页与曲库的滑动、容器尺寸和实际滚动偏移。等待含诊断的新构建在原机取证。[验证记录](progress.md#issue-601-web-library-scroll)
+原 iPhone 的两轮诊断均显示曲库内层有溢出、`overflow-y: visible`，滑动偏移维持为 0。Lynx Web 发布包已在本地补上不支持 `overflow: clip` 时的列表滚动回退。Docker Chrome 验证独立版和内嵌版可触摸滚动并加载下一页，原 iPhone 待复测。[验证记录](progress.md#issue-601-web-list-overflow)
 
 ## 2026-12-02 · #601 Web 首页布局
 
