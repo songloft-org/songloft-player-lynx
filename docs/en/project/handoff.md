@@ -1,5 +1,9 @@
 # Handoff (2026-10-14)
 
+## 2026-12-03 · Plugin effects and the player shortcut
+
+PR #24 merged at `1a4d376a`. The local follow-up covers Android EQ gain restoration, borrowing after playback ends, pin preference ordering, the player's shortcut return route, and the mini-player tests. Android listening checks on a physical device are pending. [Verification](../../project/progress.md#lynx-plugin-effects-pr24)
+
 ## 2026-12-03 · #601 Web Library list scrolling
 
 Both captures on the original iPhone showed overflowing Library content, `overflow-y: visible`, and a scroll offset that stayed at zero. The local Lynx Web build includes a list overflow fallback for browsers that lack `overflow: clip`. Docker Chrome verified touch scrolling and pagination in both standalone and embedded builds. The original iPhone still needs a retest. [Verification](../../project/progress.md#issue-601-web-list-overflow)

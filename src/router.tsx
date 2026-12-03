@@ -419,15 +419,19 @@ const githubDiscoveryRoute = createRoute({
  * only the tab entries have to supply it.
  * `?from=manager` records the installed-list entry so the shared back policy
  * returns to `/settings/plugins` rather than the last Home/Library tab.
+ * `?from=player` returns to the player when opened from its overflow menu.
  */
 const pluginWebViewRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: '/plugin/$entryPath',
-  validateSearch: (search: Record<string, unknown>): { tab?: boolean; launch?: true; from?: 'manager' } => ({
-    ...(search.tab === true ? { tab: true } : {}),
-    ...(search.tab === true && search.launch === true ? { launch: true as const } : {}),
-    ...(search.from === 'manager' ? { from: 'manager' as const } : {}),
-  }),
+  validateSearch: (search: Record<string, unknown>): { tab?: boolean; launch?: true; from?: 'manager' | 'player' } => {
+    if (search.from === 'player') return { from: 'player' }
+    return {
+      ...(search.tab === true ? { tab: true } : {}),
+      ...(search.tab === true && search.launch === true ? { launch: true } : {}),
+      ...(search.from === 'manager' ? { from: 'manager' } : {}),
+    }
+  },
   component: PluginWebViewPage,
 })
 

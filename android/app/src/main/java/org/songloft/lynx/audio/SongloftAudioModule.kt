@@ -196,7 +196,8 @@ class SongloftAudioModule(context: Context) : LynxModule(context), AudioEventSin
     fun setPluginEqualizer(profile: String, callback: Callback) {
         SongloftAudioEngine.runOnMain {
             val parsed = runCatching { profile.takeIf { it.isNotEmpty() }?.let { PluginEqualizerProfile.parse(it) } }
-            callback.invoke(parsed.isSuccess && SongloftAudioEngine.setPluginEqualizer(parsed.getOrNull()))
+            if (parsed.isFailure) callback.invoke(false)
+            else SongloftAudioEngine.setPluginEqualizer(parsed.getOrNull()) { callback.invoke(it) }
         }
     }
 
@@ -207,7 +208,9 @@ class SongloftAudioModule(context: Context) : LynxModule(context), AudioEventSin
 
     @LynxMethod
     fun setPluginAudioEffects(profile: String, callback: Callback) {
-        SongloftAudioEngine.runOnMain { callback.invoke(SongloftAudioEngine.setPluginAudioEffects(profile)) }
+        SongloftAudioEngine.runOnMain {
+            SongloftAudioEngine.setPluginAudioEffects(profile) { callback.invoke(it) }
+        }
     }
 
     // -- background keep-alive --

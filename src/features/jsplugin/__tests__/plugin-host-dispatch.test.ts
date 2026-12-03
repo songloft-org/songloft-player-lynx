@@ -200,15 +200,18 @@ test('a foreground plugin borrows the host playback to add effects without start
     getPluginAudioEffects: (reply: (mask: number) => void) => reply(7),
     setPluginAudioEffects: write,
   } })
-  let active = true
   const ownedCall = (method: string, params?: Record<string, unknown>) =>
     handlePluginHostCall({ ns: 'player', method, params }, {
-      ...ctx, pluginEntryPath: 'effect-only', isPluginActive: () => active,
+      ...ctx, pluginEntryPath: 'effect-only', isPluginActive: () => true,
     })
   try {
     // Host starts ordinary playback — no pluginOwner, so no plugin session exists.
     await call('setQueue', { ids: [1, 2] })
     expect(usePlayerStore.getState().currentSong?.id).toBe(1)
+    expect(usePlayerStore.getState().isPlaying).toBe(true)
+    await call('pause')
+    expect(await ownedCall('getAudioEffects')).toMatchObject({ data: { playbackId: null } })
+    await call('play')
 
     // With no session of its own, an active effect-only plugin still gets a
     // playbackId by borrowing the host's current playback.
@@ -218,11 +221,16 @@ test('a foreground plugin borrows the host playback to add effects without start
     const effects = { reverb: { preset: 'hall' }, stereoWidth: { preset: 'wide' } }
     expect(await ownedCall('applyAudioEffects', { playbackId, effects })).toEqual({ ok: true, data: effects })
     expect(JSON.parse(write.mock.calls.at(-1)![0]).spatial).toBeTruthy()
+    await call('next')
+    await call('pause')
+    expect(usePlayerStore.getState().currentSong?.id).toBe(2)
+    expect(await ownedCall('getAudioEffects')).toMatchObject({ data: { playbackId, applied: effects } })
+    await call('play')
 
     // Clearing restores the host's audio without stopping playback.
     expect(await ownedCall('clearAudioEffects', { playbackId })).toEqual({ ok: true, data: null })
     expect(write.mock.calls.at(-1)?.[0]).toBe('')
-    expect(usePlayerStore.getState().currentSong?.id).toBe(1)
+    expect(usePlayerStore.getState().currentSong?.id).toBe(2)
 
     // A different plugin cannot write to the borrowed session (owner-bound).
     const other = handlePluginHostCall(
@@ -380,11 +388,11 @@ test('Android effects follow the owning plugin queue, clear without stopping, an
     await ownedCall('play', { id: 1 })
     await ownedCall('setPlayMode', { mode: 'singlePlay' })
     usePlayerStore.getState()._onCompleted()
-    // currentSong is still loaded, so the effect plugin can still borrow it;
-    // only the stale playbackId from before the reselect is rejected.
+    expect(usePlayerStore.getState().currentSong?.id).toBe(1)
+    expect(usePlayerStore.getState().isPlaying).toBe(false)
     expect((await ownedCall('getAudioEffects')).data).toMatchObject({
       applied: null,
-      playbackId: expect.any(String),
+      playbackId: null,
     })
   } finally {
     vi.unstubAllGlobals()

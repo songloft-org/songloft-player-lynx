@@ -163,7 +163,7 @@ function NavigationShell({ location, hidden, onHtmlTabsChange }: {
   // shell re-renders on every navigation, so there is nothing an effect would add.
   if (!hidden) {
     setLastShellLocation(pathname)
-    setLastContentLocation({ pathname, search })
+    if (!isPluginPage || search?.from !== 'player') setLastContentLocation({ pathname, search })
     setNavPaths(navPaths)
     setShellWidth(width)
   }

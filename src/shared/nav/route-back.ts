@@ -48,7 +48,7 @@ export interface LibrarySearchLike {
 
 export interface PluginRouteLocation {
   entryPath: string
-  search: { tab?: boolean; from?: 'manager' }
+  search: { tab?: boolean; from?: 'manager' | 'player' }
 }
 
 export function pluginRouteLocation(
@@ -61,7 +61,7 @@ export function pluginRouteLocation(
     entryPath,
     search: {
       ...(search.tab === true ? { tab: true } : {}),
-      ...(search.from === 'manager' ? { from: 'manager' } : {}),
+      ...(search.from === 'manager' || search.from === 'player' ? { from: search.from } : {}),
     },
   }
 }
@@ -86,6 +86,8 @@ export interface RouteBackContext {
   pluginTabEntry?: boolean
   /** Plugin opened from the installed list returns there after its internal history. */
   pluginManagerEntry?: boolean
+  /** Plugin opened from the player's overflow menu returns to the player. */
+  pluginPlayerEntry?: boolean
   /** Which tab the shell was last on, for the chrome-less pages that return to it. */
   lastShellLocation: string
   /**
@@ -156,6 +158,10 @@ export function resolveRouteBack(
   pathname: string,
   ctx: RouteBackContext,
 ): BackAction {
+  if (pathname.startsWith('/plugin/') && ctx.pluginPlayerEntry) {
+    return { kind: 'navigate', to: '/player' }
+  }
+
   /*
    * A tab root is where back stops being navigation and starts being "leave".
    * Checked first so a plugin tab at `/plugin/foo` prompts to exit while the same

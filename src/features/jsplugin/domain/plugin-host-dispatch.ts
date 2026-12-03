@@ -140,7 +140,7 @@ async function dispatchPlayer(
       // plugin gets a playbackId and can apply/clear effects to the current song.
       // No-op when a plugin-owned session already exists, so existing plugins
       // that start playback keep their current semantics.
-      borrowHostPlayback(ctx.pluginEntryPath, localAudio() && !!store.currentSong, canWriteEffects)
+      borrowHostPlayback(ctx.pluginEntryPath, store.isPlaying && !!store.currentSong, canWriteEffects)
       return getPluginAudioEffects(ctx.pluginEntryPath, localAudio())
     }
 

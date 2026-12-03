@@ -98,6 +98,9 @@ export function currentBackAction(): BackAction | null {
     pluginManagerEntry:
       location.pathname.startsWith('/plugin/')
       && (location.search as { from?: unknown }).from === 'manager',
+    pluginPlayerEntry:
+      location.pathname.startsWith('/plugin/')
+      && (location.search as { from?: unknown }).from === 'player',
     lastShellLocation: getLastShellLocation(),
     lastContentLocation: getLastContentLocation() ?? undefined,
     lastLibrarySearch: getLastLibrarySearch(),

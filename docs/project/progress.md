@@ -1,5 +1,15 @@
 # 进展与交接（PROGRESS）
 
+<a id="lynx-plugin-effects-pr24"></a>
+
+## 2026-12-03 · 插件音效与固定入口 / Plugin effects and player shortcut
+
+PR #24 合并至 Lynx `1a4d376a`。本地补修把首次借用限定在宿主播放时，同一次会话里的切歌和暂停保留已应用音效。播放器菜单打开带有返回按钮的插件页，关闭插件回播放器，再关闭播放器回原内容。固定偏好在初始读取与用户操作重叠时保留最新选择，并按顺序持久化。Android 宿主与插件的 EQ 写入共用静音窗口，渐变按原始播放器增益恢复。迷你播放条测试使用实际应用所需的查询上下文。 [PR #24](https://github.com/songloft-org/songloft-player-lynx/pull/24)
+
+PR #24 merged at Lynx commit `1a4d376a`. The local follow-up requires active host playback to start a borrowed session. Track changes and pauses keep existing effects within the session. The player's shortcut opens the plugin with a back control. Closing the plugin returns to the player, and closing the player returns to the original content. The pin keeps the newest user choice when it races the initial read, and writes are persisted in order. Android host and plugin EQ writes share a silent interval and restore the original player gain. The mini-player tests provide the application's query context. [PR #24](https://github.com/songloft-org/songloft-player-lynx/pull/24)
+
+验证 / Verification (Linux x86_64, Node 22.17.1, JDK 21, Lynx base `1a4d376a334e1427addb7d3716d778ea72b42983`, local code diff SHA-256 `087b0408f47f6211d6d55f141840d7b1b8f9367946792d18508ba1c0ddc5ef9d`). `pnpm exec tsc -b`, `pnpm run build` (Lynx and Web), and `pnpm test` (4,007 tests) passed. Seven regression checks failed as expected against the merged baseline. Docker Chrome drove the embedded Web build against a fixture server. It clicked the mini player, opened the pinned plugin from the full player's overflow menu, observed the plugin's successful HTTP response, returned to the full player, and closed it back to Home. A JVM probe with a fake player and handler ran the engine's ramp code and verified restoration after rapid updates, an effect write failure, pausing, and replacing the player. Android Gradle `assembleDebug testDebugUnitTest` produced a debug APK and passed all 69 tests, using checksum-verified Maven artifacts in the isolated build directory. Android listening on a physical device: Not run. The merged baseline CI reproduced the 10 mini-player failures. [CI run](https://github.com/songloft-org/songloft-player-lynx/actions/runs/47109676371/job/144264755261)
+
 <a id="issue-601-web-list-overflow"></a>
 
 ## 2026-12-03 · #601 Web 虚拟列表滚动回退 / Web virtual-list overflow fallback

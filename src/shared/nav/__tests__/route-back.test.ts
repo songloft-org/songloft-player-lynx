@@ -88,6 +88,7 @@ describe('plugins opened from the installed list', () => {
     const route = Object.values(router.routesById).find((r) => r.fullPath === '/plugin/$entryPath')!
     const validate = route.options.validateSearch as (search: Record<string, unknown>) => unknown
     expect(validate({ from: 'manager' })).toEqual({ from: 'manager' })
+    expect(validate({ from: 'player', tab: true, launch: true })).toEqual({ from: 'player' })
     expect(validate({ from: 'https://example.com' })).toEqual({})
     expect(validate({ tab: true })).toEqual({ tab: true })
   })
@@ -123,6 +124,19 @@ describe('plugins opened from the installed list', () => {
     }))).toEqual({ kind: 'exit-prompt' })
   })
 })
+
+test.each([BUILT_IN_TABS, [...BUILT_IN_TABS, '/plugin/audio-fx']])(
+  'returns from a pinned plugin to the player with nav paths %j', (...navPaths) => {
+    const navigate = vi.fn()
+    setNavPaths(navPaths)
+    setBackRouter({
+      state: { location: { pathname: '/plugin/audio-fx', search: { from: 'player' } } },
+      navigate,
+    } as never)
+    expect(performRouteBack()).toBe(true)
+    expect(navigate).toHaveBeenCalledWith({ to: '/player' })
+  },
+)
 
 describe('every route the app can be on has a declared back target', () => {
   const paths = leafRoutePaths()

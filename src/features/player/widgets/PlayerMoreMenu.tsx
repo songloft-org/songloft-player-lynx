@@ -240,7 +240,7 @@ export function PlayerMoreMenu({
             void navigate({
               to: '/plugin/$entryPath',
               params: { entryPath: key.slice('plugin:'.length) },
-              search: { tab: true },
+              search: { from: 'player' },
             })
           }
           else onOpenSleepTimer()

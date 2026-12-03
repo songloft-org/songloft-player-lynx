@@ -1,5 +1,9 @@
 # 工作交接（2026-10-14）
 
+## 2026-12-03 · 插件音效与播放菜单固定入口
+
+PR #24 已合并为 `1a4d376a`。本地后续修复覆盖 Android EQ 连点恢复、停播后的借用限制、固定偏好竞态、播放菜单返回路径和迷你播放条测试。Android 真机听音待验收。[验证记录](progress.md#lynx-plugin-effects-pr24)
+
 ## 2026-12-03 · #601 Web 曲库列表滚动
 
 原 iPhone 的两轮诊断均显示曲库内层有溢出、`overflow-y: visible`，滑动偏移维持为 0。Lynx Web 发布包已在本地补上不支持 `overflow: clip` 时的列表滚动回退。Docker Chrome 验证独立版和内嵌版可触摸滚动并加载下一页，原 iPhone 待复测。[验证记录](progress.md#issue-601-web-list-overflow)

@@ -15,42 +15,50 @@ const PREF_PINNED_PLAYER_PLUGIN = 'pinned_player_plugin'
 
 const listeners = new Set<() => void>()
 let current: string | undefined
-let loaded = false
+let initialized = false
+let revision = 0
+let pendingWrite = Promise.resolve()
 
 function notify() {
   listeners.forEach(listener => listener())
 }
 
 function load() {
-  if (loaded) return
-  loaded = true
-  void getSongloftStorage().prefs.get(PREF_PINNED_PLAYER_PLUGIN)
-    .then(value => { current = value || undefined; notify() })
-    .catch(() => { current = undefined; notify() })
+  if (initialized) return
+  initialized = true
+  const readingRevision = revision
+  void getSongloftStorage().prefs.get(PREF_PINNED_PLAYER_PLUGIN).then(value => {
+    if (readingRevision !== revision) return
+    current = value || undefined
+    notify()
+  }).catch(() => {})
 }
 
-/** Read the pinned plugin once, hydrating from storage in the background. */
 export function getPinnedPlayerPlugin(): string | undefined {
   load()
   return current
 }
 
-/** React snapshot: returns null until storage has been read. */
+function subscribe(listener: () => void) {
+  load()
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
 export function usePinnedPlayerPlugin(): string | null {
   return useSyncExternalStore(
-    (listener) => {
-      load()
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
+    subscribe,
     () => current ?? null,
     () => null,
   )
 }
 
 export function setPinnedPlayerPlugin(entryPath: string | undefined): void {
+  initialized = true
+  revision++
   current = entryPath
-  notify()
-  void getSongloftStorage().prefs.set(PREF_PINNED_PLAYER_PLUGIN, entryPath ?? '')
+  const { prefs } = getSongloftStorage()
+  pendingWrite = pendingWrite.then(() => prefs.set(PREF_PINNED_PLAYER_PLUGIN, entryPath ?? ''))
     .catch(() => {})
+  notify()
 }

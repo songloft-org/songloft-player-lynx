@@ -249,56 +249,62 @@ object SongloftAudioEngine {
     private var eqEnabled = false
     private val eqPendingGains = HashMap<Int, Float>()
 
-    /**
-     * Bypassing the platform Equalizer on a live audio session creates a
-     * single-sample discontinuity (an audible click/pop). Ramp the ExoPlayer's
-     * own gain down, apply the effect change while silent, then ramp it back.
-     * Using `player.setVolume` (not the system stream) keeps the UI volume
-     * untouched and avoids polluting the volume observer.
-     *
-     * Every call bumps [eqSwitchGeneration] so a rapid toggle burst cannot
-     * restore the volume in the middle of a later switch.
-     */
     private const val EQ_RAMP_STEP_MS = 15L
     private const val EQ_RAMP_STEPS = 4
-    private var eqSwitchGeneration = 0
+    private val pendingEqChanges = ArrayDeque<() -> Unit>()
+    private var eqRampRunning = false
+    private var hostEqUpdatePending = false
 
-    private fun applyEqWithClickFreeRamp(change: () -> Unit) {
-        val p = player
-        if (p == null || !p.isPlaying) {
-            // Nothing audible to protect (paused / before load): apply directly.
-            change()
-            return
-        }
-        val generation = ++eqSwitchGeneration
-        val originalVolume = p.volume
-        // phase 0..STEPS-1 = fade out, phase STEPS = effect switch, phase STEPS+1..2*STEPS = fade in
-        var phase = 0
-        val ramp: Runnable = object : Runnable {
-            override fun run() {
-                if (generation != eqSwitchGeneration || player !== p) return
-                when {
-                    phase < EQ_RAMP_STEPS -> {
-                        p.volume = originalVolume * (EQ_RAMP_STEPS - phase).toFloat() / EQ_RAMP_STEPS
-                    }
-                    phase == EQ_RAMP_STEPS -> {
-                        try {
-                            change()
-                        } finally {
-                            // Continue fading in even if the native effect throws.
-                            p.volume = 0f
-                        }
-                    }
-                    else -> {
-                        p.volume = originalVolume * (phase - EQ_RAMP_STEPS).toFloat() / EQ_RAMP_STEPS
-                    }
-                }
-                phase++
-                if (phase <= EQ_RAMP_STEPS * 2) mainHandler.postDelayed(this, EQ_RAMP_STEP_MS)
-                else if (player === p) p.volume = originalVolume
+    private fun drainEqualizerChanges() {
+        while (pendingEqChanges.isNotEmpty()) {
+            runCatching { pendingEqChanges.removeFirst().invoke() }.onFailure { error ->
+                ClientFileLog.write('W', "audio", "equalizer update failed: ${error.message}")
             }
         }
-        ramp.run()
+    }
+
+    private fun updateEqualizerWhileQuiet(change: () -> Unit) {
+        pendingEqChanges.addLast(change)
+        if (!eqRampRunning) startEqualizerRamp()
+    }
+
+    // Keep one restore volume for the entire fade. New updates can join at
+    // zero gain or wait for the fade to finish before starting another one.
+    private fun startEqualizerRamp() {
+        val p = player
+        eqRampRunning = true
+        if (p == null || !p.isPlaying) {
+            drainEqualizerChanges()
+            eqRampRunning = false
+            return
+        }
+        val originalVolume = p.volume
+        var step = 0
+        val ramp: Runnable = object : Runnable {
+            private fun finish() {
+                if (player === p) p.volume = originalVolume
+                eqRampRunning = false
+                if (pendingEqChanges.isNotEmpty()) startEqualizerRamp()
+            }
+
+            override fun run() {
+                if (player !== p || !p.isPlaying) {
+                    finish()
+                    return
+                }
+                if (step == EQ_RAMP_STEPS && pendingEqChanges.isNotEmpty()) {
+                    // Leave a handler tick on each side of the change for
+                    // Media3's playback thread to consume the gain updates.
+                    drainEqualizerChanges()
+                } else {
+                    step++
+                    p.volume = originalVolume * kotlin.math.abs(EQ_RAMP_STEPS - step) / EQ_RAMP_STEPS
+                }
+                if (step == EQ_RAMP_STEPS * 2) finish()
+                else mainHandler.postDelayed(this, EQ_RAMP_STEP_MS)
+            }
+        }
+        mainHandler.postDelayed(ramp, EQ_RAMP_STEP_MS)
     }
 
     private fun attachEqualizer(audioSessionId: Int) {
@@ -328,7 +334,11 @@ object SongloftAudioEngine {
         else equalizer?.let { it.hasControl() && it.numberOfBands > 0 } == true
     }.getOrDefault(false)
 
-    internal fun setPluginEqualizer(profile: PluginEqualizerProfile?): Boolean {
+    internal fun setPluginEqualizer(profile: PluginEqualizerProfile?, complete: (Boolean) -> Unit) {
+        updateEqualizerWhileQuiet { complete(applyPluginEqualizer(profile)) }
+    }
+
+    private fun applyPluginEqualizer(profile: PluginEqualizerProfile?): Boolean {
         val eq = equalizer
         if (eq == null || !pluginEqualizerAvailable()) {
             if (profile != null) return false
@@ -355,32 +365,44 @@ object SongloftAudioEngine {
         }
     }
 
-    fun setPluginAudioEffects(raw: String): Boolean = runCatching {
-        val config = if (raw.isEmpty()) JSONObject() else JSONObject(raw)
-        val equalizer = if (config.isNull("gains")) null else PluginEqualizerProfile.parse(raw)
-        val spatial = config.optJSONObject("spatial")?.let(PluginSpatialProfile::parse)
-        val channels = spatialProcessor.channels
-        if (spatial != null && (channels == 0 || spatial.side != 1f && channels != 2)) return false
-        if (equalizer != null || pluginEqualizerProfile != null) {
-            if (!setPluginEqualizer(equalizer)) return false
+    fun setPluginAudioEffects(raw: String, complete: (Boolean) -> Unit) {
+        val (profile, spatial) = runCatching {
+            val config = if (raw.isEmpty()) JSONObject() else JSONObject(raw)
+            val eq = if (config.isNull("gains")) null else PluginEqualizerProfile.parse(raw)
+            eq to config.optJSONObject("spatial")?.let(PluginSpatialProfile::parse)
+        }.getOrElse {
+            complete(false)
+            return
         }
-        spatialProcessor.profile = spatial
-        true
-    }.getOrDefault(false)
+        val change = {
+            val success = runCatching {
+                val channels = spatialProcessor.channels
+                val spatialAvailable = spatial == null || channels != 0 && (spatial.side == 1f || channels == 2)
+                val touchesEqualizer = profile != null || pluginEqualizerProfile != null
+                if (!spatialAvailable || touchesEqualizer && !applyPluginEqualizer(profile)) false
+                else {
+                    spatialProcessor.profile = spatial
+                    true
+                }
+            }.getOrDefault(false)
+            complete(success)
+        }
+        if (profile != null || pluginEqualizerProfile != null || eqRampRunning)
+            updateEqualizerWhileQuiet(change)
+        else change()
+    }
 
     private fun applyEqualizerProfile(eq: Equalizer, profile: PluginEqualizerProfile?) {
         val targetEnabled = profile != null || eqEnabled
-        // Write band levels while the effect is bypassed, then enable once at the
-        // end. Enabling first and then changing coefficients makes the DSP jump
-        // on every band write (zipper noise) instead of a single controlled step.
-        if (eq.enabled && !targetEnabled) eq.setEnabled(false)
+        if (eq.enabled && !targetEnabled)
+            check(eq.setEnabled(false) == AudioEffect.SUCCESS)
         for (index in 0 until eq.numberOfBands.toInt()) {
             val gain = if (profile == null) eqPendingGains[index] ?: 0f
                 else profile.gainAt(eq.getCenterFreq(index.toShort()) / 1000.0)
             applyBandGain(eq, index, gain)
         }
-        if (eq.enabled != targetEnabled)
-            check(eq.setEnabled(targetEnabled) == AudioEffect.SUCCESS)
+        if (targetEnabled && !eq.enabled)
+            check(eq.setEnabled(true) == AudioEffect.SUCCESS)
     }
 
     private fun applyBandGain(eq: Equalizer, index: Int, gainDb: Float) {
@@ -394,17 +416,18 @@ object SongloftAudioEngine {
 
     fun setEqualizerEnabled(on: Boolean) {
         eqEnabled = on
-        val eq = equalizer ?: return
-        if (pluginEqualizerProfile != null) return
-        applyEqWithClickFreeRamp {
-            runCatching { if (eq.enabled != on) eq.setEnabled(on) }
+        if (equalizer == null || pluginEqualizerProfile != null || hostEqUpdatePending) return
+        hostEqUpdatePending = true
+        updateEqualizerWhileQuiet {
+            hostEqUpdatePending = false
+            if (pluginEqualizerProfile == null) equalizer?.let { applyEqualizerProfile(it, null) }
         }
     }
 
     fun setEqualizerBand(index: Int, gainDb: Float) {
         eqPendingGains[index] = gainDb
         val eq = equalizer ?: return
-        if (pluginEqualizerProfile != null) return
+        if (pluginEqualizerProfile != null || hostEqUpdatePending) return
         // A single band drag is a small coefficient change; wrapping every drag
         // frame in a 120ms volume ramp would sound worse than the change itself.
         applyBandGain(eq, index, gainDb)

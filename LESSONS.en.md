@@ -766,6 +766,12 @@ Include rule, scope, full owner/repo#number, failure/fix commit SHAs, actual val
 - Give each tap a planar Float32 AudioUnit and an input callback. Read the mixed PCM through AVAssetReader to verify gain at the target frequency and restoration after clear. [Verification](docs/project/progress.md#plugin-spatial-effects)
 - Seen 1× (2026-11-21).
 
+### Preserve the original player gain during Android EQ fades
+
+- A Kotlin probe of the merged PR #24 code showed that the first EQ change ran at 25% gain. A second request made at zero gain left the player muted.
+- Capture the restore gain once per fade. Let the player receive zero gain, execute queued effect writes during the silent interval, and restore the original gain when the fade ends. Host and plugin EQ writes use this path, and plugins receive their acknowledgments after the write. [Verification](docs/project/progress.md#lynx-plugin-effects-pr24)
+- Seen 1× (2026-12-03).
+
 ### DESKTOP-032 · Allow for first-load latency when checking packaged tools
 
 - Lynx desktop Bundle resources used client `6929fc8` and backend `35b1e33`. On native arm64 macOS 26.6.2, the first `ffmpeg -version` exceeded 30 seconds. Sampling during a repeat showed dyld loading signed libraries. An earlier Rosetta run took 61 seconds on its first launch.

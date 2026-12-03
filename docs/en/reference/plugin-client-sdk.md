@@ -93,6 +93,8 @@ A plugin starts a session with `play(id)`, `setQueue`, or `playPlaylistById`. Ef
 
 **Effect-only plugins (no embedded player):** a plugin does not have to start playback itself. When the host is already playing a local song and the plugin page is active, `getAudioEffects` borrows the current playback session and returns a fresh `playbackId`; the plugin can then call `applyAudioEffects` / `clearAudioEffects` to affect the song the user is listening to. Borrowing only happens while the plugin has no session of its own, effects are owned exclusively by the calling plugin (no other plugin receives that `playbackId`), effects survive host track changes, and are cleared automatically when the host replays, stops, or exits. This lets an effect plugin drop its "pick a playlist → play it" entry and keep only the effect controls, without requiring an SDK upgrade — the same methods and `playbackId` are reused.
 
+The host must be playing to start a borrowed session. Pausing preserves an existing borrowed session. Reaching the end of the queue clears it.
+
 WebView plugins can use `player` from `@songloft/client-sdk` or `window.SongloftPlugin.player`. Both `@songloft/client-sdk@2.25.0` and `@songloft/lynx-plugin-sdk@2.25.0` include stereo-width types. The host implements the audio processing. Native Lynx plugins call methods such as `invokeHost('player', 'getAudioEffects')` and inspect `ok`, `data`, and `error`.
 
 A debug APK on an Android 14 emulator with WebView 113 verified starting playback from the plugin, applying EQ, retaining it across track changes, clearing it without stopping playback, and host EQ taking precedence. AudioFlinger reported the equalizer disabled, enabled, and disabled again in the same output session.

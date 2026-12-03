@@ -153,7 +153,7 @@ test('pinned active plugin gets a player menu entry', () => {
   } finally { pinned.current = null }
 })
 
-test('tapping the pinned plugin entry opens its tabbed webview', async () => {
+test('tapping the pinned plugin opens a page with the player return route', async () => {
   pinned.current = 'audio-fx'
   try {
     render(<PlayerMoreMenu song={song} onOpenSleepTimer={() => {}} timerActive={false} />)
@@ -165,7 +165,7 @@ test('tapping the pinned plugin entry opens its tabbed webview', async () => {
     expect(navigateSpy).toHaveBeenCalledWith({
       to: '/plugin/$entryPath',
       params: { entryPath: 'audio-fx' },
-      search: { tab: true },
+      search: { from: 'player' },
     })
   } finally { pinned.current = null }
 })

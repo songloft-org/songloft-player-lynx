@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { act, fireEvent, getQueriesForElement, render } from '@lynx-js/react/testing-library'
+import { act, fireEvent, getQueriesForElement, render as renderWithLynx } from '@lynx-js/react/testing-library'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 /**
  * MiniPlayer render smoke. Mocks the player store (static, non-subscribing),
@@ -55,6 +56,13 @@ const { MiniPlayer } = await import('../widgets/MiniPlayer.js')
 const { changeMiniPlayerControls, miniPlayerControls } = await import('../data/mini-player-controls.js')
 const { createMemoryStorage, setSongloftStorage } = await import('../../../core/storage/index.js')
 const { setShellWidth } = await import('../../../shared/nav/shell-navigation.js')
+
+function render(element: Parameters<typeof renderWithLynx>[0]) {
+  const client = new QueryClient()
+  return renderWithLynx(element, {
+    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  })
+}
 
 // The play-mode button is gated on the measured shell width; the test renderer
 // has no layout, so seed it with a phone width.

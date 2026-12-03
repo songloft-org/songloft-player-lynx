@@ -766,6 +766,12 @@
 - 为每个 tap 配置 planar Float32 AudioUnit 及输入回调。用 AVAssetReader 读取实际混音，验证指定频率增益和清除后恢复的 PCM。 [验收记录](docs/project/progress.md#plugin-spatial-effects)
 - Seen 1× (2026-11-21)。
 
+### 安卓 EQ 渐变要保留播放器原始增益
+
+- PR #24 合并版本的 Kotlin 探针中，第一次切换还剩 25% 增益时就写入 EQ。在增益为 0 时再次切换，播放器最终也维持在 0。
+- 每轮渐变只读取一次恢复增益。等待播放器收到零增益后，在静音窗口处理排队的效果写入，并在轮次结束时恢复基线。宿主与插件的写入共用此路径，插件在写入后才收到回执。[验证记录](docs/project/progress.md#lynx-plugin-effects-pr24)
+- Seen 1× (2026-12-03)。
+
 ### DESKTOP-032 · 验收包内工具时计入首次加载耗时
 
 - 范围为 Lynx 桌面 Bundle 原生资源，客户端 `6929fc8`，后端 `35b1e33`。macOS 26.6.2 原生 arm64 在 30 秒内未完成首次 `ffmpeg -version`。重跑期间采样显示进程在 dyld 加载签名动态库，旧版 Rosetta 记录也有 61 秒的首次加载。
