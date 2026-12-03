@@ -11,6 +11,12 @@ vi.mock('../store/eq-store.js', () => ({
     getState: () => ({ hydrate }),
   }),
 }))
+vi.mock('../store/sound-effect-store.js', () => ({
+  useSoundEffectStore: Object.assign(
+    (selector: (state: object) => unknown) => selector({ effect: 'original' }),
+    { getState: () => ({ hydrate, select: vi.fn() }) },
+  ),
+}))
 const { EqualizerPage } = await import('../pages/EqualizerPage.js')
 
 test('opening unsupported EQ explains the limitation, sends no hydration commands, and allows back', async () => {

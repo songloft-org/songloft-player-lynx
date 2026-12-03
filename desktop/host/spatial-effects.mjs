@@ -3,7 +3,7 @@
 export function spatialFilters(profile) {
   if (!profile) return ''
   const { side, dry, taps } = profile
-  if (!Number.isFinite(side) || side < 1 || side > 1.5 ||
+  if (!Number.isFinite(side) || side < 1 || side > 2 ||
       !Number.isFinite(dry) || dry < 0 || dry > 1 ||
       !Array.isArray(taps) || taps.length > 48 ||
       taps.some(tap => !tap || !Number.isFinite(tap.milliseconds) || tap.milliseconds < 1 ||
@@ -29,4 +29,29 @@ export function spatialFilters(profile) {
     ...delayed,
     `[dry]${wet}amix=inputs=${taps.length + 1}:duration=first:normalize=0`,
   ].join(';')
+}
+
+/**
+ * Optional post stages for user sound-effect presets. Both are no-ops for the
+ * legacy plugin profiles that omit them, so the generated graph keeps working
+ * on older builds. Values are clamped to 0..1 before they enter the graph.
+ */
+export function postEffectsFilters(compression, vinyl) {
+  const stages = []
+  const clamp = (v) => Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0
+  const compressionAmount = clamp(compression)
+  const vinylAmount = clamp(vinyl)
+  if (compressionAmount > 0) {
+    const threshold = (-18 + 18 * (1 - compressionAmount)).toFixed(2)
+    const ratio = (1 + compressionAmount * 6).toFixed(2)
+    stages.push(`acompressor=threshold=${threshold}dB:ratio=${ratio}:knee=12dB:attack=5:release=150`)
+  }
+  if (vinylAmount > 0) {
+    // tanh soft-clip mixed with the dry signal reproduces the plugin's vinyl
+    // curve without needing a sample-accurate WaveShaper in mpv.
+    const dry = (1 - vinylAmount).toFixed(3)
+    const wet = vinylAmount.toFixed(3)
+    stages.push(`aeval='val(0)*${dry}+tanh(val(0)*2.2)*0.85*${wet}'`)
+  }
+  return stages.join(',')
 }

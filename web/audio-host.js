@@ -482,8 +482,23 @@
 
   var pluginEqGains = null
   var pluginSpatial = null
+  var pluginPost = null
   var spatialNodes = []
   var pluginEqGeneration = 0
+
+  // Vinyl soft-clip curve, built once per context and reused across presets.
+  var vinylCurve = null
+  function makeVinylCurve(ctx) {
+    if (vinylCurve) return vinylCurve
+    var n = 1024
+    var curve = new Float32Array(n)
+    for (var i = 0; i < n; i++) {
+      var x = i * 2 / (n - 1) - 1
+      curve[i] = Math.tanh(x * 2.2) * 0.85
+    }
+    vinylCurve = curve
+    return curve
+  }
 
   function ensureEqContext(context) {
     if (eqContext) return
@@ -546,6 +561,40 @@
     }
     output.connect(effect)
     nodes.push(effect)
+    output = effect
+
+    // Optional post stages from the user sound-effect presets. Older profiles
+    // have neither field and take this path unchanged.
+    var compression = Number.isFinite(config.compression) ? Math.max(0, Math.min(1, config.compression)) : 0
+    var vinyl = Number.isFinite(config.vinyl) ? Math.max(0, Math.min(1, config.vinyl)) : 0
+    if (compression > 0) {
+      var compressor = ctx.createDynamicsCompressor()
+      compressor.threshold.value = -18 + 18 * (1 - compression)
+      compressor.knee.value = 12
+      compressor.ratio.value = 1 + compression * 6
+      compressor.attack.value = 0.005
+      compressor.release.value = 0.15
+      output.connect(compressor)
+      nodes.push(compressor)
+      output = compressor
+    }
+    if (vinyl > 0) {
+      var shaper = ctx.createWaveShaper()
+      shaper.curve = makeVinylCurve(ctx)
+      shaper.oversample = '2x'
+      var wet = ctx.createGain()
+      wet.gain.value = vinyl
+      var dry = ctx.createGain()
+      dry.gain.value = 1 - vinyl
+      output.connect(dry)
+      output.connect(shaper)
+      shaper.connect(wet)
+      var mix = ctx.createGain()
+      dry.connect(mix)
+      wet.connect(mix)
+      nodes.push(shaper, wet, dry, mix)
+      output = mix
+    }
     return nodes
   }
 
@@ -575,8 +624,12 @@
     output.connect(eqContext.destination)
   }
 
+  function validPostStage(value) {
+    return value === undefined || (Number.isFinite(value) && value >= 0 && value <= 1)
+  }
+
   function validPluginSpatial(config) {
-    return config && Number.isFinite(config.side) && config.side >= 1 && config.side <= 1.5 &&
+    return config && Number.isFinite(config.side) && config.side >= 1 && config.side <= 2 &&
       Number.isFinite(config.dry) && config.dry >= 0 && config.dry <= 1 &&
       Array.isArray(config.taps) && config.taps.length <= 48 &&
       config.taps.every(function (tap) {
@@ -590,6 +643,7 @@
     if (profile === '') {
       pluginEqGains = null
       pluginSpatial = null
+      pluginPost = null
       renderEqualizer()
       return true
     }
@@ -603,6 +657,13 @@
       if (gains !== null && (!Array.isArray(gains) || gains.length !== EQ_FREQS.length ||
           gains.some(function (gain) { return !Number.isFinite(gain) || gain < -12 || gain > 12 }))) return false
       if (spatial && !validPluginSpatial(spatial)) return false
+      if (!validPostStage(config.compression) || !validPostStage(config.vinyl)) return false
+      // Post stages live on the top level of the profile; fold them into the
+      // graph config so buildSpatialGraph can append the native DSP nodes.
+      var graphConfig = spatial ? {
+        side: spatial.side, dry: spatial.dry, taps: spatial.taps,
+        compression: config.compression, vinyl: config.vinyl,
+      } : null
       context = context || new AudioContext()
       // Do not intercept the media element before the browser allows the graph
       // to run. A blocked resume must leave the current output audible.
@@ -613,10 +674,11 @@
         ])
       }
       if (context.state !== 'running' || generation !== pluginEqGeneration || videoPrimary) return false
-      var nextNodes = buildSpatialGraph(context, spatial)
+      var nextNodes = buildSpatialGraph(context, graphConfig)
       ensureEqContext(context)
       pluginEqGains = gains
-      pluginSpatial = spatial
+      pluginSpatial = graphConfig
+      pluginPost = graphConfig
       renderEqualizer(nextNodes)
       return true
     } catch (_) {

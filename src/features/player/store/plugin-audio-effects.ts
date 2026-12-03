@@ -72,6 +72,28 @@ export function startPluginPlayback(owner?: string, preserveForOwner = false) {
     session = { id: String(++generation), owner, applied: null, nativeTouched: false }
 }
 
+/**
+ * Optional hook installed by the user sound-effect store. After a plugin
+ * session gives the native DSP slot back we restore the user's persistent
+ * preset instead of leaving the host bare.
+ */
+let restoreUserEffect: (() => string | null) | undefined
+let onManualEqEdit: (() => void) | undefined
+
+export function setUserEffectRestorer(restorer: () => string | null): void {
+  restoreUserEffect = restorer
+}
+
+/** Installed by the sound-effect store so a manual EQ edit clears its preset. */
+export function setManualEqEditHandler(handler: () => void): void {
+  onManualEqEdit = handler
+}
+
+/** Called by the EQ store when the user drags a band or picks a plain EQ preset. */
+export function notifyManualEqEdit(): void {
+  onManualEqEdit?.()
+}
+
 export function endPluginPlayback(owner?: string) {
   const current = session
   if (!current || (owner !== undefined && current.owner !== owner)) return
@@ -80,6 +102,9 @@ export function endPluginPlayback(owner?: string) {
     const audio = playbackAdapter()
     if (audio) pendingWrite = pendingWrite.then(async () => {
       if (!await audio.write(null)) throw new Error('audio effects could not be cleared')
+      // Re-apply the user's own preset ('' clears again when none is active).
+      const profile = restoreUserEffect?.() ?? ''
+      if (profile) await writeRawProfile(profile)
     }).catch(error => { console.warn('Could not restore the user audio settings', error) })
   }
 }
@@ -108,6 +133,32 @@ export function borrowHostPlayback(
 
 export function hasPluginAudioEffects() {
   return playbackAdapter() !== undefined
+}
+
+/**
+ * Write a fully-formed native profile for the user's own sound effect, without
+ * a plugin playback session. Serial writes are shared with the plugin channel so
+ * the two cannot race on the single native DSP slot. Callers pass the exact JSON
+ * the hosts understand (see `soundEffectProfile`).
+ */
+async function writeRawProfile(profile: string): Promise<boolean> {
+  const module = desktopPluginAudioEffects() ??
+    (readNativeModules()?.SongloftAudio as NativePluginEffects | undefined)
+  // Legacy hosts only expose setPluginEqualizer; a full DSP profile cannot be
+  // applied there. Resolve false instead of waiting for a callback that will
+  // never arrive.
+  if (typeof module?.setPluginAudioEffects !== 'function') return false
+  const applied = await nativeResult<boolean>(reply => {
+    module.setPluginAudioEffects!(profile, reply)
+  })
+  return applied === true
+}
+
+export async function writeUserSoundEffectProfile(profile: string): Promise<boolean> {
+  if (!playbackAdapter()) return false
+  const written = pendingWrite.then(() => writeRawProfile(profile))
+  pendingWrite = written.then(() => {}, () => {})
+  return written
 }
 
 async function availableEffects(audio: ReturnType<typeof playbackAdapter>) {

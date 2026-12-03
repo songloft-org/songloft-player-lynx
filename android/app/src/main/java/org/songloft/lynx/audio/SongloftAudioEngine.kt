@@ -369,7 +369,9 @@ object SongloftAudioEngine {
         val (profile, spatial) = runCatching {
             val config = if (raw.isEmpty()) JSONObject() else JSONObject(raw)
             val eq = if (config.isNull("gains")) null else PluginEqualizerProfile.parse(raw)
-            eq to config.optJSONObject("spatial")?.let(PluginSpatialProfile::parse)
+            // Full profile carries top-level compression/vinyl; the parser reads
+            // them along with the spatial object.
+            eq to (if (config.isNull("spatial")) null else PluginSpatialProfile.parse(config))
         }.getOrElse {
             complete(false)
             return

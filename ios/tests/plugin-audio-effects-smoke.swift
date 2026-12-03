@@ -30,6 +30,14 @@ struct PluginAudioEffectsSmoke {
     try require(equalizer.setPluginAudioEffects(combined, available: 7), "Combined profile was rejected")
     let processed = try await peak(bassTone, through: equalizer)
     try require((0.15..<1.0).contains(processed), "Combined output was dry or overloaded")
+    // A user sound-effect profile carries top-level compression and vinyl
+    // stages; the wide side and the new stages must all be accepted.
+    let effect = """
+      {"gains":[0,0,0,0,0,0,0,0,0,0],"spatial":{"side":1.65,"dry":0.3,"taps":[]},"compression":0.2,"vinyl":0.85}
+      """
+    try require(equalizer.setPluginAudioEffects(effect, available: 7), "Sound-effect profile was rejected")
+    let effected = try await peak(bassTone, through: equalizer)
+    try require((0.05..<1.0).contains(effected), "Sound-effect output was dry or overloaded")
     try require(equalizer.setPluginAudioEffects("", available: 0), "Clear failed after the tap was released")
     let restored = try await peak(eqTone, through: equalizer)
     try require(abs(restored - boosted) < 0.002, "Clear did not restore user EQ")

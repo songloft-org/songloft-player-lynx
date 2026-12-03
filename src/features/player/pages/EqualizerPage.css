@@ -53,6 +53,13 @@
   color: var(--label);
 }
 
+.eq-page__section-label {
+  font-size: var(--font-footnote);
+  font-weight: var(--weight-medium);
+  color: var(--secondary-label);
+  margin-top: var(--space-2);
+}
+
 .eq-page__presets {
   display: flex;
   flex-direction: row;

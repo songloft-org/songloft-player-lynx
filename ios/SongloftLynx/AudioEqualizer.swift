@@ -53,7 +53,16 @@ final class AudioEqualizer {
               $0.allSatisfy({ $0.isFinite && (-12...12).contains($0) }) }) ?? !equalizerOnly,
             decoded.spatial?.valid ?? true
       else { return false }
-      profile = decoded
+      // Fold top-level post stages into the spatial profile so the DSP tap can
+      // apply them without another state slot.
+      if var spatial = decoded.spatial {
+        if let compression = decoded.compression, compression.isFinite,
+           (0...1).contains(compression) { spatial.compression = compression }
+        if let vinyl = decoded.vinyl, vinyl.isFinite, (0...1).contains(vinyl) { spatial.vinyl = vinyl }
+        profile = PluginProfile(gains: decoded.gains, spatial: spatial, compression: nil, vinyl: nil)
+      } else {
+        profile = decoded
+      }
     }
     if profile.gains != nil && (available & 1) == 0 { return false }
     if let spatial = profile.spatial, equalizerOnly || (available & (spatial.side == 1 ? 2 : 4)) == 0 { return false }
@@ -66,6 +75,10 @@ final class AudioEqualizer {
   private struct PluginProfile: Decodable {
     let gains: [Float]?
     let spatial: SpatialProfile?
+    // Top-level post stages from the user sound-effect presets. Older plugin
+    // profiles omit them; decodeIfPresent keeps those hosts working unchanged.
+    let compression: Float?
+    let vinyl: Float?
   }
 
   struct SpatialProfile: Decodable, Equatable {
@@ -76,11 +89,14 @@ final class AudioEqualizer {
     let side: Float
     let dry: Float
     let taps: [Tap]
+    var compression: Float = 0
+    var vinyl: Float = 0
 
     var valid: Bool {
-      (1...1.5).contains(side) && (0...1).contains(dry) && taps.count <= 48 &&
+      (1...2).contains(side) && (0...1).contains(dry) && taps.count <= 48 &&
         taps.allSatisfy { (1...1000).contains($0.milliseconds) && (-1...1).contains($0.gain) } &&
-        (dry + taps.reduce(Float(0)) { $0 + abs($1.gain) }) * side <= 1.00001
+        (dry + taps.reduce(Float(0)) { $0 + abs($1.gain) }) * side <= 1.00001 &&
+        (0...1).contains(compression) && (0...1).contains(vinyl)
     }
   }
 
@@ -309,14 +325,41 @@ final class AudioEqualizer {
         let r = channels == 1 ? l : second?[frame] ?? first[index + 1]
         let mid = (l + r) * 0.5
         let side = (l - r) * (config.side * 0.5)
-        first[index] = convolve(mid + side, history: &left, config: config)
+        var outL = convolve(mid + side, history: &left, config: config)
+        var outR = channels == 2 ? convolve(mid - side, history: &right, config: config) : outL
+        if config.compression > 0 {
+          outL = AudioEqualizer.compress(outL, amount: config.compression)
+          outR = AudioEqualizer.compress(outR, amount: config.compression)
+        }
+        if config.vinyl > 0 {
+          outL = AudioEqualizer.vinyl(outL, amount: config.vinyl)
+          outR = AudioEqualizer.vinyl(outR, amount: config.vinyl)
+        }
+        first[index] = outL
         if channels == 2 {
-          let sample = convolve(mid - side, history: &right, config: config)
-          if let second { second[frame] = sample } else { first[index + 1] = sample }
+          if let second { second[frame] = outR } else { first[index + 1] = outR }
         }
         cursor = (cursor + 1) % capacity
         writtenFrames = min(writtenFrames + 1, capacity)
       }
+    }
+
+    /// Light feed-forward compression on a float sample (~-1...1).
+    static func compress(_ input: Float, amount: Float) -> Float {
+      let threshold = -0.18 + 0.18 * (1 - amount)
+      let ratio = 1 + amount * 6
+      let magnitude = abs(input)
+      if magnitude > threshold {
+        let reduced = threshold + (magnitude - threshold) / ratio
+        return input < 0 ? -reduced : reduced
+      }
+      return input
+    }
+
+    /// tanh soft-clip mixed with the dry signal, matching fx.js's vinyl curve.
+    static func vinyl(_ input: Float, amount: Float) -> Float {
+      let shaped = tanh(input * 2.2) * 0.85 * amount
+      return input * (1 - amount) + shaped
     }
 
     private func convolve(_ input: Float, history: inout [Float], config: SpatialProfile) -> Float {

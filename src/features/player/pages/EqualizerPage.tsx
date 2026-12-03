@@ -13,7 +13,9 @@ import {
   type EqPresetName,
 } from '../domain/eq-presets.js'
 import { gainToSlider, sliderToGain } from '../domain/eq-slider.js'
+import { SOUND_EFFECT_NAMES, type SoundEffectName } from '../domain/sound-effects.js'
 import { useEqStore } from '../store/eq-store.js'
+import { useSoundEffectStore } from '../store/sound-effect-store.js'
 import './EqualizerPage.css'
 
 function presetLabel(name: EqPresetName, t: (k: string) => string): string {
@@ -69,10 +71,14 @@ export function EqualizerPage() {
   const enabled = useEqStore((s) => s.enabled)
   const bands = useEqStore((s) => s.bands)
   const activePreset = useEqStore((s) => s.activePreset)
+  const effect = useSoundEffectStore((s) => s.effect)
   const supported = getPlatformCapabilities().equalizer
 
   useEffect(() => {
-    if (supported) void useEqStore.getState().hydrate()
+    if (supported) {
+      void useEqStore.getState().hydrate()
+      void useSoundEffectStore.getState().hydrate()
+    }
   }, [supported])
 
   return (
@@ -100,7 +106,30 @@ export function EqualizerPage() {
           />
         </view>
 
+        {/* Kugou-style sound effects — a full DSP preset (EQ + width + reverb
+            + compression + vinyl) applied to the host's own playback. */}
+        <text className='eq-page__section-label'>{t('eq.soundEffects')}</text>
+        <view className='eq-page__presets' data-testid='eq-sound-effects'>
+          {SOUND_EFFECT_NAMES.map((name) => (
+            <view
+              key={name}
+              className={
+                effect === name
+                  ? 'eq-page__chip eq-page__chip--active'
+                  : 'eq-page__chip'
+              }
+              bindtap={() => useSoundEffectStore.getState().select(name as SoundEffectName)}
+              data-testid={`eq-sound-${name}`}
+            >
+              <text className='eq-page__chip-text'>
+                {t(`eq.sound_${name}`)}
+              </text>
+            </view>
+          ))}
+        </view>
+
         {/* Preset chips */}
+        <text className='eq-page__section-label'>{t('eq.subtitle')}</text>
         <view className='eq-page__presets'>
           {EQ_PRESET_NAMES.map((name) => (
             <view

@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { spatialFilters } from './spatial-effects.mjs'
+import { spatialFilters, postEffectsFilters } from './spatial-effects.mjs'
 
 const frequencies = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
 const finite = (value, min, max) => {
@@ -23,6 +23,7 @@ export class DesktopPlayer extends EventEmitter {
   #bands = frequencies.map(() => 0)
   #pluginBands = null
   #pluginSpatial = ''
+  #pluginPost = ''
   #pendingFilterWrite = Promise.resolve()
   #metadata = {}
   constructor({ native, network, media = null }) {
@@ -176,7 +177,7 @@ export class DesktopPlayer extends EventEmitter {
     }
     return null
   }
-  #equalizerFilters(pluginBands = this.#pluginBands, spatial = this.#pluginSpatial) {
+  #equalizerFilters(pluginBands = this.#pluginBands, spatial = this.#pluginSpatial, post = this.#pluginPost) {
     const bands = pluginBands ?? this.#bands
     const eq = pluginBands !== null || this.#eq
       ? frequencies
@@ -186,7 +187,7 @@ export class DesktopPlayer extends EventEmitter {
           )
           .join(',')
       : ''
-    const filters = [eq, spatial].filter(Boolean).join(',')
+    const filters = [eq, spatial, post].filter(Boolean).join(',')
     return filters ? `lavfi=[${filters}]` : ''
   }
   #writeFilters(method, value, options) {
@@ -206,11 +207,14 @@ export class DesktopPlayer extends EventEmitter {
           gains.some((gain) => typeof gain !== 'number' || !Number.isFinite(gain) || gain < -12 || gain > 12)))
           throw new Error('Invalid plugin equalizer profile')
         const spatial = method === 'pluginAudioEffects' ? spatialFilters(profile.spatial) : ''
-        const filters = this.#equalizerFilters(gains, spatial)
+        const post = method === 'pluginAudioEffects'
+          ? postEffectsFilters(profile.compression, profile.vinyl) : ''
+        const filters = this.#equalizerFilters(gains, [spatial, post].filter(Boolean).join(','), '')
         if (method === 'pluginAudioEffects') await this.#setPluginFilters(filters)
         else this.native.player('set', 'af', filters)
         this.#pluginBands = gains
         this.#pluginSpatial = spatial
+        this.#pluginPost = post
         return null
       }
       this.native.player('set', 'af', this.#equalizerFilters())

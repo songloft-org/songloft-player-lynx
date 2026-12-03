@@ -10,15 +10,25 @@ export type StereoWidthPreset = typeof STEREO_WIDTH_PRESETS[number]
 // spacing and signs gives a decaying diffuse tail without feeding audio
 // back into the player or extending the media timeline.
 function impulse(preset: ReverbPreset) {
-  const room = preset === 'room'
+  return scaledImpulse(preset === 'room', 1)
+}
+
+/**
+ * Generate the sparse impulse for a reverb strength in 0..1. Shared with the
+ * user sound-effect profiles so a preset's `reverb` amount scales the same
+ * taps the plugin reverb uses; 0 yields no taps.
+ */
+export function scaledImpulse(room: boolean, strength: number): { milliseconds: number; gain: number }[] {
+  if (strength <= 0) return []
   const taps = Array.from({ length: 48 }, (_, i) => {
     const milliseconds = (room ? 11 : 23) + i * (room ? 7 : 17) + (i * i * 13 % 17) / 4
     const gain = (i % 4 < 2 ? 1 : -1) * Math.exp(-i / (room ? 10 : 15))
     return { milliseconds, gain }
   })
   const total = taps.reduce((sum, tap) => sum + Math.abs(tap.gain), 0)
+  const level = (room ? 0.38 : 0.58) * Math.min(1, strength)
   return taps.map(({ milliseconds, gain }) => ({
-    milliseconds, gain: gain * (room ? 0.38 : 0.58) / total,
+    milliseconds, gain: gain * level / total,
   }))
 }
 
