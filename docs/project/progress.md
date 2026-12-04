@@ -1,5 +1,15 @@
 # 进展与交接（PROGRESS）
 
+<a id="issue-614-web-mts"></a>
+
+## 2026-12-04 · #614 Web 主线程启动 / Web main-thread startup
+
+用报障中的飞牛 UA 通过 HTTPS 打开独立和内嵌 Web 构建。脚本哈希策略允许宿主页脚本和运行时资源，拦截旧版 `srcdoc` 中的内联脚本。Docker Chrome 121.0.6167.85 和 macOS 26.6.2 的 WKWebView 都复现旧版 `mts-not-ready`，服务端未收到应用 bundle 请求。候选版改为在 iframe `load` 后检查文档标记。两种产物在两个宿主均加载了应用 bundle，并显示登录输入框。让测试文档缺少标记后，两宿主均显示 `mts-frame-unavailable`，服务端未收到应用 bundle 请求。飞牛 App 1.38.4 真机的触发条件仍待确认。[songloft-org/songloft#614](https://github.com/songloft-org/songloft/issues/614)
+
+The standalone and embedded Web builds ran over HTTPS with the reported FN App user agent. A script hash policy allowed host scripts and runtime assets while blocking the baseline's inline `srcdoc` script. Both Docker Chrome 121.0.6167.85 and macOS 26.6.2 WKWebView reproduced `mts-not-ready`, and the server received no app bundle request. The candidate checks the document marker on frame `load`. Both builds in both hosts fetched the bundle and rendered the sign-in inputs. With the marker omitted, both hosts displayed `mts-frame-unavailable`, and the server received no app bundle request. The trigger on the physical FN App 1.38.4 device remains unconfirmed.
+
+验证基线 / verification baseline `ff1cc86f1bd965cafb067efad24d085cbb7b619b` (Lynx), `d0165cdae4ba77c83e59b6834e69af1f281e1fb8` (Songloft), Linux x86_64, Node 22.17.1. Source and test diff SHA-256 `ecc05e1e7549fbda87c73c9367eb9cce7c5859ae0aa07da25d9cb780091dcbfc`. `tsc -b`, dual Lynx/Web build, `build:web`, 4,049 Vitest tests, and 95 release checks passed. The new diagnostics assertion failed on the baseline host and passed on the candidate. The browser fixture served the production static assets with an embedded base path. Not run on iOS 15.4, on Linux WPE WebKit 15.4 (browser download failed), or against the reporter's server.
+
 <a id="plugin-network-restriction"></a>
 
 ## 2026-12-04 · #609 插件出站设置 / Plugin outbound restriction

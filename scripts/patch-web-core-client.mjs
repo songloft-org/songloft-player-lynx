@@ -195,6 +195,35 @@ self.addEventListener('unhandledrejection', () => {
   to: OBSERVE_WORKER_REJECTIONS,
 }
 
+// The MTS realm is readable from its parent. Check the loaded srcdoc directly
+// so startup does not depend on running an inline script and receiving its
+// postMessage. A load event can also represent an empty or blocked document.
+const LOAD_MTS_FRAME = `async function loadSongloftMtsFrame(parent) {
+  const frame = document.createElement('iframe');
+  frame.style.display = 'none';
+  frame.sandbox = 'allow-same-origin allow-scripts';
+  frame.loading = 'eager';
+  frame.srcdoc = '<!DOCTYPE html><html><head><meta name="songloft-mts-realm"></head><body></body></html>';
+  function report(code) {
+    frame.dispatchEvent(new CustomEvent('songloft-web-mts', { bubbles: true, composed: true, detail: code }));
+  }
+  await new Promise(resolve => {
+    function onLoad() {
+      if (!frame.contentWindow || !frame.contentDocument?.querySelector('meta[name="songloft-mts-realm"]')) {
+        report('mts-frame-unavailable');
+        return;
+      }
+      frame.removeEventListener('load', onLoad);
+      report('mts-ready');
+      resolve();
+    }
+    frame.addEventListener('load', onLoad);
+    parent.appendChild(frame);
+    report('mts-frame-created');
+  });
+  return frame;
+}`
+
 // Safari added class static initialization blocks in 16.4. The background
 // runtime uses them for simple assignments that can be expressed as fields.
 const LYNX_CORE_STATIC_FIELDS = [
@@ -258,6 +287,12 @@ function reportSongloftProxyError(phase, key) {
 
 /** A single minified-bundle replacement. `marker` is the patched form. */
 const REPLACEMENTS = [
+  {
+    file: join(WEB_CORE_JS, 'client.js'),
+    marker: 'function loadSongloftMtsFrame(',
+    oldText: String.raw`let t=document.createElement("iframe"),r=new Promise(e=>{let r=n=>{"lynx:mtsready"===n.data&&n.source===t.contentWindow&&(e(),globalThis.removeEventListener("message",r))};globalThis.addEventListener("message",r)});t.style.display="none",t.srcdoc='<!DOCTYPE html><html><head><script nonce="'+c+'">parent.postMessage("lynx:mtsready","*")<\/script></head><body style="display:none"></body></html>',t.sandbox="allow-same-origin allow-scripts",t.loading="eager",e.appendChild(t),await r;let n=t.contentWindow;`,
+    newText: `let t=await (${LOAD_MTS_FRAME})(e),n=t.contentWindow;`,
+  },
   ...LYNX_CORE_STATIC_FIELDS.map(([name, value]) => ({
     file: join(WEB_CORE_JS, 'async', 'lynx-core-chunk.js'),
     marker: `static ${name}=${value};`,

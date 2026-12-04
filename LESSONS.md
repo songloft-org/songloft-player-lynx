@@ -1,5 +1,10 @@
 # Lynx 客户端开发经验
 
+### 用实际文档确认 Web 主线程 iframe 已就绪
+
+- [songloft-org/songloft#614](https://github.com/songloft-org/songloft/issues/614) 的真机报告停在 `mts-not-ready`。Docker Chrome 121 在 HTTPS 下使用脚本哈希策略，拦截了 Lynx `ff1cc86f` 的 iframe 内联握手脚本，复现同一阶段，应用 bundle 未收到请求。原 iPhone 的触发条件待确认。
+- 监听 iframe 的 `load`，并读取预期文档的标记后再启动 bundle。拦截或空白文档也可能触发 `load`，所以用不含标记的文档核对诊断和 bundle 请求。Seen 1× (2026-12-04)。[验证记录](docs/project/progress.md#issue-614-web-mts)
+
 ### 刷新令牌的临时故障应保留会话
 
 - [songloft-org/songloft#610](https://github.com/songloft-org/songloft/pull/610) 涉及刷新事务和错误分类。客户端基线 `87b5b681` 在任意刷新异常后清除凭证。用实际 API client 和模拟 transport 验证，刷新 401 清除凭证，500 和网络错误保留凭证，下一次请求可以刷新并重试。Seen 1× (2026-12-04)。

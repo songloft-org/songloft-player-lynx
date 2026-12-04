@@ -170,7 +170,8 @@
         'wasm-error': local('WebAssembly 启动失败。', 'WebAssembly failed during startup.'),
         'web-core-load-error': local('client.js 或其依赖加载失败。', 'client.js or one of its dependencies failed to load.'),
         'web-core-not-defined': local('client.js 尚未注册 Lynx 组件。', 'client.js has not registered the Lynx component.'),
-        'mts-not-ready': local('Lynx 主线程尚未就绪。', 'The Lynx main-thread realm is still starting.'),
+        'mts-not-ready': local('正在等待 Lynx 主线程文档加载。如果一直停在此处，请在系统浏览器中打开此页面。', 'Waiting for the Lynx main-thread document to load. If this persists, open the page in your browser.'),
+        'mts-frame-unavailable': local('无法读取 Lynx 主线程文档。请在系统浏览器中打开此页面。', 'The Lynx main-thread document is unavailable. Open the page in your browser.'),
         'bundle-worker-error': local('加载 bundle 的 Worker 出错。', 'The bundle worker reported an error.'),
         'bundle-worker-not-ready': local('加载 bundle 的 Worker 尚未就绪。', 'The bundle worker is still starting.'),
         'bundle-fetch-error': local('应用 bundle 请求失败。', 'The app bundle request failed.'),
@@ -252,7 +253,7 @@
         if ('bundle-decode-error' in marks) return 'bundle-decode-error'
         if (workerFailed('background-worker')) return 'background-worker-error'
         if ('lynx-render-error' in marks) return 'lynx-render-error'
-        if (!('mts-ready' in marks)) return 'mts-not-ready'
+        if (!('mts-ready' in marks)) return 'mts-frame-unavailable' in marks ? 'mts-frame-unavailable' : 'mts-not-ready'
         if ('bundle-worker-created' in marks && !('bundle-worker-ready' in marks)) return 'bundle-worker-not-ready'
         if ('bundle-worker-ready' in marks && !('bundle-fetch-start' in marks)) return 'bundle-fetch-not-started'
         if ('bundle-fetch-start' in marks && !('bundle-fetch-ok' in marks)) return 'bundle-fetch-timeout'
@@ -563,13 +564,17 @@
       window.addEventListener('load', function (e) {
         if (e.target === document) mark('window-load')
       })
-      // web-core signals its main-thread realm is up by postMessage-ing from the
-      // sandboxed srcdoc iframe it puts in the shadow root.
-      window.addEventListener('message', function (e) {
-        if (e.data !== 'lynx:mtsready' || 'first-content' in marks) return
+      // The patched engine reports the state of each realm's own iframe.
+      document.addEventListener('songloft-web-mts', function (e) {
+        if ('mts-ready' in marks || 'first-content' in marks) return
         var v = document.getElementById('app')
-        var frame = v && v.shadowRoot && v.shadowRoot.querySelector('iframe')
-        if (!frame || !frame.contentWindow || e.source !== frame.contentWindow || 'mts-ready' in marks) return
+        var frame = e.composedPath()[0]
+        if (!v || !v.shadowRoot || e.target !== v || frame.parentNode !== v.shadowRoot || frame.tagName !== 'IFRAME') return
+        if (e.detail === 'mts-frame-created' || e.detail === 'mts-frame-unavailable') {
+          mark(e.detail)
+          return
+        }
+        if (e.detail !== 'mts-ready' || !frame.contentWindow) return
         frame.contentWindow.addEventListener('error', function (event) {
           markRenderError(event.error)
         })

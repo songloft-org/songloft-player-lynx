@@ -87,15 +87,28 @@ test('the fallback follows startup milestones and clears when app content arrive
     app.dispatchEvent(new window.Event('load'))
     await Promise.resolve()
     expect(code.textContent).toBe('mts-not-ready')
-    window.dispatchEvent(new window.MessageEvent('message', { data: 'lynx:mtsready', source: window }))
-    expect(code.textContent).toBe('mts-not-ready')
     const frame = root.querySelector('iframe')!
     const sourceFrame = document.createElement('iframe')
     document.body.appendChild(sourceFrame)
     Object.defineProperty(frame, 'contentWindow', { value: sourceFrame.contentWindow })
-    window.dispatchEvent(new window.MessageEvent('message', {
-      data: 'lynx:mtsready', source: sourceFrame.contentWindow,
-    }))
+    function realmEvent(target: HTMLIFrameElement, detail: string) {
+      target.dispatchEvent(new window.CustomEvent('songloft-web-mts', {
+        bubbles: true, composed: true, detail,
+      }))
+    }
+    realmEvent(sourceFrame, 'mts-ready')
+    realmEvent(frame, 'mts-frame-created')
+    expect(code.textContent).toBe('mts-not-ready')
+    realmEvent(frame, 'mts-frame-unavailable')
+    expect(code.textContent).toBe('mts-frame-unavailable')
+    expect(document.getElementById('startup-stage')?.textContent).toContain('Open the page in your browser')
+    document.querySelector<HTMLButtonElement>('#startup-copy')!.click()
+    const report = document.querySelector<HTMLTextAreaElement>('#startup-details')!.value
+    expect(report).toContain('Stage: mts-frame-unavailable\n')
+    expect(report).toContain('mts-frame-created=')
+    expect(report).not.toContain('mts-ready=')
+
+    realmEvent(frame, 'mts-ready')
     expect(code.textContent).toBe('first-content-timeout')
     expect(panel.hidden).toBe(false)
 

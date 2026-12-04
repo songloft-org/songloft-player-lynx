@@ -1,5 +1,10 @@
 # Lynx Client Development Lessons
 
+### Verify the Web main-thread frame by reading its document
+
+- The device report for [songloft-org/songloft#614](https://github.com/songloft-org/songloft/issues/614) stopped at `mts-not-ready`. Over HTTPS, a script hash policy blocked the inline frame handshake in Lynx `ff1cc86f`. Docker Chrome 121 reproduced the stage and made no app bundle request. The trigger on the original iPhone remains unconfirmed.
+- Check the document marker after the frame's `load` event before starting the bundle. A blocked or empty document can still fire `load`, so verify diagnostics and bundle requests with a document that lacks the marker. Seen 1× (2026-12-04). [Verification](docs/project/progress.md#issue-614-web-mts)
+
 ### Keep the session when refresh fails temporarily
 
 - [songloft-org/songloft#610](https://github.com/songloft-org/songloft/pull/610) changes refresh transactions and error classification. Client baseline `87b5b681` cleared credentials on every refresh exception. Tests through the real API client and a fake transport verify that a refresh 401 clears credentials, while a 500 or network error preserves them and lets the next request refresh and retry. Seen 1× (2026-12-04).

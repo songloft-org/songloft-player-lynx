@@ -1,5 +1,9 @@
 # 工作交接（2026-10-14）
 
+## 2026-12-04 · #614 Web 主线程启动
+
+Web Core 通过 iframe 已加载的文档确认主线程就绪。Docker Chrome 和 macOS WKWebView 的 HTTPS 对照中，脚本哈希策略使旧版停在 `mts-not-ready`，候选独立和内嵌产物均进入登录页。无效文档能显示独立诊断。飞牛 App 1.38.4 和 iOS 15.4 真机待验。[验证记录](progress.md#issue-614-web-mts)
+
 ## 2026-12-04 · #609 插件出站设置
 
 「设置 → 网络代理」已接入共用私网白名单的插件出站开关。内嵌 Web 实测通过开关保存、刷新后回显和旧服务端白名单保存。原生设备待验证。[验证记录](progress.md#plugin-network-restriction)

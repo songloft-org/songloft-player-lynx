@@ -1,5 +1,9 @@
 # Handoff (2026-10-14)
 
+## 2026-12-04 · #614 Web main-thread startup
+
+Web Core checks the loaded frame document to confirm the main thread is ready. Over HTTPS in Docker Chrome and macOS WKWebView, a script hash policy left the baseline at `mts-not-ready`, while both candidate builds opened the sign-in screen. An invalid document showed its own diagnostic. FN App 1.38.4 and the physical iOS 15.4 device still need testing. [Verification](../../project/progress.md#issue-614-web-mts)
+
 ## 2026-12-04 · #609 Plugin outbound restriction
 
 Settings → Network Proxy includes the plugin restriction switch next to the shared private-network allowlist. The embedded Web build saved the switch, restored its value after reload, and saved the allowlist against a legacy API. Native device verification is pending. [Verification](../../project/progress.md#plugin-network-restriction)
