@@ -1,5 +1,21 @@
 # 进展与交接（PROGRESS）
 
+<a id="issue-615-android-plugin-file-picker"></a>
+
+## 2026-12-04 · #615 Android 插件文件选择 / Android plugin file selection
+
+XElement 4.2.0 的默认 Android WebView 只安装了 WebViewClient，插件的 HTML 文件输入缺少文件选择回调。Android 宿主现在通过 XElement 的服务扩展点接入系统文档选择器。它将所选文档以带临时读取授权的 URI 交回发起请求的 WebView，支持单选、多选和取消，沿用插件原有的页面加载和消息桥。
+
+The default Android WebView in XElement 4.2.0 installs a WebViewClient and leaves the HTML file chooser callback unset. The Android host now opens the system document picker through XElement's service provider hook. It returns the selected documents with transient URI read grants to the WebView that requested them, supports single selection, multiple selection, and cancellation, and uses the existing page loading and message bridge.
+
+基线 APK 点击文件输入后直接收到取消事件，Android 选择器没有打开。修复版在同一 Android 14 模拟器和临时 Go 服务上弹出系统选择器，验证了取消后再次选择、按 MIME 类型筛选、无类型限制、单选和多选。插件读取了测试文件的完整内容，并发回服务端核对。选择器打开时离开插件页，迟到的结果没有带回文件。WebView 常规的文件与内容访问仍保持关闭。
+
+Tapping the file input on the baseline APK generated a cancel event immediately without opening Android's picker. The candidate opened the picker on the same Android 14 emulator against a temporary Go server. The comparison covered reopening after cancellation, filtered and unrestricted file types, single selection, and multiple selection. The plugin read the fixture files and sent their contents back for comparison. Leaving the plugin while the picker was open discarded the late selection. General WebView file and content access remain disabled.
+
+基线为 Songloft `a56232d` 与 Lynx `75ed657b`。候选 Android 源码差异 SHA-256 为 `41292b37e4b36b6a073ee3663d74464003b1086e01c3bd2e1bca38bc6f3f700b`。Linux x86_64、JDK 21、Android 14 模拟器（arm64 转译，WebView 113.0.5672.136）。Android Debug 构建、69 项 JVM 测试、39 项相关 Vitest、TypeScript 与 Lynx/Web 双产物构建均通过。真机、正式 Bundle APK 和远程 CI 待验证。
+
+The baselines were Songloft `a56232d` and Lynx `75ed657b`. The candidate Android source diff SHA-256 was `41292b37e4b36b6a073ee3663d74464003b1086e01c3bd2e1bca38bc6f3f700b`. Verification used Linux x86_64, JDK 21, and an Android 14 emulator with arm64 translation and WebView 113.0.5672.136. The Android Debug build, 69 JVM tests, 39 relevant Vitest cases, TypeScript checking, and both Lynx and Web bundle builds passed. Physical devices, the release Bundle APK, and remote CI are pending.
+
 <a id="playlist-direct-seek"></a>
 
 ## 2026-12-04 · 超长歌单直接定位 / Direct seeks in long playlists

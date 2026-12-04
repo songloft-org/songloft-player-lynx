@@ -27,10 +27,14 @@ import com.lynx.tasm.TemplateData
 import com.lynx.tasm.behavior.Behavior
 import com.lynx.tasm.behavior.LynxContext
 import com.lynx.xelement.XElementBehaviors
+import com.lynx.xelement.webview.LynxUIWebView
+import com.lynx.xelement.webview.LynxWebViewContainer
 import org.songloft.lynx.lyric.OverlayPermission
 import org.songloft.lynx.bundle.BundlePermission
 import org.songloft.lynx.navigation.BackKeyState
 import org.songloft.lynx.navigation.SongloftNavigationModule
+import org.songloft.lynx.plugin.PluginFileChooser
+import org.songloft.lynx.plugin.PluginWebViewServiceProvider
 import org.songloft.lynx.system.SystemAppearance
 import org.songloft.lynx.ui.SongloftBlurUI
 import org.songloft.lynx.video.SongloftVideoModule
@@ -56,6 +60,13 @@ class MainActivity : Activity() {
         override fun onChange(selfChange: Boolean) { pushAppearance() }
     }
     private var contrastListener: UiModeManager.ContrastChangeListener? = null
+    private val pluginFileChooser = PluginFileChooser(this, REQ_PLUGIN_FILE)
+
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_PLUGIN_FILE) pluginFileChooser.onResult(resultCode, data)
+    }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
@@ -269,6 +280,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        pluginFileChooser.cancel()
         org.songloft.lynx.widget.NowPlayingWidget.detach(lynxView)
         contentResolver.unregisterContentObserver(motionObserver)
         if (Build.VERSION.SDK_INT >= 34) {
@@ -291,9 +303,15 @@ class MainActivity : Activity() {
 
     private fun buildLynxView(): LynxView {
         val viewBuilder = LynxViewBuilder()
-        viewBuilder.addBehaviors(XElementBehaviors().create().filter { it.name != "blur-view" })
+        viewBuilder.addBehaviors(XElementBehaviors().create().filter { it.name != "blur-view" && it.name != "webview" })
         viewBuilder.addBehavior(object : Behavior("blur-view", false) {
             override fun createUI(context: LynxContext): SongloftBlurUI = SongloftBlurUI(context)
+        })
+        viewBuilder.addBehavior(object : Behavior("webview", false) {
+            override fun createUIWithParams(context: LynxContext, params: Any?): LynxUIWebView<LynxWebViewContainer> =
+                LynxUIWebView<LynxWebViewContainer>(context, params).apply {
+                    provider = PluginWebViewServiceProvider(pluginFileChooser)
+                }
         })
         val templates = DemoTemplateProvider(this)
         viewBuilder.setTemplateProvider(templates)
@@ -306,6 +324,7 @@ class MainActivity : Activity() {
     companion object {
         private const val BUNDLE_URI = "main.lynx.bundle"
         private const val REQ_POST_NOTIFICATIONS = 1001
+        private const val REQ_PLUGIN_FILE = 1002
 
         const val EXTRA_NAVIGATE_TO_PLAYER = "navigate_to_player"
         const val PROP_NAVIGATE_TO_PLAYER = "navigateToPlayer"

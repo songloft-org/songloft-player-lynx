@@ -1,5 +1,9 @@
 # Lynx Client Development Lessons
 
+### Verify file contents when testing Android WebView file inputs
+
+- In the previous XElement 4.2.0 Android host, tapping a file input immediately emitted a cancel event. After adding a system picker through the existing service hook, the Android 14 emulator could return user-selected documents through transient URI grants with general file and content access disabled. The installed plugin reported selected names and contents, including multiple selection and reopening after cancellation. Seen 1× (2026-12-04). [Verification](docs/project/progress.md#issue-615-android-plugin-file-picker)
+
 ### Verify scrolling with intermediate offsets and rendered tracks
 
 - Reaching the end of a 1,000-track playlist took 50 requests with 20 tracks per page. The first page still loads 20 tracks and later pages append 100. Web drag previews are coalesced by frame and release locates the actual track. Web Core reads live row positions and confirms the destination in one call.

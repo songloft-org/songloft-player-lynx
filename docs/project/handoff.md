@@ -1,5 +1,9 @@
 # 工作交接（2026-10-14）
 
+## 2026-12-04 · #615 Android 插件文件选择
+
+Android Lynx 插件网页可以打开系统文档选择器。Android 14 模拟器验证了单选、多选、取消后重选和插件读取文件内容。真机和正式包待复验。 [验证记录](progress.md#issue-615-android-plugin-file-picker)
+
 ## 2026-12-04 · 曲库、歌单与播放队列滚动
 
 远处的歌单目标松手后直接取附近 100 首，再按滚动方向补页。万首歌单的 Chrome 冷跳转对照从 28.44 秒降至 1.02 秒，向前补页后保留可见首行。 [远跳验证](progress.md#playlist-direct-seek) · [曲库与队列验证](progress.md#long-list-scrolling)
