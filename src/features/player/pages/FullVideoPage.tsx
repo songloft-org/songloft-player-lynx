@@ -236,9 +236,8 @@ export function FullVideoPage() {
 
   const togglePlayback = (): void => {
     showChrome()
-    // 缓冲态点击是无意义的（状态由播放器被动决定），与 YouTube/B 站等一致
-    // 屏蔽这次点击，避免用户以为按了没反应。
-    if (isBuffering) return
+    // Live playback still has an active play intent while reconnecting.
+    if (isBuffering && !song?.isLive) return
     void usePlayerStore.getState().togglePlay()
   }
 

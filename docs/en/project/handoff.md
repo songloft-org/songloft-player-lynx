@@ -1,5 +1,9 @@
 # Handoff (2026-10-14)
 
+## 2026-12-04 · #579 Radio detection and recovery
+
+Bulk Auto saves modes and results atomically after probing. Overlapping probe batches receive a retryable 503. Lynx Web retries a stalled player script and restores fullscreen video when reconnecting to the same station. [Verification](../../project/progress.md#issue-579-radio-recovery)
+
 ## 2026-12-04 · #613 Embedded Web update checks
 
 Embedded Web checks its client channel through a same-origin API. About offers a retry after a failed backend check. The local fix ships with the backend and embedded Web together. [Verification](../../project/progress.md#issue-613-web-update)

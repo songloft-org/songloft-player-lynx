@@ -69,6 +69,7 @@ function MiniPlayerBar({ song }: { song: Song }) {
   const capsuleMaterialStyle = useCapsuleMaterialStyle()
   const { t } = useTranslation()
   const isPlaying = usePlayerStore((s) => s.isPlaying)
+  const isBuffering = usePlayerStore((s) => song.isLive && s.isBuffering)
   const progress = usePlayerStore(progressOf)
   const canNext = usePlayerStore(hasNext)
   const canPrev = usePlayerStore(hasPrev)
@@ -133,10 +134,10 @@ function MiniPlayerBar({ song }: { song: Song }) {
             className='mini-player__play-hit'
             catchtap={() => usePlayerStore.getState().togglePlay()}
             accessibility-element={true}
-            accessibility-label={isPlaying ? t('common.pause') : t('common.play')}
+            accessibility-label={isBuffering ? t('common.loading') : isPlaying ? t('common.pause') : t('common.play')}
           >
             <view className='mini-player__play'>
-              <Icon name={isPlaying ? 'pause' : 'play'} size={18} color={ICON_COLORS.primaryContent} />
+              <Icon name={isBuffering ? 'loader' : isPlaying ? 'pause' : 'play'} size={18} color={ICON_COLORS.primaryContent} />
             </view>
           </view>
           {showSeek && <SeekStepButton forward={true} />}

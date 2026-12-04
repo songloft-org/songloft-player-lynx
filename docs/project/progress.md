@@ -1,5 +1,17 @@
 # 进展与交接（PROGRESS）
 
+<a id="issue-579-radio-recovery"></a>
+
+## 2026-12-04 · #579 批量识别与 Web FLV 重连 / Bulk detection and Web FLV recovery
+
+基于 Songloft `9438eb04`、Lynx `59e0b709` 的本地候选。批量切回自动时，十条延迟源在约 5.4 秒全部识别，四条公开源在约 4.2 秒全部识别。前台 Docker Chrome 121 播放受控 FLV，连续两次正常 EOF 后分别约 1.9 秒和 1.8 秒发起新请求。连接保持但停止供帧时显示加载图标，随后重新请求并解码新帧。点击暂停取消在途流。`make check`、`make sqlc-verify`、Lynx 双产物构建、`pnpm exec tsc -b` 和 136 项定向测试通过。两项 Web 宿主回归在旧源码分别因缺少加载状态和起播超时失败。正式发布和原生设备未验证。 [songloft-org/songloft#579](https://github.com/songloft-org/songloft/issues/579)
+
+Local candidate based on Songloft `9438eb04` and Lynx `59e0b709`. Bulk Auto recognized ten delayed sources in about 5.4 seconds and four public sources in about 4.2 seconds. Foreground Docker Chrome 121 requested a new controlled FLV stream about 1.9 and 1.8 seconds after consecutive clean EOFs. When a connection stopped producing frames while it stayed open, the client showed a loading icon, made another request, and decoded new frames. Clicking pause canceled the active stream. `make check`, `make sqlc-verify`, both Lynx build targets, `pnpm exec tsc -b`, and 136 focused tests passed. Two Web host regressions failed on the baseline at the missing loading state and startup timeout. Release and native devices were unverified. [songloft-org/songloft#579](https://github.com/songloft-org/songloft/issues/579)
+
+审核补修在相同基线的工作树复测。真实后端同时收到三个八台批次，接纳的一批在约 2.55 秒完成，另外两批约 4 毫秒返回 503 并保留原模式和视频设置。定向测试也覆盖取消和源探测期间的手动修改。Docker Chrome 121 挂起首次 `mpegts.js` 请求，超时后新地址加载成功并起播。进入全屏后让源保持连接但停止产帧，重连后全屏路由仍在，视频重新显示并解码出新画面。后端全量检查、定向竞态检查、Lynx 双产物构建和 136 项定向测试均通过。
+
+The follow-up used the same baselines. With three simultaneous batches of eight stations against the local backend, one completed in about 2.55 seconds. The other two returned HTTP 503 in about 4 ms and preserved their original modes and video flags. Focused tests cover cancellation and a manual edit during probing. Docker Chrome 121 held the first `mpegts.js` request open. The new URL loaded after the timeout and playback started. A controlled full-screen stream then stopped delivering frames while the connection stayed open. The client reconnected, stayed on the fullscreen route and displayed newly decoded frames. The full backend check, focused race checks, both Lynx build targets, and 136 focused tests passed.
+
 <a id="issue-613-web-update"></a>
 
 ## 2026-12-04 · #613 内嵌 Web 更新检查 / Embedded Web update checks

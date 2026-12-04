@@ -210,6 +210,7 @@ let _trackPlayIntent: boolean | null = null
 let _flvPlayback: {
   songId: number
   useHls: boolean
+  playingSince?: number
   controller?: AbortController
   request?: Promise<RadioHlsSession>
   session?: RadioHlsSession
@@ -639,6 +640,7 @@ function syncFavoriteToNative(songId: number): void {
  */
 const RETRY_DELAYS_MS = [1_000, 3_000, 9_000]
 const LIVE_RETRY_DELAYS_MS = [1_000, 3_000, 9_000, 10_000]
+const FLV_STABLE_PLAYBACK_MS = 30_000
 let _retryCount = 0
 let _livePlayIntent = false
 let _liveRetryInFlight = false
@@ -730,6 +732,12 @@ function scheduleRetry(song: Song, { positionMs, autoplay }: { positionMs: numbe
   if (song.isLive) {
     if (!_livePlayIntent || _retryTimer != null) return
     if (_liveRetryInFlight) { _liveRetryNeeded = true; return }
+    if (_flvPlayback?.songId === song.id && _flvPlayback.playingSince !== undefined) {
+      // A healthy upstream connection can end on a schedule. Back off only
+      // when successive connections fail to sustain playback.
+      if (Date.now() - _flvPlayback.playingSince >= FLV_STABLE_PLAYBACK_MS) _retryCount = 0
+      _flvPlayback.playingSince = undefined
+    }
     // Live playback always rejoins the current edge; it has no saved seek position.
     positionMs = 0
     autoplay = true
@@ -1661,10 +1669,14 @@ audio.on('stateChanged', (e) => {
       usePlayerStore.setState({ isBuffering: true })
       break
     case 'ready':
+      if (_livePlayIntent && _flvPlayback && !_flvPlayback.useHls && getPlatformTarget() === 'web') break
       usePlayerStore.setState({ isBuffering: false })
       break
     case 'playing':
       if (usePlayerStore.getState().currentSong?.isLive && !_livePlayIntent) break
+      if (_flvPlayback && !_flvPlayback.useHls && getPlatformTarget() === 'web') {
+        _flvPlayback.playingSince = Date.now()
+      }
       usePlayerStore.setState({ isPlaying: true, isBuffering: false })
       // Native load/play promises acknowledge commands, not playback. Commit
       // history only when the current source actually starts; retries do not

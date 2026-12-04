@@ -1,4 +1,4 @@
-import { apiPrefix } from '../../../core/config/app-config.js'
+import { apiPrefix, receiveTimeoutMs } from '../../../core/config/app-config.js'
 import {
   defaultPageSize,
   maxPlayHistoryEntries,
@@ -282,7 +282,10 @@ export class SongsApi {
       radio_mode: radioMode,
     }
     if (isVideo !== undefined) body.is_video = isVideo
-    const res = await this.client.post<{ updated?: number }>(`${apiPrefix}/songs/batch-radio-mode`, body)
+    // The server probes four sources at a time with five seconds per source.
+    const probeTimeoutMs = (Math.ceil(ids.length / 4) + 1) * 5_000
+    const options = radioMode === '' ? { receiveTimeoutMs: Math.max(receiveTimeoutMs, probeTimeoutMs) } : undefined
+    const res = await this.client.post<{ updated?: number }>(`${apiPrefix}/songs/batch-radio-mode`, body, options)
     return Number(res.data?.updated ?? 0)
   }
 

@@ -43,8 +43,10 @@ test('batch radio mode sends the selected mode and optional video flag', async (
     method: 'POST',
     body: JSON.stringify({ ids: [1, 2], radio_mode: 'flv', is_video: true }),
   })
-  await api.batchUpdateRadioMode({ ids: [1], radioMode: '' })
-  expect(JSON.parse(transport.mock.calls[1][0].body as string)).toEqual({ ids: [1], radio_mode: '' })
+  const ids = Array.from({ length: 10 }, (_, index) => index + 1)
+  await api.batchUpdateRadioMode({ ids, radioMode: '' })
+  expect(JSON.parse(transport.mock.calls[1][0].body as string)).toEqual({ ids, radio_mode: '' })
+  expect(transport.mock.calls[1][0].timeoutMs).toBe(20_000)
 })
 
 describe('buildSongsQuery (pure)', () => {

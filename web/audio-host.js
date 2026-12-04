@@ -123,7 +123,11 @@
   var videoPrimary = false
   var videoHls = null
   var flvPlayer = null
-  var flvLibrary = null
+  var cancelFlvLibraryLoad = null
+  var flvLibraryAttempts = 0
+  var flvTimeout = null
+  var FLV_START_TIMEOUT_MS = 10000
+  var FLV_STALL_TIMEOUT_MS = 5000
 
   function isFlvUrl(url) {
     return url.split(/[?#]/, 1)[0].toLowerCase().endsWith('/play.flv')
@@ -135,28 +139,34 @@
 
   function loadFlvLibrary() {
     if (window.mpegts) return Promise.resolve(window.mpegts)
-    if (!flvLibrary) {
-      flvLibrary = new Promise(function (resolve, reject) {
-        var script = document.createElement('script')
-        script.src = new URL('./mpegts.js', document.baseURI).href
-        script.onload = function () { resolve(window.mpegts) }
-        script.onerror = function () {
-          script.remove()
-          reject(new Error('Could not load the HTTP-FLV player'))
-        }
-        document.head.appendChild(script)
-      }).catch(function (error) {
-        flvLibrary = null
-        throw error
-      })
-    }
-    return flvLibrary
+    return new Promise(function (resolve, reject) {
+      var script = document.createElement('script')
+      var url = new URL('./mpegts.js', document.baseURI)
+      // A fresh URL also bypasses a pending browser fetch for the old script.
+      if (flvLibraryAttempts++ > 0) url.searchParams.set('retry', String(flvLibraryAttempts))
+      script.src = url.href
+      var settled = false
+      function finish(error) {
+        if (settled) return
+        settled = true
+        cancelFlvLibraryLoad = null
+        script.onload = null
+        script.onerror = null
+        script.remove()
+        if (error) reject(error)
+        else resolve(window.mpegts)
+      }
+      script.onload = function () { finish() }
+      script.onerror = function () { finish(new Error('Could not load the HTTP-FLV player')) }
+      cancelFlvLibraryLoad = function () { finish(new Error('HTTP-FLV player load canceled')) }
+      document.head.appendChild(script)
+    })
   }
 
   function failFlv(generation, code, message) {
-    if (generation !== sourceGeneration) return
+    if (generation !== sourceGeneration || !videoPrimary) return
     pendingSourceLoad = null
-    releaseVideoSurface()
+    releaseVideoSurface(code === 'flv_stream_error')
     emitState(STATE_ERROR)
     emitError(code, message)
   }
@@ -177,8 +187,12 @@
     video.disableRemotePlayback = true
     video.volume = volume
     video.playbackRate = speed
+    flvTimeout = setTimeout(function () {
+      flvTimeout = null
+      failFlv(generation, 'flv_stream_error', 'HTTP-FLV stream did not start')
+    }, FLV_START_TIMEOUT_MS)
     loadFlvLibrary().then(function (mpegts) {
-      if (generation !== sourceGeneration) return
+      if (generation !== sourceGeneration || !videoPrimary) return
       if (!mpegts || !mpegts.getFeatureList().mseLivePlayback) {
         failFlvSupport(generation)
         return
@@ -211,9 +225,17 @@
     return videoPrimary ? video : audio
   }
 
-  function releaseVideoSurface() {
-    videoOpen = false
+  function clearFlvTimeout() {
+    if (flvTimeout === null) return
+    clearTimeout(flvTimeout)
+    flvTimeout = null
+  }
+
+  function releaseVideoSurface(keepOpen) {
+    clearFlvTimeout()
     videoPrimary = false
+    if (cancelFlvLibraryLoad) cancelFlvLibraryLoad()
+    if (!keepOpen) videoOpen = false
     if (flvPlayer) {
       var player = flvPlayer
       flvPlayer = null
@@ -254,11 +276,13 @@
   }
 
   function openVideoStream() {
-    if (videoPrimary && isFlvUrl(audioSrcUrl)) {
-      if (video.readyState >= 1 && !video.videoWidth) return Promise.resolve('{"result":"noTrack"}')
+    if (isFlvUrl(audioSrcUrl)) {
+      if (videoPrimary && video.readyState >= 1 && !video.videoWidth) return Promise.resolve('{"result":"noTrack"}')
       videoOpen = true
-      video.style.display = 'block'
-      emitVideoSize()
+      if (videoPrimary) {
+        video.style.display = 'block'
+        emitVideoSize()
+      }
       return Promise.resolve('{"result":"opened"}')
     }
     return new Promise(function (resolve) {
@@ -855,6 +879,7 @@
   video.addEventListener('loadedmetadata', function () {
     if (!videoPrimary) return
     if (pendingSourceLoad && isFlvUrl(audioSrcUrl)) {
+      clearFlvTimeout()
       finishSourceLoad(video)
       return
     }
@@ -869,11 +894,24 @@
 
   video.addEventListener('playing', function () {
     if (!videoPrimary || !isFlvUrl(audioSrcUrl)) return
+    clearFlvTimeout()
     emitState(STATE_PLAYING)
+  })
+
+  video.addEventListener('waiting', function () {
+    if (!videoPrimary || !isFlvUrl(audioSrcUrl) || (state !== STATE_PLAYING && state !== STATE_READY) || video.paused) return
+    var generation = sourceGeneration
+    emitState(STATE_LOADING)
+    flvTimeout = setTimeout(function () {
+      flvTimeout = null
+      if (generation !== sourceGeneration || !videoPrimary || video.paused || video.ended || video.readyState >= video.HAVE_FUTURE_DATA) return
+      failFlv(generation, 'flv_stream_error', 'HTTP-FLV playback stalled')
+    }, FLV_STALL_TIMEOUT_MS)
   })
 
   video.addEventListener('pause', function () {
     if (!videoPrimary) return
+    clearFlvTimeout()
     if (!video.ended) {
       syncMediaProgress(video)
       emitState(STATE_PAUSED)
@@ -882,6 +920,7 @@
 
   video.addEventListener('ended', function () {
     if (!videoPrimary) return
+    clearFlvTimeout()
     emitProgress(video)
     emitState(STATE_COMPLETED)
   })
@@ -913,7 +952,7 @@
       lastProgressAt = -Infinity
       var keepFlvOpen = videoOpen && isFlvUrl(url || '') && url === audioSrcUrl
       ++sourceGeneration
-      if (videoPrimary) {
+      if (videoPrimary || videoOpen) {
         releaseVideoSurface()
       }
       cleanupHls()
@@ -978,11 +1017,9 @@
         return
       }
       if (videoPrimary && isFlvUrl(audioSrcUrl)) {
-        var wasOpen = videoOpen
         ++sourceGeneration
         pendingSourceLoad = null
-        releaseVideoSurface()
-        videoOpen = wasOpen
+        releaseVideoSurface(true)
         emitState(STATE_PAUSED)
         return
       }
@@ -997,7 +1034,7 @@
     stop: function () {
       ++sourceGeneration
       pendingSourceLoad = null
-      videoPrimary && releaseVideoSurface()
+      if (videoPrimary || videoOpen) releaseVideoSurface()
       audio.pause()
       audio.currentTime = 0
       audio.src = ''
@@ -1085,7 +1122,7 @@
       progressIntervalMs = PROGRESS_INTERVAL_MS
       ++sourceGeneration
       pendingSourceLoad = null
-      if (videoPrimary) releaseVideoSurface()
+      if (videoPrimary || videoOpen) releaseVideoSurface()
       audioSrcUrl = ''
       cleanupHls()
       audio.pause()

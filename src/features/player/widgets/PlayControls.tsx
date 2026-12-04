@@ -122,7 +122,7 @@ export function PlayControls({ playBtn, playRadius, slot, songId }: PlayControls
           }}
           bindtap={() => usePlayerStore.getState().togglePlay()}
           accessibility-element={true}
-          accessibility-label={isPlaying ? t('common.pause') : t('common.play')}
+          accessibility-label={isBuffering ? t('common.loading') : isPlaying ? t('common.pause') : t('common.play')}
         >
           {isBuffering
             ? (

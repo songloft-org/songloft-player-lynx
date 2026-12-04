@@ -11,6 +11,7 @@ let dom: Dom
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.useRealTimers()
   dom.window.close()
 })
 
@@ -21,7 +22,7 @@ function setup() {
   const elements: HTMLAudioElement[] = []
   const app = document.getElementById('app') as HTMLElement & {
     sendGlobalEvent: (name: string, values: unknown[]) => void
-    onNativeModulesCall: (name: string, data: unknown[], moduleName: string) => void
+    onNativeModulesCall: (name: string, data: unknown[], moduleName: string) => unknown
   }
   const events: { name: string; value: unknown }[] = []
   let clock = 0
@@ -29,6 +30,11 @@ function setup() {
   app.sendGlobalEvent = (name, [value]) => { events.push({ name, value }) }
   vi.spyOn(window.HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
   vi.spyOn(window.HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+  Object.assign(window, { mpegts: {
+    Events: { ERROR: 'error' },
+    getFeatureList: () => ({ mseLivePlayback: true }),
+    createPlayer: () => ({ on() {}, attachMediaElement() {}, load() {}, destroy() {} }),
+  } })
   vm.runInNewContext(script, {
     window, document, navigator: window.navigator, URL,
     Audio: function () {
@@ -38,16 +44,18 @@ function setup() {
     },
     // Simulate a Web wrapper that defers JS intervals while media still plays.
     setInterval: () => 1, clearInterval: () => {},
+    setTimeout, clearTimeout,
   })
   const video = document.querySelector('video')!
   return {
     advance(ms: number) { clock += ms },
     emit(element: HTMLMediaElement, name: string) { element.dispatchEvent(new window.Event(name)) },
     slowProgress() { app.onNativeModulesCall('slowProgressUpdates', [], 'SongloftAudio') },
-    load() {
-      app.onNativeModulesCall('load', ['https://music.example/song.mp3', null], 'SongloftAudio')
+    load(url = 'https://music.example/song.mp3') {
+      app.onNativeModulesCall('load', [url, null], 'SongloftAudio')
       return elements.at(-1)!
     },
+    videoAction(name: 'open' | 'close') { return app.onNativeModulesCall(name, [], 'SongloftVideo') },
     events,
     progress() { return events.filter(event => event.name === 'SongloftAudio.progress').at(-1)?.value },
     video,
@@ -144,4 +152,74 @@ test('Web reports indefinite media duration as unknown while position advances',
   audio.currentTime = 4
   host.emit(audio, 'timeupdate')
   expect(host.progress()).toMatchObject({ positionMs: 4000, durationMs: 0 })
+})
+
+test('Web FLV reports buffering and reconnects a media stall that does not recover', async () => {
+  vi.useFakeTimers()
+  const host = setup()
+  const flv = 'https://music.example/api/v1/songs/1/play.flv'
+  host.load(flv)
+  await vi.advanceTimersByTimeAsync(0)
+  const { video, events } = host
+  Object.defineProperty(video, 'paused', { configurable: true, value: false })
+  host.emit(video, 'loadedmetadata')
+  host.emit(video, 'playing')
+  host.emit(video, 'waiting')
+  expect(events.at(-1)).toMatchObject({ name: 'SongloftAudio.stateChanged', value: { state: 'loading' } })
+
+  await vi.advanceTimersByTimeAsync(2000)
+  host.emit(video, 'playing')
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(events.at(-1)).toMatchObject({ value: { state: 'playing' } })
+
+  await host.videoAction('open')
+  expect(video.style.display).toBe('block')
+  host.emit(video, 'waiting')
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(events.at(-1)).toMatchObject({ name: 'SongloftAudio.error', value: { code: 'flv_stream_error' } })
+  host.load(flv)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(video.style.display).toBe('block')
+
+  host.emit(video, 'loadedmetadata')
+  host.emit(video, 'playing')
+  host.emit(video, 'waiting')
+  await vi.advanceTimersByTimeAsync(5000)
+  await host.videoAction('close')
+  host.load(flv)
+  expect(video.style.display).toBe('none')
+})
+
+test('Web FLV gives up waiting for metadata and cancels its timer when replaced', async () => {
+  vi.useFakeTimers()
+  const host = setup()
+  const flv = 'https://music.example/api/v1/songs/1/play.flv'
+  host.load(flv)
+  await vi.advanceTimersByTimeAsync(5000)
+  host.load()
+  await vi.advanceTimersByTimeAsync(10000)
+  expect(host.events.some(event => event.name === 'SongloftAudio.error')).toBe(false)
+
+  const window = dom.window as Window & { mpegts?: { createPlayer: () => unknown } }
+  const mpegts = window.mpegts!
+  const createPlayer = vi.spyOn(mpegts, 'createPlayer')
+  delete window.mpegts
+  // Let the second attempt wait on the library, as on a cold page.
+  host.load(flv)
+  const oldScript = window.document.querySelector('script[src*="mpegts.js"]') as HTMLScriptElement
+  expect(oldScript).not.toBeNull()
+  await vi.advanceTimersByTimeAsync(10000)
+  expect(host.events.at(-1)).toMatchObject({ name: 'SongloftAudio.error', value: { code: 'flv_stream_error' } })
+  expect(oldScript.isConnected).toBe(false)
+  host.load(flv)
+  const newScript = window.document.querySelector('script[src*="mpegts.js"]') as HTMLScriptElement
+  expect(newScript).not.toBeNull()
+  expect(newScript.src).not.toBe(oldScript.src)
+  window.mpegts = mpegts
+  oldScript.dispatchEvent(new dom.window.Event('load'))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(createPlayer).not.toHaveBeenCalled()
+  newScript.dispatchEvent(new dom.window.Event('load'))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(createPlayer).toHaveBeenCalledTimes(1)
 })
