@@ -79,6 +79,21 @@ async function renderPage(props: { onOpenLicenses?: () => void } = {}) {
   return getQueriesForElement(elementTree.root!)
 }
 
+test('retries a failed backend update check from About', async () => {
+  get.mockRejectedValueOnce(new Error('Backend update check failed'))
+  const { getByTestId, queryByText } = await renderPage()
+  expect(queryByText('Backend update check failed')).toBeInTheDocument()
+  expect(queryByText('2.1.0')).not.toBeInTheDocument()
+
+  await act(async () => { fireEvent.tap(getByTestId('upgrade-check-retry')) })
+
+  await vi.waitFor(() => {
+    expect(queryByText('Backend update check failed')).not.toBeInTheDocument()
+    expect(queryByText('2.1.0')).toBeInTheDocument()
+  })
+  expect(get.mock.calls.filter(([url]) => url.endsWith('/upgrade/check'))).toHaveLength(2)
+})
+
 // ── About rows ───────────────────────────────────────────────────────────────
 
 test('shows the client version and the backend version once it resolves', async () => {

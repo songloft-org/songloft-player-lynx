@@ -2,12 +2,16 @@ import { apiPrefix } from '../../../core/config/app-config.js'
 import { ApiError, type HttpClient, type RequestOptions } from '../../../core/network/http-client.js'
 import { coerceLogLevel, type LogLevel } from '../domain/log-level.js'
 import type { ProxySettings } from '../domain/proxy-model.js'
+import type { ReleaseChannel } from '../../../core/updater/release-resolver.js'
 import { parseTabConfig, type TabConfig } from '../../jsplugin/data/tab-config.js'
 import {
   parseUpgradeCheck,
   type UpgradeChannel,
   type UpgradeCheck,
 } from '../domain/upgrade-model.js'
+
+// The server can spend up to 12 seconds each on the configured mirror and GitHub.
+const releaseCheckTimeoutMs = 26_000
 
 /**
  * Settings backend API (Diagnostics slice only — batch 15). Mirrors the
@@ -76,8 +80,20 @@ export class SettingsApi {
   }
 
   async checkUpgrade(): Promise<UpgradeCheck> {
-    const res = await this.client.get<unknown>(`${apiPrefix}/upgrade/check`)
+    const res = await this.client.get<unknown>(`${apiPrefix}/upgrade/check`, { receiveTimeoutMs: releaseCheckTimeoutMs })
     return parseUpgradeCheck(res.data)
+  }
+
+  async getWebUpdateManifest(channel: ReleaseChannel): Promise<unknown> {
+    try {
+      const res = await this.client.get<unknown>(`${apiPrefix}/upgrade/web-client?channel=${channel}`, {
+        receiveTimeoutMs: releaseCheckTimeoutMs,
+      })
+      return res.data
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) throw new Error('release_unpublished')
+      throw error
+    }
   }
 
   async startUpgrade(channel: UpgradeChannel): Promise<void> {

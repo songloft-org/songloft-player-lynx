@@ -1,13 +1,16 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-const mocks = vi.hoisted(() => ({ state: vi.fn(), inspect: vi.fn(), resolve: vi.fn(), metadata: true, native: true, web: false }))
+const mocks = vi.hoisted(() => ({ state: vi.fn(), inspect: vi.fn(), resolve: vi.fn(), webManifest: vi.fn(), metadata: true, native: true, web: false }))
 vi.mock('../native-updater.js', () => ({ getUpdateState: mocks.state, inspectUpdateManifest: mocks.inspect,
   nativeUpdaterAvailable: () => mocks.native, nativeUpdateMetadataAvailable: () => mocks.metadata }))
 vi.mock('../update-metadata.js', () => ({ clientReleaseResolver: { resolve: mocks.resolve } }))
 vi.mock('../../../native/web-platform.js', () => ({ isWebPlatform: () => mocks.web }))
+vi.mock('../../../features/settings/api/index.js', () => ({ getSettingsApi: () => ({ getWebUpdateManifest: mocks.webManifest }) }))
+import { appConfig } from '../../config/app-config.js'
+import { clientBuild } from '../../config/constants.js'
 import { checkClientUpdate } from '../client-updates.js'
-import { RELEASE_REPOSITORY } from '../release-resolver.js'
+import { RELEASE_REPOSITORY, releaseAsset } from '../release-resolver.js'
 
 const vector = JSON.parse(readFileSync(resolve(__dirname, '../../../../updates/fixtures/signature-v1.json'), 'utf8'))
 const manifest = JSON.parse(vector.raw_manifest)
@@ -19,7 +22,29 @@ function candidate() {
 function state() { return { host: { ...vector.native_host, platform: 'android', engine: '4.0.0', trusted_key_ids: [vector.trusted_key.key_id] },
   running: { ...manifest, git_commit: '1111111' } } }
 beforeEach(() => { mocks.state.mockResolvedValue(state()); mocks.resolve.mockResolvedValue(candidate()); mocks.inspect.mockResolvedValue(manifest) })
-afterEach(() => { vi.resetAllMocks(); mocks.metadata = true; mocks.native = true; mocks.web = false })
+afterEach(() => { vi.resetAllMocks(); vi.restoreAllMocks(); mocks.metadata = true; mocks.native = true; mocks.web = false })
+
+test('embedded Web checks its own channel through Songloft and offers the listed Web package', async () => {
+  mocks.web = true
+  vi.spyOn(appConfig, 'isEmbedded', 'get').mockReturnValue(true)
+  mocks.resolve.mockRejectedValue(new Error('release_rate_limited'))
+  const asset = { name: 'songloft-lynx-web-embedded.tar.gz', size: 123, sha256: 'a'.repeat(64) }
+  const remote = { ...clientBuild, build_time: '2026-12-04T12:34:00.000Z', assets: [asset], bundle_update: null }
+  mocks.webManifest.mockResolvedValue(remote)
+
+  const result = await checkClientUpdate({ proxy: '', force: true })
+  expect(mocks.webManifest).toHaveBeenCalledExactlyOnceWith(clientBuild.channel)
+  expect(mocks.resolve).not.toHaveBeenCalled()
+  expect(result).toMatchObject({ bundleURL: null, comparison: 'unknown' })
+  expect(releaseAsset(result.candidate, asset.name)?.browser_download_url)
+    .toBe(`${RELEASE_REPOSITORY}/releases/download/${clientBuild.release_tag}/${asset.name}`)
+  expect(releaseAsset(result.candidate, 'songloft-lynx-web-standalone.tar.gz')).toBeNull()
+
+  mocks.webManifest.mockResolvedValue({ ...remote, channel: 'stable', release_tag: 'v2.13.14', version: '2.13.14' })
+  await expect(checkClientUpdate({ proxy: '' })).rejects.toThrow('invalid_release')
+  mocks.webManifest.mockResolvedValue({ ...remote, assets: [] })
+  await expect(checkClientUpdate({ proxy: '' })).rejects.toThrow('release_missing_asset')
+})
 test('dev resolves its immutable shell channel and offers a bundle only after the native raw signature inspection', async () => {
   const result = await checkClientUpdate({ proxy: 'https://proxy.example' })
   expect(result.comparison).toBe('newer')
@@ -64,6 +89,8 @@ test('an older shell cannot use business fetch as a fallback; Web always offers 
   await expect(checkClientUpdate({ proxy: '' })).rejects.toThrow('metadata_unavailable')
   expect(mocks.resolve).not.toHaveBeenCalled()
   mocks.web = true
+  vi.spyOn(appConfig, 'isEmbedded', 'get').mockReturnValue(false)
   expect((await checkClientUpdate({ proxy: '' })).bundleURL).toBeNull()
+  expect(mocks.webManifest).not.toHaveBeenCalled()
   expect(mocks.inspect).not.toHaveBeenCalled()
 })

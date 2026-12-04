@@ -1,5 +1,9 @@
 # Lynx Client Development Lessons
 
+### Embedded Web can check for updates directly from release attachments
+
+- The v2.13.14 full Docker build in [songloft-org/songloft#613](https://github.com/songloft-org/songloft/issues/613) showed a rate-limit error in About when Docker Chromium received a simulated GitHub Releases REST 429. Embedded Web reads the fixed channel's release attachment through the same-origin API, then validates the manifest and deployment package. Regression tests also cover a manifest from the other channel and a missing deployment package. Seen 1× (2026-12-04). [Verification](docs/project/progress.md#issue-613-web-update)
+
 ### Verify file contents when testing Android WebView file inputs
 
 - In the previous XElement 4.2.0 Android host, tapping a file input immediately emitted a cancel event. After adding a system picker through the existing service hook, the Android 14 emulator could return user-selected documents through transient URI grants with general file and content access disabled. The installed plugin reported selected names and contents, including multiple selection and reopening after cancellation. Seen 1× (2026-12-04). [Verification](docs/project/progress.md#issue-615-android-plugin-file-picker)

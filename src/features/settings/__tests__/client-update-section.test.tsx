@@ -25,7 +25,8 @@ import type { ClientUpdateCheck } from '../../../core/updater/client-updates.js'
 const vector = JSON.parse(readFileSync(resolve(__dirname, '../../../../updates/fixtures/signature-v1.json'), 'utf8'))
 const manifest = JSON.parse(vector.raw_manifest)
 const state = () => ({ host: { ...vector.native_host, platform: 'android' }, running: { ...manifest, kind: 'builtin', git_commit: '1111111' }, pending: null, active: null })
-const result = (): ClientUpdateCheck => ({
+type ReleaseCheckFixture = ClientUpdateCheck & { candidate: { release: NonNullable<ClientUpdateCheck['candidate']['release']> } }
+const result = (): ReleaseCheckFixture => ({
   comparison: 'newer', bundleReason: 'compatible', bundleURL: 'https://example.com/bundle',
   candidate: {
     manifest, rawManifest: vector.raw_manifest, signature: JSON.stringify(vector.envelope), proxy: '',

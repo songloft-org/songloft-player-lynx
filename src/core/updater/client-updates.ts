@@ -1,9 +1,11 @@
+import { appConfig } from '../config/app-config.js'
 import { clientBuild } from '../config/constants.js'
+import { getSettingsApi } from '../../features/settings/api/index.js'
 import { isWebPlatform } from '../../native/web-platform.js'
 import { getPlatformCapabilities } from '../../native/platform-capabilities.js'
-import { bundleCompatibility, type BuildIdentity } from './update-contract.js'
+import { bundleCompatibility, parseReleaseManifest, type BuildIdentity, type ReleaseManifest } from './update-contract.js'
 import { getUpdateState, inspectUpdateManifest, nativeUpdateMetadataAvailable, nativeUpdaterAvailable, type UpdateState } from './native-updater.js'
-import { compareRelease, releaseAsset, withGithubProxy, type ReleaseCandidate, type VersionComparison } from './release-resolver.js'
+import { compareRelease, EMBEDDED_WEB_PACKAGE, releaseAsset, withGithubProxy, type ReleaseCandidate, type VersionComparison } from './release-resolver.js'
 import { clientReleaseResolver } from './update-metadata.js'
 
 export interface ClientUpdateCheck {
@@ -21,6 +23,20 @@ export async function checkClientUpdate(input: { proxy: string; force?: boolean 
   const state = nativeUpdaterAvailable() && !isWebPlatform() ? await getUpdateState() : null
   const current = updateIdentity(state)
   if (current.channel === 'preview') throw new Error('update_channel_unsupported')
+  if (isWebPlatform() && appConfig.isEmbedded) {
+    const payload = await getSettingsApi().getWebUpdateManifest(current.channel)
+    let manifest: ReleaseManifest
+    try { manifest = parseReleaseManifest(payload) }
+    catch { throw new Error('invalid_release') }
+    if (manifest.channel !== current.channel) throw new Error('invalid_release')
+    if (!manifest.assets.some(asset => asset.name === EMBEDDED_WEB_PACKAGE)) throw new Error('release_missing_asset')
+    return {
+      candidate: { manifest, rawManifest: '', signature: null, release: null, proxy },
+      comparison: compareRelease(current, manifest),
+      bundleURL: null,
+      bundleReason: 'unavailable',
+    }
+  }
   if (!isWebPlatform() && !nativeUpdateMetadataAvailable()) throw new Error('metadata_unavailable')
   for (let attempt = 0; attempt < 2; attempt++) {
     const request = { channel: current.channel, proxy, force: !!input.force || attempt > 0,

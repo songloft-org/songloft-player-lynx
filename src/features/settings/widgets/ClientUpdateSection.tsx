@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { appConfig } from '../../../core/config/app-config.js'
 import { updateIdentity } from '../../../core/updater/client-updates.js'
 import { nativeUpdateMetadataAvailable, nativeUpdaterAvailable } from '../../../core/updater/native-updater.js'
-import { releaseAsset, releasePage, withGithubProxy } from '../../../core/updater/release-resolver.js'
+import { EMBEDDED_WEB_PACKAGE, releaseAsset, releasePage, withGithubProxy } from '../../../core/updater/release-resolver.js'
 import { cancelClientBundle, checkClientRelease, downloadClientBundle, refreshUpdateSession, restoreClientBuiltin, updateSession } from '../../../core/updater/update-session.js'
 import { automaticUpdatePolicy } from '../../../core/updater/automatic-update-policy.js'
 import { getPlatformTarget } from '../../../native/platform-target.js'
@@ -75,11 +75,15 @@ function SharedClientUpdateSection() {
   const openPackage = () => {
     const platform = getPlatformTarget()
     const bundled = getPlatformCapabilities().bundleMode
-    const assetName = web ? `songloft-lynx-web-${appConfig.isEmbedded ? 'embedded' : 'standalone'}.tar.gz`
+    const assetName = web ? (appConfig.isEmbedded ? EMBEDDED_WEB_PACKAGE : 'songloft-lynx-web-standalone.tar.gz')
       : platform === 'android' ? `songloft-lynx-${bundled ? 'bundled-' : ''}android.apk` : platform === 'ios' ? `songloft-lynx-${bundled ? 'bundled-' : ''}ios-nosign.ipa`
         : platform === 'harmony' ? 'songloft-lynx-harmony.hap' : null
     const asset = check?.comparison === 'newer' && assetName ? releaseAsset(check.candidate, assetName) : null
-    const address = asset && check ? withGithubProxy(asset.browser_download_url, check.candidate.proxy) : page
+    let address = asset?.browser_download_url ?? page
+    if (asset && check) {
+      try { address = withGithubProxy(asset.browser_download_url, check.candidate.proxy) }
+      catch { /* The saved prefix can be valid on the server only. */ }
+    }
     if (address) openURL(address)
   }
   const restore = () => {
@@ -109,8 +113,8 @@ function SharedClientUpdateSection() {
         <>
           <SettingsRow title={check.comparison === 'newer' ? t('clientUpdate.available') : check.comparison === 'current'
             ? t('clientUpdate.current') : t('clientUpdate.unknown')}
-            subtitle={`${check.candidate.manifest.version} · ${check.candidate.manifest.git_commit} · ${check.candidate.release.published_at}`} />
-          {check.candidate.release.body ? <Markdown className='client-update__release-notes' content={check.candidate.release.body.slice(0, 16000)} /> : null}
+            subtitle={`${check.candidate.manifest.version} · ${check.candidate.manifest.git_commit} · ${check.candidate.release?.published_at ?? check.candidate.manifest.build_time}`} />
+          {check.candidate.release?.body ? <Markdown className='client-update__release-notes' content={check.candidate.release.body.slice(0, 16000)} /> : null}
           {check.comparison === 'newer' && check.bundleURL && !pending && !session.restored ? <SettingsRow icon='download'
             title={t('clientUpdate.downloadBundle')} subtitle={t('clientUpdate.coldStart')} disabled={busy}
             onTap={() => { void downloadClientBundle(check) }} testId='client-update-download' /> : null}

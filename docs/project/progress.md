@@ -1,5 +1,21 @@
 # 进展与交接（PROGRESS）
 
+<a id="issue-613-web-update"></a>
+
+## 2026-12-04 · #613 内嵌 Web 更新检查 / Embedded Web update checks
+
+关于页的内嵌 Web 客户端检查通过同源 API 读取固定 Lynx 发布仓库的 `version.json`，校验当前通道和内嵌部署包。后端检查独立显示结果，失败时可在原页面重试。 [songloft-org/songloft#613](https://github.com/songloft-org/songloft/issues/613)
+
+About checks the embedded Web client through a same-origin API that reads `version.json` from the fixed Lynx release repository. It verifies the current channel and the embedded deployment package. The backend check shows its own result and offers an in-place retry after a failure. [songloft-org/songloft#613](https://github.com/songloft-org/songloft/issues/613)
+
+本地验证基于主仓库 `b8cb2e43` 和 Lynx `15355987`，Linux amd64、Go 1.26.0、Node 22.17.1、Docker Chromium 121。正式发布的 v2.13.14 完整版容器收到模拟 GitHub REST 429，实际点击关于页后显示限流。旧代码下，两个定向回归分别在限流和缺失后端重试入口处失败。候选未提交源码差异的 SHA-256 前缀为后端生产代码 `83f86959fdc4` 和 Lynx `f039c594c35a`。`pnpm exec tsc -b`、`pnpm run build` 的 Lynx/Web 双产物、`pnpm test` 的 4,058 项和 `pnpm run test:release` 的 95 项均通过。`go test ./...`、`go test -tags lite ./...` 和 `go vet -tags lite ./...` 通过，三个发布清单回归通过 race 检查。
+
+Local verification used backend baseline `b8cb2e43` and Lynx baseline `15355987` on Linux amd64 with Go 1.26.0, Node 22.17.1, and Docker Chromium 121. Clicking the About control in the published v2.13.14 full Docker image showed the simulated GitHub REST 429. Two focused regressions failed on the old code at the rate limit and the missing backend retry control, respectively. SHA-256 prefixes for the uncommitted diffs were `83f86959fdc4` for backend production code and `f039c594c35a` for Lynx source. `pnpm exec tsc -b`, both bundle targets in `pnpm run build`, 4,058 cases in `pnpm test`, and 95 checks in `pnpm run test:release` passed. `go test ./...`, `go test -tags lite ./...`, and `go vet -tags lite ./...` passed, as did three release manifest regressions under the Go race detector.
+
+用候选的 Go 全量二进制和内嵌 Web 产物在同一 Docker 镜像中启动，部署在 `/music/`。正式版和 dev 的实际发布附件均通过同源接口返回 200，接口对无登录请求返回 401，对无效通道返回 400。Chromium 保持同一 429 拦截规则，按下客户端检查后只访问同源清单，显示正式通道没有更新。截断后端清单连接使自动检查返回 500，点击后端重试后返回 200 并显示 2.13.14 已是最新，客户端结果仍可见。原生设备、实际在线升级和远程 CI 待验证。
+
+The candidate full Go binary with its embedded Web build ran in the same Docker image under `/music/`. The same-origin endpoint returned HTTP 200 for genuine stable and dev attachments, 401 for an unauthenticated request, and 400 for an unsupported channel. With the same Chromium 429 interception rule in place, the client check used the same-origin manifest and reported no newer stable release. A truncated backend manifest response produced HTTP 500. Clicking the backend retry produced HTTP 200 and showed 2.13.14 as up to date, with the client result still visible. Native devices, an actual online upgrade, and remote CI remain unverified.
+
 <a id="issue-615-android-plugin-file-picker"></a>
 
 ## 2026-12-04 · #615 Android 插件文件选择 / Android plugin file selection

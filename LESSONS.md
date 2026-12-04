@@ -1,5 +1,9 @@
 # Lynx 客户端开发经验
 
+### 内嵌 Web 更新检查可直接读取发布附件
+
+- [songloft-org/songloft#613](https://github.com/songloft-org/songloft/issues/613) 的 v2.13.14 Docker 完整版在 Docker Chromium 中收到模拟 GitHub Releases REST 429，关于页显示限流。内嵌 Web 通过同源接口读取固定通道的发布附件，再校验清单及部署包。回归同时覆盖跨通道和缺少部署包。Seen 1× (2026-12-04)。 [验证记录](docs/project/progress.md#issue-613-web-update)
+
 ### 验证 Android WebView 文件输入时核对文件内容
 
 - XElement 4.2.0 的旧 Android 宿主点击文件输入后立即触发取消事件。通过原服务扩展点安装系统选择器后，Android 14 模拟器在常规文件与内容访问关闭的情况下，仍可借临时 URI 授权把用户所选文档交给网页。验收从真实插件回传文件名和内容，同时覆盖取消后重选及多选。Seen 1× (2026-12-04)。 [验证记录](docs/project/progress.md#issue-615-android-plugin-file-picker)

@@ -2,6 +2,7 @@ import { compareStableVersions, parseReleaseManifest, type BuildIdentity, type R
 
 export const RELEASE_REPOSITORY = 'https://github.com/songloft-org/songloft-player-lynx'
 export const BUNDLE_RELEASE_REPOSITORY = 'https://github.com/songloft-org/songloft'
+export const EMBEDDED_WEB_PACKAGE = 'songloft-lynx-web-embedded.tar.gz'
 const RELEASE_API = 'https://api.github.com/repos/songloft-org/songloft-player-lynx/releases'
 const BUNDLE_RELEASE_API = 'https://api.github.com/repos/songloft-org/songloft/releases'
 export type ReleaseChannel = 'dev' | 'stable'
@@ -14,7 +15,7 @@ export interface ReleaseCandidate {
   manifest: ReleaseManifest
   rawManifest: string
   signature: string | null
-  release: Release
+  release: Release | null
   proxy: string
   repository?: string
 }
@@ -78,10 +79,15 @@ function failStatus(status: number): void {
   if (status === 404) throw new Error('release_unpublished')
   if (status < 200 || status >= 300) throw new Error('metadata_failed')
 }
-export function releaseAsset(candidate: ReleaseCandidate, name: string): ReleaseAsset | null {
+export function releaseAsset(candidate: ReleaseCandidate, name: string): Pick<ReleaseAsset, 'name' | 'size' | 'browser_download_url'> | null {
   const listed = candidate.manifest.assets.find(asset => asset.name === name)
+  if (!listed) return null
+  if (!candidate.release) {
+    if (name !== EMBEDDED_WEB_PACKAGE) return null
+    return { name, size: listed.size, browser_download_url: `${RELEASE_REPOSITORY}/releases/download/${candidate.manifest.release_tag}/${name}` }
+  }
   const remote = candidate.release.assets.find(asset => asset.name === name)
-  return listed && remote && listed.size === remote.size && (!remote.digest || remote.digest === `sha256:${listed.sha256}`) ? remote : null
+  return remote && listed.size === remote.size && (!remote.digest || remote.digest === `sha256:${listed.sha256}`) ? remote : null
 }
 /** Cache only public release data. Host identity/compatibility is reevaluated at every check. */
 export class ReleaseResolver {

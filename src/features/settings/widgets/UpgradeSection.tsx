@@ -39,6 +39,7 @@ export function UpgradeSection() {
   const { t } = useTranslation()
 
   const [checking, setChecking] = useState(true)
+  const [checkAttempt, setCheckAttempt] = useState(0)
   const [checkResult, setCheckResult] = useState<UpgradeCheck | null>(null)
   const [upgrading, setUpgrading] = useState(false)
   const [progress, setProgress] = useState<UpgradeProgress | null>(null)
@@ -46,12 +47,20 @@ export function UpgradeSection() {
   const startPending = useRef(false)
 
   useEffect(() => {
+    let cancelled = false
     void getSettingsApi()
       .checkUpgrade()
-      .then(setCheckResult)
-      .catch(e => setError(String(e instanceof Error ? e.message : e)))
-      .finally(() => setChecking(false))
-  }, [])
+      .then(result => { if (!cancelled) setCheckResult(result) })
+      .catch(e => { if (!cancelled) setError(String(e instanceof Error ? e.message : e)) })
+      .finally(() => { if (!cancelled) setChecking(false) })
+    return () => { cancelled = true }
+  }, [checkAttempt])
+
+  const retryCheck = () => {
+    setChecking(true)
+    setError(null)
+    setCheckAttempt(attempt => attempt + 1)
+  }
 
   /**
    * Poll the backend's own upgrade progress.
@@ -124,7 +133,12 @@ export function UpgradeSection() {
       {checking ? (
         <text className='upgrade-page__state'>{t('upgrade.checking')}</text>
       ) : error && !checkResult ? (
-        <text className='upgrade-page__state upgrade-page__state--error'>{error}</text>
+        <>
+          <text className='upgrade-page__state upgrade-page__state--error'>{error}</text>
+          <view className='upgrade-page__btn' bindtap={retryCheck} data-testid='upgrade-check-retry'>
+            <text className='upgrade-page__btn-text'>{t('upgrade.retryCheck')}</text>
+          </view>
+        </>
       ) : checkResult && !checkResult.isDocker ? (
         <text className='upgrade-page__state'>{t('upgrade.dockerOnly')}</text>
       ) : checkResult && !checkResult.hasUpdate && !upgrading ? (

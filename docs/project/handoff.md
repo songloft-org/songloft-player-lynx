@@ -1,5 +1,9 @@
 # 工作交接（2026-10-14）
 
+## 2026-12-04 · #613 内嵌 Web 更新检查
+
+内嵌 Web 经同源 API 检查客户端通道，关于页提供后端检查失败后的重试入口。修复在本地工作树，随服务端和内嵌 Web 一起交付。 [验证记录](progress.md#issue-613-web-update)
+
 ## 2026-12-04 · #615 Android 插件文件选择
 
 Android Lynx 插件网页可以打开系统文档选择器。Android 14 模拟器验证了单选、多选、取消后重选和插件读取文件内容。真机和正式包待复验。 [验证记录](progress.md#issue-615-android-plugin-file-picker)

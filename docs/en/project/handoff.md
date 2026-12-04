@@ -1,5 +1,9 @@
 # Handoff (2026-10-14)
 
+## 2026-12-04 · #613 Embedded Web update checks
+
+Embedded Web checks its client channel through a same-origin API. About offers a retry after a failed backend check. The local fix ships with the backend and embedded Web together. [Verification](../../project/progress.md#issue-613-web-update)
+
 ## 2026-12-04 · #615 Android plugin file selection
 
 HTML plugin pages in the Android Lynx host can open the system document picker. An Android 14 emulator verified single selection, multiple selection, reopening after cancel, and reading the selected contents. Physical devices and the release APK are pending. [Verification](../../project/progress.md#issue-615-android-plugin-file-picker)
