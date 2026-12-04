@@ -1,9 +1,10 @@
 import type { AuthTokens } from '../../models/auth.js'
 import { apiPrefix } from '../config/app-config.js'
-import type {
-  HttpInterceptor,
-  RequestContext,
-  TransportResponse,
+import {
+  ApiError,
+  type HttpInterceptor,
+  type RequestContext,
+  type TransportResponse,
 } from './http-client.js'
 import type { TokenStore } from './token-store.js'
 
@@ -28,8 +29,8 @@ export interface AuthInterceptorOptions {
  * - on 401, performs a **single-flight** token refresh (concurrent 401s share
  *   one `POST /auth/refresh`), then replays the original request with the new
  *   token;
- * - a 401 on the refresh path, or any refresh failure, clears tokens and fires
- *   `onTokenExpired`.
+ * - an unauthorized refresh clears the session. Temporary failures leave the
+ *   stored credentials available for the next request.
  */
 export class AuthInterceptor implements HttpInterceptor {
   private readonly tokens: TokenStore
@@ -99,16 +100,18 @@ export class AuthInterceptor implements HttpInterceptor {
     try {
       const tokens = await this.refresh(refreshToken, assertCurrent)
       assertCurrent?.()
-      if (!tokens) {
-        await this.expire()
-        return false
+      if (!tokens?.accessToken || !tokens.refreshToken) {
+        throw new ApiError(502, 'Invalid token refresh response')
       }
       await this.tokens.saveTokens(tokens)
       return true
-    } catch {
+    } catch (error) {
       assertCurrent?.()
-      await this.expire()
-      return false
+      if (error instanceof ApiError && error.status === 401) {
+        await this.expire()
+        return false
+      }
+      throw error
     }
   }
 

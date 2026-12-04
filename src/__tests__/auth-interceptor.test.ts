@@ -110,6 +110,37 @@ describe('AuthInterceptor', () => {
     expect(await tokens.getRefreshToken()).toBeNull()
   })
 
+  test.each([
+    ['server', 'try again'],
+    ['network', 'offline'],
+    ['malformed response', 'Invalid token refresh response'],
+    ['empty credentials', 'Invalid token refresh response'],
+  ] as const)('keeps credentials after a temporary %s failure and refreshes on the next request', async (failure, message) => {
+    await seedTokens(tokens)
+    const healthy = makeTransport()
+    const onTokenExpired = vi.fn()
+    let failOnce = true
+    const transport: Transport = async req => {
+      if (req.url.endsWith(REFRESH) && failOnce) {
+        failOnce = false
+        if (failure === 'network') throw new Error('offline')
+        if (failure === 'malformed response') return { status: 200, headers: {}, body: '{}' }
+        if (failure === 'empty credentials') {
+          return { status: 200, headers: {}, body: JSON.stringify({ access_token: '', refresh_token: '', expires_in: 3600 }) }
+        }
+        return { status: 500, headers: {}, body: JSON.stringify({ error: 'try again' }) }
+      }
+      return healthy.transport(req)
+    }
+    const { client } = createApiClient({ transport, tokens, onTokenExpired })
+
+    await expect(client.get(SONGS)).rejects.toThrow(message)
+    expect(onTokenExpired).not.toHaveBeenCalled()
+    expect(await tokens.getRefreshToken()).toBe('refresh-1')
+    expect((await client.get(SONGS)).status).toBe(200)
+    expect(await tokens.getAccessToken()).toBe('new-access')
+  })
+
   test('public paths do not get an Authorization header', async () => {
     await seedTokens(tokens)
     const t = makeTransport()

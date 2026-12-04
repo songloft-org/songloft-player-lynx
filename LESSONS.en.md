@@ -1,5 +1,10 @@
 # Lynx Client Development Lessons
 
+### Keep the session when refresh fails temporarily
+
+- [songloft-org/songloft#610](https://github.com/songloft-org/songloft/pull/610) changes refresh transactions and error classification. Client baseline `87b5b681` cleared credentials on every refresh exception. Tests through the real API client and a fake transport verify that a refresh 401 clears credentials, while a 500 or network error preserves them and lets the next request refresh and retry. Seen 1× (2026-12-04).
+- The same review covers 200 responses with malformed bodies or empty credentials. Report both as refresh failures, keep the stored credentials, and let the next request retry.
+
 ### Preserve queue loading and save retry state across player views
 
 - In the queue changes based on `e2779a33`, fetching the rest of a resumed queue could overwrite a reorder, and a failed page could leave an incomplete queue. Disable reordering while loading and label the save action as saving loaded tracks only after a failure.
