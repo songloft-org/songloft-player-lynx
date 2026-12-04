@@ -1,6 +1,7 @@
 import { createStore } from 'zustand/vanilla'
 
 import { appConfig } from '../../../core/config/app-config.js'
+import { ApiError } from '../../../core/network/http-client.js'
 import { getQueryClient } from '../../../lib/query/index.js'
 import type { Playlist } from '../../../models/playlist.js'
 import type { Song } from '../../../models/song.js'
@@ -13,7 +14,10 @@ const batchSize = 500
 type SaveScope = () => boolean
 
 interface QueueSaveDraft {
-  playlist: Playlist
+  name: string
+  type: Playlist['type']
+  requestId: string
+  playlist?: Playlist
   ids: number[]
   originalCount: number
   offset: number
@@ -72,15 +76,24 @@ export async function saveQueuePlaylist(request?: {
       const { name, songs } = request
       const type = songs[0]!.type === 'radio' ? 'radio' : 'normal'
       const ids = Array.from(new Set(songs.map(song => song.id).filter(id => id > 0)))
-      const playlist = await api.createPlaylist({ name, type }, { assertCurrent })
-      assertCurrent()
-      draft = { playlist, ids, originalCount: songs.length, isCurrent, offset: 0, added: 0 }
+      // Some native Lynx realms do not expose the Web Crypto API.
+      const requestId = `queue-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`
+      draft = { name, type, requestId, ids, originalCount: songs.length, isCurrent, offset: 0, added: 0 }
       queuePlaylistSaveStore.setState({ draft })
     }
     if (!draft) return
+    let playlist = draft.playlist
+    if (!playlist) {
+      const { name, type, requestId } = draft
+      playlist = await api.createPlaylist({ name, type, requestId }, { assertCurrent })
+      assertCurrent()
+      if (playlist.id <= 0) throw new Error('Missing created playlist ID')
+      draft = { ...draft, playlist }
+      queuePlaylistSaveStore.setState({ draft })
+    }
     while (draft.offset < draft.ids.length) {
       const batch = draft.ids.slice(draft.offset, draft.offset + batchSize)
-      const { added } = await api.addSongsToPlaylist(draft.playlist.id, batch, { assertCurrent })
+      const { added } = await api.addSongsToPlaylist(playlist.id, batch, { assertCurrent })
       assertCurrent()
       draft = { ...draft, offset: draft.offset + batch.length, added: draft.added + added }
       queuePlaylistSaveStore.setState({ draft })
@@ -89,14 +102,19 @@ export async function saveQueuePlaylist(request?: {
     let added = draft.added
     if (retry) {
       // A lost response may leave some or all of the failed batch already written.
-      const saved = new Set(await api.getPlaylistSongIds(draft.playlist.id, {}, { assertCurrent }))
+      const saved = new Set(await api.getPlaylistSongIds(playlist.id, {}, { assertCurrent }))
       added = draft.ids.filter(id => saved.has(id)).length
     }
     assertCurrent()
     queuePlaylistSaveStore.setState({ draft: null })
-    return { status: 'saved', name: draft.playlist.name, added, skipped: draft.originalCount - added }
-  } catch {
+    return { status: 'saved', name: playlist.name, added, skipped: draft.originalCount - added }
+  } catch (error) {
     if (!isCurrent()) return
+    if (!draft?.playlist && error instanceof ApiError &&
+        error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429) {
+      queuePlaylistSaveStore.setState({ draft: null })
+      return { status: 'failed' }
+    }
     return { status: draft ? 'retry' : 'failed' }
   } finally {
     queuePlaylistSaveStore.setState({ saving: false })

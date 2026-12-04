@@ -55,6 +55,7 @@ export interface AddSongsResult {
 export interface CreatePlaylistParams {
   name: string
   description?: string
+  requestId?: string
   /**
    * Playlist type. Optional here and defaulted to `normal` by
    * `buildCreatePlaylistBody` — see it for why the field cannot be omitted from
@@ -129,6 +130,7 @@ export function buildCreatePlaylistBody(params: CreatePlaylistParams): Record<st
   if (params.description != null && params.description !== '') {
     body.description = params.description
   }
+  if (params.requestId) body.request_id = params.requestId
   return body
 }
 

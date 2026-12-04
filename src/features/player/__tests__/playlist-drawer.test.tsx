@@ -54,7 +54,7 @@ vi.mock('../store/index.js', () => {
 })
 
 const saveApi = vi.hoisted(() => ({
-  createPlaylist: vi.fn(async () => ({ id: 42, name: 'Saved queue' })),
+  createPlaylist: vi.fn(async (_params: { name: string; requestId?: string }) => ({ id: 42, name: 'Saved queue' })),
   addSongsToPlaylist: vi.fn<(id: number, songs: number[]) => Promise<{ added: number }>>(),
   getPlaylistSongIds: vi.fn<() => Promise<number[]>>(),
 }))
@@ -130,6 +130,22 @@ test('retry survives switching drawers and resumes at the failed batch on the sa
   expect(saveApi.addSongsToPlaylist.mock.calls.map(([id, batch]) => [id, batch[0], batch.length]))
     .toEqual([[42, 1, 500], [42, 501, 500], [42, 501, 500], [42, 1001, 1]])
   expect([...persisted]).toEqual(state.playlist.map(track => track.id))
+})
+
+test('retry after the create response is lost sends the same request ID', async () => {
+  saveApi.createPlaylist.mockRejectedValueOnce(new Error('response lost'))
+  saveApi.addSongsToPlaylist.mockResolvedValueOnce({ added: 3 })
+  saveApi.getPlaylistSongIds.mockResolvedValueOnce([1, 2, 3])
+  const initial = await renderDrawer()
+  await act(async () => { fireEvent.tap(initial.getByTestId('queue-save'), {}) })
+  await act(async () => { fireEvent.tap(initial.getByTestId('queue-confirm-fixture'), {}) })
+  const retry = getQueriesForElement(elementTree.root!)
+  expect(await retry.findByText('Retry saving playlist')).toBeInTheDocument()
+  await act(async () => { fireEvent.tap(retry.getByTestId('queue-save'), {}) })
+  expect(await getQueriesForElement(elementTree.root!).findByText('Save queue as playlist')).toBeInTheDocument()
+  const requestIds = saveApi.createPlaylist.mock.calls.map(([params]) => params.requestId)
+  expect(requestIds).toEqual([expect.any(String), requestIds[0]])
+  expect(saveApi.addSongsToPlaylist).toHaveBeenCalledWith(42, [1, 2, 3], expect.anything())
 })
 
 test('30,000 songs mount only a window around the current song (songloft-org/songloft#525)', async () => {
