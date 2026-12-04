@@ -1,5 +1,15 @@
 # 进展与交接（PROGRESS）
 
+<a id="plugin-network-restriction"></a>
+
+## 2026-12-04 · #609 插件出站设置 / Plugin outbound restriction
+
+「设置 → 网络代理」复用私网白名单和现有开关组件。保存开启状态前先写入白名单。旧服务端对新接口返回 HTTP 404 时隐藏开关，代理表单仍能保存。[songloft-org/songloft#609](https://github.com/songloft-org/songloft/issues/609)
+
+Settings → Network Proxy uses the shared private-network allowlist and the existing switch component. Saving an enabled switch writes the allowlist first. An HTTP 404 from an older backend hides the switch and keeps proxy settings editable.
+
+验证 / Verification (Linux x86_64, Node 22.17.1, Lynx `d68aba85`, Songloft `8e76236`, local Lynx source diff SHA-256 `eef4a29313aa5c74eae7bd209b83520f1855c307ded1511306322573f1471a81`). `tsc -b`, the `rspeedy build` Lynx and Web outputs, and all 4,032 tests in `vitest run --maxWorkers=8` passed. Docker Chrome 121.0.6167.85 used the embedded Web build and a temporary Go backend to verify the default off state, enable and reload, disable, and save the private allowlist when the restriction API returned 404. Native devices and remote CI were Not run.
+
 <a id="lynx-pr25-follow-up"></a>
 
 ## 2026-12-03 · PR #25 审核补修 / PR #25 review follow-up

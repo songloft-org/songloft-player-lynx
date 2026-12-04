@@ -11,6 +11,7 @@ import { useSaveProxySettingsMutation } from '../data/proxy-mutations.js'
 import { useProxySettingsQuery } from '../data/proxy-query.js'
 import { SettingsSection } from '../widgets/SettingsSection.js'
 import { SubPageShell } from '../widgets/SubPageShell.js'
+import { SwitchRow } from '../widgets/SwitchRow.js'
 import './ProxySettingsPage.css'
 
 /**
@@ -38,14 +39,16 @@ interface ProxyDraft {
   githubProxy: string
   hlsEnabled: boolean
   allowlistText: string
+  pluginNetworkRestricted?: boolean
 }
 
 export function ProxySettingsPage() {
   const { t } = useTranslation()
-  const { data, isLoading } = useProxySettingsQuery()
+  const { data, isLoading, isError, refetch } = useProxySettingsQuery()
   const saveMutation = useSaveProxySettingsMutation()
 
   const [draft, setDraft] = useState<ProxyDraft | null>(null)
+  const savedRestriction = useRef<boolean | undefined>(undefined)
   const [saved, setSaved] = useState(false)
   const [promptCopied, setPromptCopied] = useState(false)
   const copying = useRef(false)
@@ -73,29 +76,36 @@ export function ProxySettingsPage() {
   // means a later refetch (e.g. the invalidate after save) does not clobber edits.
   useEffect(() => {
     if (data != null && draft == null) {
+      savedRestriction.current = data.pluginNetworkRestricted
       setDraft({
         httpProxy: data.httpProxy,
         githubProxy: data.githubProxy,
         hlsEnabled: data.hlsEnabled,
         allowlistText: data.allowlist.join('\n'),
+        pluginNetworkRestricted: data.pluginNetworkRestricted,
       })
     }
   }, [data, draft])
 
   const save = useCallback(() => {
-    if (draft == null) return
+    if (draft == null || saveMutation.isPending) return
     saveMutation.mutate(
       {
         httpProxy: draft.httpProxy,
         githubProxy: draft.githubProxy,
         hlsEnabled: draft.hlsEnabled,
         allowlist: draft.allowlistText.split('\n').map((s) => s.trim()).filter(Boolean),
+        ...(draft.pluginNetworkRestricted !== savedRestriction.current
+          ? { pluginNetworkRestricted: draft.pluginNetworkRestricted }
+          : {}),
       },
       {
         onSuccess: () => {
+          savedRestriction.current = draft.pluginNetworkRestricted
           setSaved(true)
           setTimeout(() => setSaved(false), 2000)
         },
+        onError: (error) => toast.error(error instanceof Error ? error.message : String(error)),
       },
     )
   }, [draft, saveMutation])
@@ -110,7 +120,13 @@ export function ProxySettingsPage() {
       title={t('proxy.title')}
       backTestId='proxy-back'
     >
-      {isLoading || draft == null
+      {isError && draft == null
+        ? (
+          <view className='proxy-settings__status' bindtap={() => void refetch()}>
+            <text className='proxy-settings__status-text'>{t('common.retry')}</text>
+          </view>
+        )
+        : isLoading || draft == null
         ? (
           <view className='proxy-settings__status'>
             <text className='proxy-settings__status-text'>{t('common.loading')}</text>
@@ -182,6 +198,16 @@ export function ProxySettingsPage() {
                   onInput={(value: string) => patch({ allowlistText: value })}
                 />
               </view>
+              {draft.pluginNetworkRestricted !== undefined && (
+                <SwitchRow
+                  title={t('proxy.pluginRestriction')}
+                  subtitle={t('proxy.pluginRestrictionHelp')}
+                  checked={draft.pluginNetworkRestricted}
+                  onChange={(checked) => patch({ pluginNetworkRestricted: checked })}
+                  disabled={saveMutation.isPending}
+                  testId='plugin-network-restriction'
+                />
+              )}
             </SettingsSection>
 
             <view className='proxy-settings__save-area'>

@@ -12,6 +12,38 @@ function client(transport: Transport) {
   return createPublicClient({ transport, getBaseUrl: () => 'http://api.test' })
 }
 
+test('reads old proxy settings even if the plugin restriction endpoint is missing', async () => {
+  const api = new SettingsApi(client(async ({ url }) => (
+    url.endsWith('/plugin-network-restriction')
+      ? { status: 404, headers: {}, body: '404 page not found' }
+      : { status: 200, headers: {}, body: '{}' }
+  )))
+  const settings = await api.getProxySettings()
+  expect(settings.pluginNetworkRestricted).toBeUndefined()
+  expect(settings.allowlist).toEqual([])
+})
+
+test('saves the shared allowlist before enabling plugin restrictions', async () => {
+  const paths: string[] = []
+  const api = new SettingsApi(client(async ({ url, body }) => {
+    const path = new URL(url).pathname
+    paths.push(path)
+    if (path.endsWith('/plugin-network-restriction')) {
+      expect(JSON.parse(body!)).toEqual({ enabled: true })
+    }
+    return { status: 200, headers: {}, body: '{}' }
+  }))
+  await api.updateProxySettings({
+    httpProxy: '',
+    githubProxy: '',
+    hlsEnabled: false,
+    allowlist: ['127.0.0.1'],
+    pluginNetworkRestricted: true,
+  })
+  expect(paths).toContain(`${apiPrefix}/settings/proxy-private-allowlist`)
+  expect(paths.at(-1)).toBe(`${apiPrefix}/settings/plugin-network-restriction`)
+})
+
 test.each(['stable', 'dev'] as const)(
   'backend %s updates send version_type through the real HTTP client',
   async channel => {

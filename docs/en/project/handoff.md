@@ -1,5 +1,9 @@
 # Handoff (2026-10-14)
 
+## 2026-12-04 · #609 Plugin outbound restriction
+
+Settings → Network Proxy includes the plugin restriction switch next to the shared private-network allowlist. The embedded Web build saved the switch, restored its value after reload, and saved the allowlist against a legacy API. Native device verification is pending. [Verification](../../project/progress.md#plugin-network-restriction)
+
 ## 2026-12-03 · PR #25 review follow-up
 
 PR #25 merged at `00532ecf`. The local follow-up covers karaoke lyric saves, plugin toggles, bulk removal, the cache-task return route, quality switching, and search suggestions. [Verification](../../project/progress.md#lynx-pr25-follow-up)

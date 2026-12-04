@@ -20,6 +20,7 @@ const mockProxyData = {
   githubProxy: 'https://gh.example/',
   hlsEnabled: true,
   allowlist: ['192.168.1.0/24', '10.0.0.1'],
+  pluginNetworkRestricted: false as boolean | undefined,
 }
 const saveMutateSpy = vi.fn()
 
@@ -42,6 +43,11 @@ vi.mock('../data/proxy-query.js', () => ({
 }))
 vi.mock('../data/proxy-mutations.js', () => ({
   useSaveProxySettingsMutation: () => ({ mutate: saveMutateSpy, isPending: false }),
+}))
+vi.mock('../widgets/SwitchRow.js', () => ({
+  SwitchRow: ({ testId, checked, onChange }: { testId?: string; checked: boolean; onChange: (value: boolean) => void }) => (
+    <view data-testid={testId} bindtap={() => onChange(!checked)} />
+  ),
 }))
 
 const { AI_PROMPT, ProxySettingsPage } = await import('../pages/ProxySettingsPage.js')
@@ -79,6 +85,28 @@ test('save PUTs all four settings, splitting the allowlist text into entries', a
     hlsEnabled: mockProxyData.hlsEnabled,
     allowlist: ['192.168.1.0/24', '10.0.0.1'],
   })
+})
+
+test('the plugin switch is saved with the shared allowlist', async () => {
+  const { getByTestId } = await renderPage()
+  await act(async () => { fireEvent.tap(getByTestId('plugin-network-restriction')) })
+  await act(async () => { fireEvent.tap(getByTestId('proxy-save')) })
+  expect(saveMutateSpy.mock.calls[0][0]).toMatchObject({
+    pluginNetworkRestricted: true,
+    allowlist: mockProxyData.allowlist,
+  })
+})
+
+test('a server without the restriction setting can still edit the proxy page', async () => {
+  mockProxyData.pluginNetworkRestricted = undefined
+  try {
+    const { queryByTestId, getByTestId } = await renderPage()
+    expect(queryByTestId('plugin-network-restriction')).not.toBeInTheDocument()
+    await act(async () => { fireEvent.tap(getByTestId('proxy-save')) })
+    expect(saveMutateSpy.mock.calls[0][0]).not.toHaveProperty('pluginNetworkRestricted')
+  } finally {
+    mockProxyData.pluginNetworkRestricted = false
+  }
 })
 
 // ── AI prompt affordance ─────────────────────────────────────────────────────

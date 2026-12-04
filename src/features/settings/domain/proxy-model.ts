@@ -1,5 +1,5 @@
 /**
- * The four proxy-related settings the `ProxySettingsPage` edits, in their API
+ * The proxy-related settings the `ProxySettingsPage` edits, in their API
  * shape.
  *
  * `allowlist` is a `string[]` here (what the backend stores). The page joins it
@@ -13,6 +13,8 @@ export interface ProxySettings {
   githubProxy: string
   /** Whether the server proxies HLS radio streams (`{enabled: boolean}`). */
   hlsEnabled: boolean
-  /** Private-network allowlist for the resource proxy (`{allowlist: string[]}`). */
+  /** Shared private-network allowlist (`{allowlist: string[]}`). */
   allowlist: string[]
+  /** Omitted when unsupported by the server or unchanged in a save request. */
+  pluginNetworkRestricted?: boolean
 }

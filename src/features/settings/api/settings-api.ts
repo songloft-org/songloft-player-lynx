@@ -1,5 +1,5 @@
 import { apiPrefix } from '../../../core/config/app-config.js'
-import type { HttpClient, RequestOptions } from '../../../core/network/http-client.js'
+import { ApiError, type HttpClient, type RequestOptions } from '../../../core/network/http-client.js'
 import { coerceLogLevel, type LogLevel } from '../domain/log-level.js'
 import type { ProxySettings } from '../domain/proxy-model.js'
 import { parseTabConfig, type TabConfig } from '../../jsplugin/data/tab-config.js'
@@ -207,16 +207,13 @@ export class SettingsApi {
   }
 
   // ── Proxy settings (http / github / hls / private-network allowlist) ─────
-  // Four independent backend keys the ProxySettingsPage edits together. Loaded
-  // and saved in parallel; each is a small `{proxy}` / `{enabled}` / `{allowlist}`
-  // body (see the backend `/settings/<name>` convention).
-
   async getProxySettings(): Promise<ProxySettings> {
-    const [http, github, hls, allow] = await Promise.all([
+    const [http, github, hls, allow, pluginNetworkRestricted] = await Promise.all([
       this.client.get<{ proxy?: string }>(`${apiPrefix}/settings/http-proxy`),
       this.client.get<{ proxy?: string }>(`${apiPrefix}/settings/github-proxy`),
       this.client.get<{ enabled?: boolean }>(`${apiPrefix}/settings/hls-proxy`),
       this.client.get<{ allowlist?: string[] }>(`${apiPrefix}/settings/proxy-private-allowlist`),
+      this.getPluginNetworkRestriction(),
     ])
     const allowlist = allow.data?.allowlist
     return {
@@ -224,6 +221,18 @@ export class SettingsApi {
       githubProxy: github.data?.proxy ?? '',
       hlsEnabled: hls.data?.enabled ?? false,
       allowlist: Array.isArray(allowlist) ? allowlist : [],
+      pluginNetworkRestricted,
+    }
+  }
+
+  async getPluginNetworkRestriction(): Promise<boolean | undefined> {
+    try {
+      const res = await this.client.get<{ enabled: boolean }>(`${apiPrefix}/settings/plugin-network-restriction`)
+      if (typeof res.data?.enabled !== 'boolean') throw new Error('Invalid plugin network restriction response')
+      return res.data.enabled
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return undefined
+      throw error
     }
   }
 
@@ -232,20 +241,26 @@ export class SettingsApi {
     return typeof res.data?.proxy === 'string' ? res.data.proxy : ''
   }
 
-  async updateProxySettings(settings: ProxySettings): Promise<void> {
+  async updateProxySettings(settings: ProxySettings, options?: Pick<RequestOptions, 'assertCurrent'>): Promise<void> {
     await Promise.all([
       this.client.put(`${apiPrefix}/settings/http-proxy`, {
         proxy: settings.httpProxy,
-      }),
+      }, options),
       this.client.put(`${apiPrefix}/settings/github-proxy`, {
         proxy: settings.githubProxy,
-      }),
+      }, options),
       this.client.put(`${apiPrefix}/settings/hls-proxy`, {
         enabled: settings.hlsEnabled,
-      }),
+      }, options),
       this.client.put(`${apiPrefix}/settings/proxy-private-allowlist`, {
         allowlist: settings.allowlist,
-      }),
+      }, options),
     ])
+    // Apply the new allowlist before enabling the restriction.
+    if (settings.pluginNetworkRestricted !== undefined) {
+      await this.client.put(`${apiPrefix}/settings/plugin-network-restriction`, {
+        enabled: settings.pluginNetworkRestricted,
+      }, options)
+    }
   }
 }
