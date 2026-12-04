@@ -2,6 +2,50 @@
 
 此文件记录 Songloft Player（Lynx）的版本变更，仅提供中文版本。版本 tag 的 Release 发布成功后，由 CI 根据 Conventional Commits 分类追加记录并提交到 `main`；滚动 dev 记录见 [GitHub Releases](https://github.com/songloft-org/songloft-player-lynx/releases/tag/dev)。
 
+## [v2.13.15] - 2026-12-04
+### :sparkles: 新增功能
+- [`032b43b`](https://github.com/songloft-org/songloft-player-lynx/commit/032b43bdb4d71a1520b3934e48fda677496929b8) - **jsplugin**: 保留移动端已访问的 HTML 插件标签页 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`80fc771`](https://github.com/songloft-org/songloft-player-lynx/commit/80fc7717ee4968f58ddc1b500896cb9a7ed792ca) - **web**: 补充首页与曲库滚动诊断 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`4dddb8b`](https://github.com/songloft-org/songloft-player-lynx/commit/4dddb8bd1c48166f753da2878023b752cd82a268) - **plugin**: 纯音效插件可借用宿主当前播放会话 *(提交者 [@514475844](https://github.com/514475844))*
+- [`e2779a3`](https://github.com/songloft-org/songloft-player-lynx/commit/e2779a33c5121303266dcbd14119508b575d8f27) - **settings**: 接入插件出站限制开关 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`07178b2`](https://github.com/songloft-org/songloft-player-lynx/commit/07178b262a6fa4f5bf57c7a8909bab9f3ce02854) - **player**: 增强队列、复读和歌单视图 *(提交者 [@hanxi](https://github.com/hanxi))*
+
+### :bug: 问题修复
+- [`b551a66`](https://github.com/songloft-org/songloft-player-lynx/commit/b551a669d312d7a1b158064bc1e2ab6fa9bf38f8) - **web**: 修复旧版 WebKit 后台 Worker 启动 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`7531a29`](https://github.com/songloft-org/songloft-player-lynx/commit/7531a29243449584d9f7657bd5befe92cab9e442) - **web**: 补充登录页首屏后交互诊断 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`b4c42b0`](https://github.com/songloft-org/songloft-player-lynx/commit/b4c42b0226d08f52fe6734bbba7e20842cecde3a) - **web**: 在启动诊断中保留 Worker 异常详情 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`e84a30a`](https://github.com/songloft-org/songloft-player-lynx/commit/e84a30addaf91ae52d6315a04511f72f2520510b) - **web**: 补充 Lynx Worker 属性代理诊断 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`0fb94cf`](https://github.com/songloft-org/songloft-player-lynx/commit/0fb94cfe1268d61a38c9041645c994f72d72bab2) - **web**: 修复旧版 WebKit 登录控件注册失败 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`5c0bdb9`](https://github.com/songloft-org/songloft-player-lynx/commit/5c0bdb9f34a7bbe67c9ac00061b937bf6f60b7fb) - **jsplugin**: 从歌词页返回时保留 HTML 插件标签页 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`ae8b82e`](https://github.com/songloft-org/songloft-player-lynx/commit/ae8b82e7a90550cddd45e3f8c2e0d9c5d29b49d4) - **web**: 修复旧版 WebKit 首页布局错乱 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`180f8fe`](https://github.com/songloft-org/songloft-player-lynx/commit/180f8fe77610940de2e3c5443e5ff6d263768242) - **web**: 恢复旧版 WebKit 页面触摸点击 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`b4b2bac`](https://github.com/songloft-org/songloft-player-lynx/commit/b4b2bac3536d4d491aff9d3696cb3c5513c7aa55) - **jsplugin**: 刷新插件商店时读取最新 GitHub 代理 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`3ab92ac`](https://github.com/songloft-org/songloft-player-lynx/commit/3ab92ac4d7aaad9ae47e36bcf37fac59eb8f9699) - **web**: 修复 Lynx 插件升级后加载旧界面 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`2ca8ed9`](https://github.com/songloft-org/songloft-player-lynx/commit/2ca8ed9ef1d87ef56f033fbd51d5717c370edd11) - **web**: 恢复旧版 WebKit 虚拟列表滚动 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`179663c`](https://github.com/songloft-org/songloft-player-lynx/commit/179663c390e826b2a4a41da4882eb00a1fbb70d7) - **audio/ux**: 消除 EQ 开关爆音 + 插件可固定到播放菜单 *(提交者 [@514475844](https://github.com/514475844))*
+- [`a0b16eb`](https://github.com/songloft-org/songloft-player-lynx/commit/a0b16eb7ca18e9726f72d5f73fe77da9f63069d7) - **ux**: 第二轮对标酷狗的 19 项使用逻辑修复 *(提交者 [@514475844](https://github.com/514475844))*
+- [`69a0746`](https://github.com/songloft-org/songloft-player-lynx/commit/69a0746ace8f0a60cc144a8fbbc791aaf9c71afd) - **player**: 修复插件音效切换与播放菜单入口 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`d68aba8`](https://github.com/songloft-org/songloft-player-lynx/commit/d68aba8574b9cbb6c6777d6dbec3af5bf9e46107) - **ux**: 修复 PR 25 的歌词、播放与列表回归 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`ff1cc86`](https://github.com/songloft-org/songloft-player-lynx/commit/ff1cc86f1bd965cafb067efad24d085cbb7b619b) - **auth**: 刷新暂时失败时保留登录凭证 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`1ce1a6f`](https://github.com/songloft-org/songloft-player-lynx/commit/1ce1a6fd9fb6357187d2cd480fb10d82c11aa238) - **web**: 使用文档加载信号启动 Lynx 主线程 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`75ed657`](https://github.com/songloft-org/songloft-player-lynx/commit/75ed657b79a09212d45d120cb34a177c157cfb44) - **ui**: 优化 Lynx 曲库与长歌单滚动 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`1535598`](https://github.com/songloft-org/songloft-player-lynx/commit/15355987827d7fabd14849807bfcd33799daae76) - **android**: 支持插件网页选择文件 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`59e0b70`](https://github.com/songloft-org/songloft-player-lynx/commit/59e0b709cf47b2e6f32db6046b36a179a00795b5) - **web**: 修复内嵌网页的客户端更新检查 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`087b762`](https://github.com/songloft-org/songloft-player-lynx/commit/087b762576f3540519b39640d83e472fca2ef025) - **radio**: 恢复 Web FLV 断流后的全屏播放 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`28ff00d`](https://github.com/songloft-org/songloft-player-lynx/commit/28ff00d95e93b205c4de48bf1bbbb541638d3e37) - **player**: 支持重试播放队列的歌单创建 *(提交者 [@hanxi](https://github.com/hanxi))*
+
+### :white_check_mark: 测试
+- [`1ee9142`](https://github.com/songloft-org/songloft-player-lynx/commit/1ee91426b2104ff8f594f112eded944c28917021) - **settings**: 补音质切换重载的 mock 与断言，修复 CI 失败 *(提交者 [@514475844](https://github.com/514475844))*
+- [`e16abca`](https://github.com/songloft-org/songloft-player-lynx/commit/e16abcab902d6fa6449ec6ec54df800a63ffe1ff) - **player**: 隔离更多菜单的插件查询，修复 PR 合并后 CI *(提交者 [@514475844](https://github.com/514475844))*
+- [`87b5b68`](https://github.com/songloft-org/songloft-player-lynx/commit/87b5b681556a30c38f3bd587acd397e7f65ccaf4) - **harmony**: 覆盖系统媒体跳转事件契约 *(提交者 [@hanxi](https://github.com/hanxi))*
+
+### :memo: 文档更新
+- [`6e36b3a`](https://github.com/songloft-org/songloft-player-lynx/commit/6e36b3a6a797f78ef92ce17e15bf50d89e061513) - **changelog**: 更新 v2.13.14 变更记录 *(提交者 [@github-actions[bot]](https://github.com/apps/github-actions))*
+
+### :wrench: 维护工作
+- [`aae67c5`](https://github.com/songloft-org/songloft-player-lynx/commit/aae67c5d52aedfafa114ffd3faa48d93cbeeeb42) - **release**: 发布 2.13.15 *(提交者 [@hanxi](https://github.com/hanxi))*
+
+
 ## [v2.13.14] - 2026-11-30
 ### :sparkles: 新增功能
 - [`b137f2f`](https://github.com/songloft-org/songloft-player-lynx/commit/b137f2f80c5ed1e96dec556a125cabdb3b9dfd34) - **jsplugin**: 在 GitHub 发现中显示插件图标 *(提交者 [@hanxi](https://github.com/hanxi))*
@@ -909,3 +953,4 @@
 [v2.13.12]: https://github.com/songloft-org/songloft-player-lynx/compare/v2.13.11...v2.13.12
 [v2.13.13]: https://github.com/songloft-org/songloft-player-lynx/compare/v2.13.12...v2.13.13
 [v2.13.14]: https://github.com/songloft-org/songloft-player-lynx/compare/v2.13.13...v2.13.14
+[v2.13.15]: https://github.com/songloft-org/songloft-player-lynx/compare/v2.13.14...v2.13.15
