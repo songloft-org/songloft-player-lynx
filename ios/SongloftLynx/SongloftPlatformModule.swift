@@ -1,4 +1,5 @@
 import UIKit
+import AVKit
 import UniformTypeIdentifiers
 import WebKit
 
@@ -22,6 +23,7 @@ final class SongloftPlatformModule: NSObject, LynxModule {
       "setKeepScreenOn": NSStringFromSelector(#selector(SongloftPlatformModule.setKeepScreenOn(_:))),
       "openURL": NSStringFromSelector(#selector(SongloftPlatformModule.openURL(_:))),
       "openExternalURL": NSStringFromSelector(#selector(SongloftPlatformModule.openExternalURL(_:callback:))),
+      "showAirPlayPicker": NSStringFromSelector(#selector(SongloftPlatformModule.showAirPlayPicker(_:))),
       "getCookies": NSStringFromSelector(#selector(SongloftPlatformModule.getCookies(_:callback:))),
       "pickAndUploadFile": NSStringFromSelector(
         #selector(SongloftPlatformModule.pickAndUploadFile(_:fieldName:mimeType:callback:))
@@ -198,6 +200,42 @@ final class SongloftPlatformModule: NSObject, LynxModule {
     var top = root
     while let presented = top.presentedViewController { top = presented }
     return top
+  }
+
+  @objc func showAirPlayPicker(_ callback: @escaping LynxCallbackBlock) {
+    DispatchQueue.main.async {
+      guard let presenter = Self.topViewController(),
+            presenter.viewIfLoaded?.window?.windowScene?.activationState == .foregroundActive,
+            !presenter.isBeingPresented, !presenter.isBeingDismissed else {
+        callback(["airplay_picker_unavailable"])
+        return
+      }
+
+      let content = UIViewController()
+      content.title = "AirPlay"
+      content.view.backgroundColor = .systemBackground
+      content.navigationItem.rightBarButtonItem = UIBarButtonItem(
+        systemItem: .done,
+        primaryAction: UIAction { [weak content] _ in content?.dismiss(animated: true) }
+      )
+
+      let picker = AVRoutePickerView()
+      picker.tintColor = .label
+      picker.activeTintColor = .systemBlue
+      picker.translatesAutoresizingMaskIntoConstraints = false
+      content.view.addSubview(picker)
+      NSLayoutConstraint.activate([
+        picker.centerXAnchor.constraint(equalTo: content.view.centerXAnchor),
+        picker.centerYAnchor.constraint(equalTo: content.view.safeAreaLayoutGuide.centerYAnchor),
+        picker.widthAnchor.constraint(equalToConstant: 64),
+        picker.heightAnchor.constraint(equalToConstant: 64),
+      ])
+
+      let sheet = UINavigationController(rootViewController: content)
+      sheet.modalPresentationStyle = .pageSheet
+      sheet.sheetPresentationController?.detents = [.medium()]
+      presenter.present(sheet, animated: true) { callback([NSNull()]) }
+    }
   }
 
   // MARK: - Client log file (Lynx port of Flutter's FileLogger)

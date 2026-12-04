@@ -3,6 +3,7 @@ import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import { Swiper, SwiperItem, type SwiperRef } from '@lynx-js/lynx-ui-swiper'
+import type { TouchEvent } from '@lynx-js/types'
 
 import { buildCoverUrl } from '../../../core/network/url-helper.js'
 import type { Song } from '../../../models/song.js'
@@ -51,13 +52,31 @@ function CoverArt({ song, size }: { song: Song, size: number }) {
   const navigate = useNavigate()
   const [pending, setPending] = useState(false)
   const [note, setNote] = useState('')
+  const lastTap = useRef<number | null>(null)
+  const touchStart = useRef<{ x: number; y: number } | null>(null)
 
   const canWatch = canWatchVideo(song)
 
   useEffect(() => {
     setPending(false)
     setNote('')
-  }, [song.id])
+    lastTap.current = null
+  }, [song.id, song.type])
+
+  const onCoverTap = () => {
+    const now = Date.now()
+    if (lastTap.current !== null && now - lastTap.current <= 300) {
+      lastTap.current = null
+      void usePlayerStore.getState().togglePlay().catch(() => {})
+    } else {
+      lastTap.current = now
+    }
+  }
+
+  const onCoverMove = (event: TouchEvent) => {
+    const start = touchStart.current
+    if (start && Math.hypot(event.detail.x - start.x, event.detail.y - start.y) > 8) lastTap.current = null
+  }
 
   const openVideo = async (): Promise<void> => {
     if (usesJsVideoSurface()) {
@@ -97,7 +116,12 @@ function CoverArt({ song, size }: { song: Song, size: number }) {
         * `aspectFill` matches Flutter's `BoxFit.cover`: fill the square and crop,
         * rather than letterbox a non-square cover inside it.
         */}
-      <view className='full-player__cover' style={box}>
+      <view className='full-player__cover' style={box} data-testid='full-player-cover'
+        bindtap={onCoverTap}
+        bindtouchstart={(event: TouchEvent) => { touchStart.current = event.detail }}
+        bindtouchmove={onCoverMove}
+        bindtouchcancel={() => { lastTap.current = null }}
+      >
         {cover
           ? <image className='full-player__cover-img' style={box} src={cover} mode='aspectFill' />
           : (
@@ -110,7 +134,10 @@ function CoverArt({ song, size }: { song: Song, size: number }) {
           ? (
             <view
               className='full-player__video-badge'
-              bindtap={canWatch && !pending ? () => { void openVideo() } : undefined}
+              catchtap={() => {
+                lastTap.current = null
+                if (canWatch && !pending) void openVideo()
+              }}
               data-testid={canWatch ? 'video-fullscreen' : undefined}
             >
               {/* Pill badge: the old "▶" text was too small to read at a glance and

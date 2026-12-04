@@ -95,10 +95,10 @@ const song = {
   updatedAt: '',
 } as never
 
-test('offers song info alongside equalizer and sleep timer when a song is loaded', () => {
+test('offers song info and A–B repeat alongside equalizer and sleep timer', () => {
   render(<PlayerMoreMenu song={song} onOpenSleepTimer={() => {}} timerActive={false} />)
   const keys = (popoverProps.current.items as { key: string }[]).map((i) => i.key)
-  expect(keys).toEqual(['songInfo', 'equalizer', 'sleepTimer'])
+  expect(keys).toEqual(['songInfo', 'abLoop', 'equalizer', 'sleepTimer'])
 })
 
 test('omits song info when nothing is loaded', () => {
@@ -139,7 +139,7 @@ test('unsupported EQ has no menu entry while other playback actions remain', () 
   capability.equalizer = false
   try {
     render(<PlayerMoreMenu song={song} onOpenSleepTimer={() => {}} timerActive={false} />)
-    expect((popoverProps.current.items as { key: string }[]).map(i => i.key)).toEqual(['songInfo', 'sleepTimer'])
+    expect((popoverProps.current.items as { key: string }[]).map(i => i.key)).toEqual(['songInfo', 'abLoop', 'sleepTimer'])
   } finally { capability.equalizer = true }
 })
 
@@ -148,7 +148,7 @@ test('pinned active plugin gets a player menu entry', () => {
   try {
     render(<PlayerMoreMenu song={song} onOpenSleepTimer={() => {}} timerActive={false} />)
     const items = popoverProps.current.items as { key: string; label: string }[]
-    expect(items.map(i => i.key)).toEqual(['songInfo', 'equalizer', 'plugin:audio-fx', 'sleepTimer'])
+    expect(items.map(i => i.key)).toEqual(['songInfo', 'abLoop', 'equalizer', 'plugin:audio-fx', 'sleepTimer'])
     expect(items.find(i => i.key === 'plugin:audio-fx')?.label).toBe('Audio FX')
   } finally { pinned.current = null }
 })
@@ -175,6 +175,6 @@ test('a pinned plugin that is no longer installed stays out of the menu', () => 
   try {
     render(<PlayerMoreMenu song={song} onOpenSleepTimer={() => {}} timerActive={false} />)
     expect((popoverProps.current.items as { key: string }[]).map(i => i.key))
-      .toEqual(['songInfo', 'equalizer', 'sleepTimer'])
+      .toEqual(['songInfo', 'abLoop', 'equalizer', 'sleepTimer'])
   } finally { pinned.current = null }
 })

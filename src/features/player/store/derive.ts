@@ -4,6 +4,11 @@ import { hasNextForMode, hasPrevForMode, type PlayMode } from '../domain/play-mo
 import type { PlaybackContext } from '../domain/playback-context.js'
 import type { SleepTimerStatus } from '../domain/sleep-timer.js'
 
+export interface AbLoop {
+  startMs: number
+  endMs?: number
+}
+
 /**
  * Player state **data** shape (no actions), ported from the Flutter
  * `PlayerState`. Times are in **milliseconds**; `volume` is `0..100`. The store
@@ -30,6 +35,7 @@ export interface PlayerData {
   showFullPlayer: boolean
   showPlaylistDrawer: boolean
   sleepTimer?: SleepTimerStatus
+  abLoop?: AbLoop
   /** Volume before muting, for restore on unmute. */
   previousVolume?: number
   errorMessage?: string
@@ -64,6 +70,10 @@ export function hasSong(s: PlayerData): boolean {
 
 export function canSeekBy(s: PlayerData): boolean {
   return s.currentSong != null && !s.currentSong.isLive && s.duration > 0
+}
+
+export function canLoopSegment(s: PlayerData): boolean {
+  return canSeekBy(s) && s.currentSong?.type !== 'radio' && !s.currentSong?.isVideo
 }
 
 export function hasNext(s: PlayerData): boolean {

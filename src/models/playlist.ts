@@ -25,6 +25,7 @@ export const playlistSchema = z
     cover_url: z.string().nullish().catch(undefined),
     labels: z.array(z.string()).catch([]),
     song_count: z.coerce.number().catch(0),
+    total_duration: z.number().positive().optional().catch(undefined),
     // Number of network songs (`songs.type = 'remote'`) the playlist holds; > 0
     // means it is a "network playlist". Only the *list* endpoint fills this —
     // `GET /playlists/{id}` always sends 0 (songloft-org/songloft#445).
@@ -47,6 +48,7 @@ export const playlistSchema = z
     coverUrl: p.cover_url ?? undefined,
     labels: p.labels,
     songCount: p.song_count,
+    ...(p.total_duration === undefined ? {} : { totalDuration: p.total_duration }),
     remoteCount: p.remote_count,
     sortBy: p.sort_by,
     sortOrder: p.sort_order,
@@ -72,6 +74,7 @@ export interface PlaylistJson {
   cover_url: string | null
   labels: string[]
   song_count: number
+  total_duration?: number
   remote_count: number
   sort_by: string
   sort_order: string
@@ -89,6 +92,7 @@ export function playlistToJson(playlist: Playlist): PlaylistJson {
     cover_url: playlist.coverUrl ?? null,
     labels: playlist.labels,
     song_count: playlist.songCount,
+    ...(playlist.totalDuration === undefined ? {} : { total_duration: playlist.totalDuration }),
     remote_count: playlist.remoteCount,
     sort_by: playlist.sortBy,
     sort_order: playlist.sortOrder,

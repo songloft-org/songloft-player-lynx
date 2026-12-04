@@ -514,10 +514,10 @@ export class WebSongloftAudio implements SongloftAudio {
       this.pause()
     })
     navigator.mediaSession.setActionHandler('seekbackward', () => {
-      this.seek(Math.max(0, this.positionMs - 10_000))
+      this.seekFromMediaSession(this.positionMs - 10_000)
     })
     navigator.mediaSession.setActionHandler('seekforward', () => {
-      this.seek(this.positionMs + 10_000)
+      this.seekFromMediaSession(this.positionMs + 10_000)
     })
     navigator.mediaSession.setActionHandler('previoustrack', () => {
       this.dispatch({ type: 'remoteCommand', command: 'previous' })
@@ -525,6 +525,12 @@ export class WebSongloftAudio implements SongloftAudio {
     navigator.mediaSession.setActionHandler('nexttrack', () => {
       this.dispatch({ type: 'remoteCommand', command: 'next' })
     })
+  }
+
+  private seekFromMediaSession(positionMs: number): void {
+    const target = Math.max(0, Math.min(positionMs, this.audio.duration * 1000 || 0))
+    this.dispatch({ type: 'remoteCommand', command: 'seek', positionMs: target })
+    void this.seek(target)
   }
 
   private updateMediaSessionPlayback(): void {

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'vitest'
 
 import { getPlatformCapabilities } from '../platform-capabilities.js'
+import { showAirPlayPicker } from '../native-platform.js'
 
 /**
  * `getPlatformCapabilities` exists so the UI can hide entries that cannot work
@@ -78,6 +79,16 @@ describe('on the Web platform', () => {
 })
 
 describe('on a device host', () => {
+  test('AirPlay requires the optional picker and waits for the native presentation callback', async () => {
+    g.SystemInfo = { platform: 'iOS' }
+    g.NativeModules = { SongloftPlatform: { openURL() {} } }
+    expect(getPlatformCapabilities().airplay).toBe(false)
+    g.NativeModules = {
+      SongloftPlatform: { openURL() {}, showAirPlayPicker(complete: (error: null) => void) { complete(null) } },
+    }
+    expect(getPlatformCapabilities().airplay).toBe(true)
+    await expect(showAirPlayPicker()).resolves.toBeUndefined()
+  })
   test('HarmonyOS EQ is unsupported despite registered placeholder methods', () => {
     g.SystemInfo = { platform: 'harmony' }
     g.NativeModules = { SongloftAudio: { setEqualizerEnabled() {}, setEqualizerBand() {} } }

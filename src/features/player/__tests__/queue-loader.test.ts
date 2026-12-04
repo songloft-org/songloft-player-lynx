@@ -57,7 +57,7 @@ describe('QueueLoader.loadRemaining', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  test('stops early when a batch comes back empty (source shrank)', async () => {
+  test('stops and reports an incomplete queue when a page is empty before the expected end', async () => {
     const loader = new QueueLoader()
     const fetch = vi.fn(async (offset: number): Promise<Song[]> =>
       offset < 4 ? [song(offset)] : [])
@@ -72,7 +72,7 @@ describe('QueueLoader.loadRemaining', () => {
       pageSize: 10,
     })
 
-    expect(ok).toBe(true)
+    expect(ok).toBe(false)
     expect(fetch).toHaveBeenCalledTimes(4) // the 4th returns the stop-empty batch
     expect(onBatch).toHaveBeenCalledTimes(3)
   })

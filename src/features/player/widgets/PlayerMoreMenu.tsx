@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import type { Song } from '../../../models/song.js'
 import { cachedSongIdentity } from '../domain/offline-cache.js'
 import { getPlatformCapabilities } from '../../../native/platform-capabilities.js'
+import { showAirPlayPicker } from '../../../native/native-platform.js'
 import { Icon, ICON_COLORS } from '../../../shared/ui/Icon.js'
 import { songRowOverlays } from '../../../shared/ui/song-row-overlays.js'
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog.js'
@@ -19,7 +20,9 @@ import { currentCacheVariant } from '../store/player-store.js'
 import { cacheSongToDevice, removeSongCache } from '../domain/song-cache-actions.js'
 import { useAudioTracks } from '../data/audio-tracks-query.js'
 import { usePlayerStore } from '../store/player-store.js'
+import { canLoopSegment } from '../store/derive.js'
 import { useDlnaStore } from '../store/dlna-store.js'
+import { AbLoopSheet } from './AbLoopSheet.js'
 import { usePluginsQuery } from '../../jsplugin/data/jsplugin-query.js'
 import { usePinnedPlayerPlugin } from '../../jsplugin/data/pinned-player-plugin.js'
 
@@ -83,12 +86,16 @@ export function PlayerMoreMenu({
   const { t } = useTranslation()
   const navigate = useNavigate()
   const [show, setShow] = useState(false)
+  const [showAbLoop, setShowAbLoop] = useState(false)
   const [cached, setCached] = useState(false)
   const [videoConfirm, setVideoConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
   const local = song ? cachedSongIdentity(song) !== null : false
-  const songCacheCapable = getPlatformCapabilities().songCache && !local
+  const capabilities = getPlatformCapabilities()
+  const songCacheCapable = capabilities.songCache && !local
   const casting = useDlnaStore((s) => s.activeDevice != null)
+  const abLoopAvailable = usePlayerStore(canLoopSegment) && !casting && song != null
+  const abLoopActive = usePlayerStore((s) => s.abLoop?.endMs !== undefined)
   const selectedTrack = usePlayerStore((s) => s.audioTrack)
   const switchingTrack = usePlayerStore((s) => s.isAudioTrackSwitching)
   const indexedCache = indexedSongCacheAvailable()
@@ -99,6 +106,10 @@ export function PlayerMoreMenu({
   const pinnedPlugin = pinnedEntryPath
     ? pluginsData?.plugins.find(p => p.entryPath === pinnedEntryPath && p.isActive && p.entryPath)
     : undefined
+
+  useEffect(() => {
+    if (!abLoopAvailable) setShowAbLoop(false)
+  }, [abLoopAvailable])
 
   // Track whether the current song is already on device so the entry reads as
   // "remove" vs "cache". Re-runs when the song changes.
@@ -178,8 +189,14 @@ export function PlayerMoreMenu({
      * stops the layout shifting when DLNA is absent. The cast screen lives at
      * `/player/dlna`, a chrome-less sibling of `/player`.
      */
-    ...(getPlatformCapabilities().dlna && !local
+    ...(capabilities.dlna && !local
       ? [{ key: 'cast', label: t('player.cast'), icon: 'cast' as const }]
+      : []),
+    ...(capabilities.airplay && !casting && song != null
+      ? [{ key: 'airplay', label: t('player.airPlay'), icon: 'cast' as const }]
+      : []),
+    ...(abLoopAvailable
+      ? [{ key: 'abLoop', label: t('player.abLoop'), icon: 'repeat' as const, selected: abLoopActive }]
       : []),
     /*
      * The equalizer's only entry point. Its page lives at `/player/eq` (a
@@ -189,7 +206,7 @@ export function PlayerMoreMenu({
      * work (e.g. a host without native EQ), that belongs in
      * `platform-capabilities.ts`, not here.
      */
-    ...(getPlatformCapabilities().equalizer
+    ...(capabilities.equalizer
       ? [{ key: 'equalizer', label: t('player.equalizer'), icon: 'tune' as const }]
       : []),
     ...(pinnedPlugin
@@ -235,6 +252,8 @@ export function PlayerMoreMenu({
           }
           else if (key === 'cache') onCacheEntry()
           else if (key === 'cast') void navigate({ to: '/player/dlna' })
+          else if (key === 'airplay') void showAirPlayPicker().catch(() => toast.error(t('player.airPlayUnavailable')))
+          else if (key === 'abLoop') setShowAbLoop(true)
           else if (key === 'equalizer') void navigate({ to: '/player/eq' })
           else if (key.startsWith('plugin:')) {
             void navigate({
@@ -246,6 +265,7 @@ export function PlayerMoreMenu({
           else onOpenSleepTimer()
         }}
       />
+      <AbLoopSheet show={showAbLoop && abLoopAvailable} onClose={() => setShowAbLoop(false)} />
       <ConfirmDialog
         show={videoConfirm}
         title={t('player.cacheVideoWarnTitle')}

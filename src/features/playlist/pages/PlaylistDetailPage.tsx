@@ -22,6 +22,7 @@ import { DeleteConfirmDialog } from '../../../shared/ui/DeleteConfirmDialog.js'
 import { PopoverMenu } from '../../../shared/ui/PopoverMenu.js'
 import { toast } from '../../../shared/ui/toast-store.js'
 import { useDebounce } from '../../library/data/use-debounce.js'
+import { formatDuration } from '../../library/data/format.js'
 import { flattenSongs } from '../../library/data/pagination.js'
 import { PlaylistDetailSongRow } from '../widgets/PlaylistDetailSongRow.js'
 import { PlaylistSongList } from '../widgets/PlaylistSongList.js'
@@ -537,7 +538,11 @@ export function PlaylistDetailPage() {
         <view className='playlist-detail__meta'>
           <ScrollingText text={playlist?.name ?? (detail.isLoading ? t('common.loading') : t('playlist.fallbackName'))} textClassName='playlist-detail__name' />
           {playlist?.type === 'normal' && <PlaylistResumeCard id={id} audiobook={playlist.labels.includes('audiobook')} onLocate={locateSong} />}
-          <text className='playlist-detail__count'>{countLabel}</text>
+          <text className='playlist-detail__count'>
+            {playlist?.totalDuration == null
+              ? countLabel
+              : t('playlist.countWithDuration', { countLabel, duration: formatDuration(playlist.totalDuration) })}
+          </text>
           <PlaylistTagLine labels={playlist?.labels} />
           {playlist?.labels.includes('audiobook') && <text className='playlist-detail__count'>{t('playlistAudiobook')}</text>}
           {description

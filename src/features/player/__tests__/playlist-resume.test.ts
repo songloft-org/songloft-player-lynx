@@ -90,3 +90,26 @@ test('continuing a restored one-track queue repairs it without reloading or seek
  expect(mocks.state.seek).not.toHaveBeenCalled()
  expect(mocks.state.currentTime).toBe(754000)
 })
+
+test('a failed replacement request releases the old queue after cancelling its hydration', async () => {
+ let release!: () => void
+ const pending = new Promise<void>(resolve => { release = resolve })
+ const fetchPage = mocks.api.getPlaylistSongs.getMockImplementation()!
+ mocks.api.getPlaylistSongs.mockImplementation(async (id, filter, page) => {
+  if (page.offset === 100) await pending
+  return fetchPage(id, filter, page)
+ })
+ const playing = playPlaylistTarget({ id: 3, song: song(1) })
+ try {
+  await vi.waitFor(() => expect(mocks.state.queueHydrating).toBe(true))
+  mocks.api.getPlaylist.mockRejectedValueOnce(new Error('unavailable'))
+  await expect(playPlaylistTarget({ id: 4 })).rejects.toThrow('unavailable')
+  expect(mocks.state.queueHydrating).toBe(false)
+  expect(mocks.state.queueLoadIncomplete).toBe(true)
+ } finally {
+  release()
+  await playing
+ }
+ expect(mocks.state.playlist).toHaveLength(100)
+ expect(mocks.state.queueLoadIncomplete).toBe(true)
+})

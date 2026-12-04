@@ -80,7 +80,7 @@ Web 通过 `<lynx-view>` 的 `nativeModulesMap` 注册 **7 个**模块：`Songlo
 | `SongloftAudio.stateChanged` | `{ state }` |
 | `SongloftAudio.progress` | `{ positionMs, bufferedMs, durationMs }` |
 | `SongloftAudio.error` | `{ code, message }` |
-| `SongloftAudio.remoteCommand` | `{ command }` |
+| `SongloftAudio.remoteCommand` | `{ command }`，系统跳转为 `{ command: 'seek', positionMs }` |
 | `SongloftAudio.sourceReady` | `{ sourceId, positionMs }`，对应新源准备并完成初始 seek 后的实际位置 |
 | `SongloftAudio.volumeChanged` | `{ volume }`，系统查询回报 0–100 整数，设置仍传 0–1 |
 
@@ -89,7 +89,7 @@ Web 通过 `<lynx-view>` 的 `nativeModulesMap` 注册 **7 个**模块：`Songlo
 词表：
 
 - `state` 共 **7 个**：`idle` / `loading` / `ready` / `playing` / `paused` / `completed` / `error`。`mapGlobalEvent` 丢弃表外值 ⇒ 宿主发 `"buffering"` 会让播放器永远停在上一状态。
-- `command` 共 **6 个**：`next` / `previous` / `toggleFavorite` / `stop` / `play` / `pause`（iOS 尚无 stop 远端命令）。四端媒体播放/暂停先控制引擎，再发送明确用户意图，供 JS 取消或恢复直播重连；缓冲导致的 `paused` 不是用户暂停。HarmonyOS 的 seek/setSpeed 仍直接控制引擎。变更、旧壳边界和英文说明见 [直播重连记录](../project/issue-531.md) / [English](../en/project/issue-531.md)。
+- `command` 支持 `next` / `previous` / `toggleFavorite` / `stop` / `play` / `pause` / `seek`（iOS 尚无 stop 远端命令）。媒体控件的播放和暂停事件用于明确用户意图，供 JS 取消或恢复直播重连。系统 seek 在宿主跳转前回报目标毫秒数，JS 据此更新 A–B 区间。实际跳转由宿主执行，旧客户端仍可使用系统控件。旧原生壳需重新构建才会回报 seek。直播重连边界见 [验证记录](../project/issue-531.md) / [English](../en/project/issue-531.md)。
 - facade 的 `AudioEvent` 还含 `queueIndexChanged`，**只有 mock 与 Web 实现发**（`src/native/mock-audio.ts` / `src/native/web-audio.ts`），原生宿主不发。
 
 **闸门锁住的不变量**
@@ -144,6 +144,9 @@ HarmonyOS 的两个 EQ 方法仍无 DSP 实现：新增 `equalizer` 能力位为
 | `logRead` | `logRead(callback: Callback)` | `logRead(_:)` | Callback `(error, content)` |
 | `shareFile` | `shareFile(base64: String, fileName: String, mimeType: String, callback: Callback)` | `shareFile(_:fileName:mimeType:callback:)` | Callback `(error)` |
 | `shareLogArchive` | `shareLogArchive(backendLogUrl: String, authHeader: String, fileName: String, callback: Callback)` | `shareLogArchive(_:authHeader:fileName:callback:)` | Callback `(error, resultJson)` |
+| `showAirPlayPicker` | — | `showAirPlayPicker(_:)` | iOS 可选方法，Callback `(error)` |
+
+播放器仅在宿主提供 `showAirPlayPicker` 方法时显示 AirPlay 入口。iOS 在前台窗口的主线程展示含系统 `AVRoutePickerView` 的面板，用户在系统控件里选择输出。回调确认面板已经显示，设备选择和播放路由由系统管理。
 
 2026-10-21 可选扩展：Android/iOS 增加 `updateHomeWidget(json)`、`consumeWidgetAction(callback)` 与 `SongloftWidget.action`；Web 视频增加 `fullscreenState` / `setFullscreen` 与 `SongloftVideo.fullscreenChanged`；四端增加歌词帧循环消费的可选 `SongloftLifecycle.paused`。完整参数、旧壳降级、iOS App Group 及验证边界见 [功能移植记录](../project/feature-port-20261021.md#新增可选宿主契约) / [English](../en/project/feature-port-20261021.md#optional-host-contract)。这些方法不属于原有必需 ABI，必须运行时探测。
 

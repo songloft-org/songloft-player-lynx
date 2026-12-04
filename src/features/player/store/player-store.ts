@@ -52,7 +52,7 @@ import { getCachedAccessToken } from '../../../core/network/token-cache.js'
 import { getIndexedCachedPath } from '../data/cache-context.js'
 import type { CacheVariant } from '../domain/cache-identity.js'
 import { setLyricPositionProvider, useLyricStore } from './lyric-store.js'
-import { canSeekBy, type PlayerData } from './derive.js'
+import { canLoopSegment, canSeekBy, type AbLoop, type PlayerData } from './derive.js'
 import { configureDlnaPlayer, useDlnaStore } from './dlna-store.js'
 import { useAppSessionStore } from '../../../store/app-session.js'
 import { endPluginPlayback, startPluginPlayback } from './plugin-audio-effects.js'
@@ -73,7 +73,12 @@ class RemotePlaybackCancelled extends Error {}
 export interface PlayerState extends PlayerData {
   confirmedSongId?: number
   queueHydrating?: boolean
+  queueFilling?: boolean
+  queueLoadIncomplete?: boolean
   queueCompletionPending?: boolean
+  markAbLoopStart: () => void
+  markAbLoopEnd: () => boolean
+  clearAbLoop: () => void
   playlistCompleted?: boolean
   hydratePlaylistQueue: (songs: Song[], complete?: boolean) => void
   // ── playback ──
@@ -230,6 +235,15 @@ function invalidateSourceLoad(): number {
  * cancels any in-flight fill into a queue the user has since replaced.
  */
 const _queueLoader = new QueueLoader()
+
+function invalidateQueueFill(): void {
+  _queueLoader.invalidate()
+  const state = usePlayerStore.getState()
+  if (state.queueFilling || state.queueLoadIncomplete) {
+    usePlayerStore.setState({ queueFilling: false, queueLoadIncomplete: false })
+  }
+}
+
 const _navigation = new QueueNavigation()
 
 function syncNavigation(): void {
@@ -289,6 +303,7 @@ const INITIAL: PlayerData = {
   showFullPlayer: false,
   showPlaylistDrawer: false,
   sleepTimer: undefined,
+  abLoop: undefined,
   previousVolume: undefined,
   errorMessage: undefined,
   playbackContext: undefined,
@@ -809,6 +824,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     if (!song) return
     _completedSongId = undefined
     const generation = invalidateSourceLoad()
+    get().clearAbLoop()
     set({ confirmedSongId: undefined, playlistCompleted: false })
     cancelRetry()
     _livePlayIntent = song.isLive
@@ -929,6 +945,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       return
     }
 
+    if (s.abLoop?.endMs !== undefined && canLoopSegment(s) && !useDlnaStore.getState().activeDevice) {
+      repeatAbLoop(s.abLoop, true)
+      return
+    }
+
     if (s.queueHydrating && s.currentIndex >= s.playlist.length - 1) {
       set({ queueCompletionPending: true })
       return
@@ -966,7 +987,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     showAudioTrackSheet: false,
 
     playSong: async (song, queue, options) => {
-      _queueLoader.invalidate()
+      invalidateQueueFill()
       const current = get()
       const existing = current.playlist.findIndex((s) => queueSongKey(s) === queueSongKey(song))
       startPluginPlayback(options?.pluginOwner, !queue?.length && existing >= 0)
@@ -991,6 +1012,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         playlist: list,
         currentIndex: index,
         currentSong: list[index],
+        queueHydrating: false,
+        queueCompletionPending: false,
         playbackContext: undefined,
         sourcePlaylistId: undefined,
       })
@@ -1022,7 +1045,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       // snapshot it synchronously right after this call to start their own
       // fill (see `loadRemainingSongsForCurrentPlaylist`), and an in-flight
       // fill from previous playback must die here.
-      _queueLoader.invalidate()
+      invalidateQueueFill()
       _navigation.reset(get().playMode)
       const index = Math.min(Math.max(0, startIndex), songs.length - 1)
       const playlistId = playlistIdOf(context)
@@ -1129,11 +1152,34 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
 
     seek: async (positionMs) => {
+      updateAbLoopForManualSeek(positionMs)
       if (useDlnaStore.getState().activeDevice) {
         await useDlnaStore.getState().seek(positionMs)
         return
       }
       await audio.seek(positionMs)
+    },
+
+    markAbLoopStart: () => {
+      const state = get()
+      if (!canLoopSegment(state) || useDlnaStore.getState().activeDevice) return
+      _abLoopJump = null
+      set({ abLoop: { startMs: state.currentTime } })
+    },
+
+    markAbLoopEnd: () => {
+      const state = get()
+      const startMs = state.abLoop?.startMs
+      if (startMs === undefined || !canLoopSegment(state) || useDlnaStore.getState().activeDevice) return false
+      const endMs = Math.min(state.currentTime, state.duration)
+      if (endMs - startMs < 500) return false
+      set({ abLoop: { startMs, endMs } })
+      return true
+    },
+
+    clearAbLoop: () => {
+      _abLoopJump = null
+      if (get().abLoop) set({ abLoop: undefined })
     },
 
     seekBy: async (deltaMs) => {
@@ -1221,7 +1267,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       const ordered = songs.slice()
       ordered[index] = s.currentSong!
       const resumeCompletion = s.queueCompletionPending && (complete || index < ordered.length - 1)
-      set({ playlist: ordered, currentIndex: index, queueHydrating: !complete, queueCompletionPending: !!s.queueCompletionPending && !resumeCompletion })
+      set({ playlist: ordered, currentIndex: index, queueHydrating: !complete, queueLoadIncomplete: false,
+        queueCompletionPending: !!s.queueCompletionPending && !resumeCompletion })
       syncNavigation()
       void syncQueueWindow(ordered, index)
       if (resumeCompletion) void Promise.resolve().then(() => {
@@ -1230,8 +1277,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
 
     loadRemainingSongsForCurrentPlaylist: ({ loadedCount, total, fetch }) => {
-      if (total <= loadedCount) return
+      if (total <= loadedCount || get().queueFilling) return
       const generation = _queueLoader.generation
+      set({ queueFilling: true, queueLoadIncomplete: false })
       void _queueLoader.loadRemaining({
         generation,
         totalCount: total,
@@ -1244,6 +1292,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           // bumped the generation, which exits the loop above.
           get().addToPlaylist(batch)
         },
+      }).then((complete) => {
+        if (!_queueLoader.isSuperseded(generation)) {
+          set({ queueFilling: false, queueLoadIncomplete: !complete })
+        }
       })
     },
 
@@ -1269,6 +1321,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
     reorderPlaylist: (oldIndex, newIndex) => {
       const s = get()
+      if (s.queueHydrating) return
       if (!Number.isInteger(oldIndex) || !Number.isInteger(newIndex)
         || oldIndex < 0 || oldIndex >= s.playlist.length
         || newIndex < 0 || newIndex > s.playlist.length) return
@@ -1485,16 +1538,17 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       invalidateSourceLoad()
       stopSleepInterval()
       cancelRetry()
+      get().clearAbLoop()
       // Cancel in-flight background fills too, so a reset (used between tests)
       // cannot leave a stale load appending into the next test's queue.
-      _queueLoader.invalidate()
+      invalidateQueueFill()
       _navigation.reset(INITIAL.playMode)
       void audio.stop()
       _videoSourceSongId = null
       _loadedSongId = null
       _loadedSourceKind = null
       _completedSongId = undefined
-      set({ ...INITIAL, showAudioTrackSheet: false })
+      set({ ...INITIAL, queueHydrating: false, queueCompletionPending: false, showAudioTrackSheet: false })
     },
 
     _onCompleted: onCompleted,
@@ -1506,6 +1560,50 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 // native module posts these over the event channel. `completed` drives
 // play-mode routing via the store's own actions.
 let _prefetchedForIndex: number | null = null
+let _abLoopJump: { loop: AbLoop; at: number; seek: Promise<void>; resume: boolean } | null = null
+
+function updateAbLoopForManualSeek(positionMs: number): void {
+  const state = usePlayerStore.getState()
+  const loop = state.abLoop
+  _abLoopJump = null
+  if (loop?.endMs !== undefined && (positionMs < loop.startMs || positionMs >= loop.endMs)) {
+    state.clearAbLoop()
+  }
+}
+
+function repeatAbLoop(loop: AbLoop, completed = false): void {
+  let jump = _abLoopJump
+  if (jump?.loop !== loop) {
+    const next = {
+      loop,
+      at: Date.now(),
+      seek: Promise.resolve().then(() => {
+        if (_abLoopJump === next) return audio.seek(loop.startMs)
+      }),
+      resume: false,
+    }
+    jump = next
+    _abLoopJump = next
+    void next.seek.catch(() => {
+      const state = usePlayerStore.getState()
+      if (state.abLoop !== loop) return
+      state.clearAbLoop()
+      if (next.resume) state._onCompleted()
+    })
+  }
+  if (completed && !jump.resume) {
+    jump.resume = true
+    void jump.seek.then(() => {
+      const state = usePlayerStore.getState()
+      if (state.abLoop === loop && state.isPlaying) return audio.play()
+    }).catch(() => {
+      const state = usePlayerStore.getState()
+      if (state.abLoop !== loop) return
+      state.clearAbLoop()
+      state._onCompleted()
+    })
+  }
+}
 
 audio.on('progress', (e) => {
   if (useDlnaStore.getState().activeDevice) return
@@ -1517,6 +1615,15 @@ audio.on('progress', (e) => {
   useLyricStore.getState().syncPosition(e.positionMs)
 
   const s = usePlayerStore.getState()
+  const loop = s.abLoop
+  if (loop?.endMs !== undefined && canLoopSegment(s)) {
+    if (e.positionMs < loop.endMs) {
+      _abLoopJump = null
+    } else if (s.isPlaying && !s.isBuffering && e.positionMs < s.duration) {
+      if (_abLoopJump?.loop === loop && Date.now() - _abLoopJump.at > 2_000) s.clearAbLoop()
+      else repeatAbLoop(loop)
+    }
+  }
   if (
     s.duration > 0 &&
     s.currentSong != null && !cachedSongIdentity(s.currentSong) &&
@@ -1631,7 +1738,7 @@ audio.on('error', (e) => {
 function stopAndClearPlaylist(): Promise<void> {
   endPluginPlayback()
   invalidateSourceLoad()
-  _queueLoader.invalidate()
+  invalidateQueueFill()
   _navigation.reset(usePlayerStore.getState().playMode)
   cancelRetry()
   const stopped = audio.stop()
@@ -1639,6 +1746,8 @@ function stopAndClearPlaylist(): Promise<void> {
     playlist: [],
     currentIndex: -1,
     currentSong: undefined,
+    queueHydrating: false,
+    queueCompletionPending: false,
     isPlaying: false,
     isBuffering: false,
     currentTime: 0,
@@ -1723,6 +1832,9 @@ export async function executeRemotePlaybackAction(
  */
 audio.on('remoteCommand', (e) => {
   switch (e.command) {
+    case 'seek':
+      updateAbLoopForManualSeek(e.positionMs)
+      break
     case 'pause':
       cancelLivePlayback()
       break
@@ -1747,7 +1859,7 @@ audio.on('remoteCommand', (e) => {
       // the foreground service is stopping.
       cancelRetry()
       invalidateSourceLoad()
-      _queueLoader.invalidate()
+      invalidateQueueFill()
       _navigation.reset(usePlayerStore.getState().playMode)
       usePlayerStore.setState({
         currentSong: undefined,
@@ -1757,6 +1869,8 @@ audio.on('remoteCommand', (e) => {
         duration: 0,
         playlist: [],
         currentIndex: -1,
+        queueHydrating: false,
+        queueCompletionPending: false,
         playbackContext: undefined,
         sourcePlaylistId: undefined,
         audioTrack: null,
@@ -1826,6 +1940,9 @@ useAppSessionStore.subscribe((session, previous) => {
 })
 
 useDlnaStore.subscribe((session, previous) => {
+  if (session.activeDevice && session.activeDevice !== previous.activeDevice) {
+    usePlayerStore.getState().clearAbLoop()
+  }
   if (session.activeDevice !== previous.activeDevice) endPluginPlayback()
   // While casting, `setVolume` writes to the TV only (the local engine keeps
   // its pre-cast level). On disconnect the UI still shows the last volume the
@@ -1850,6 +1967,8 @@ useDlnaStore.subscribe((session, previous) => {
 
 usePlayerStore.subscribe((state, previous) => {
   if (!state.currentSong && previous.currentSong) endPluginPlayback()
+  if (state.abLoop && (state.currentSong?.id !== previous.currentSong?.id ||
+    state.currentSong?.type !== previous.currentSong?.type)) state.clearAbLoop()
 })
 
 // ── playback state persistence ───────────────────────────────────────────────
@@ -2072,7 +2191,7 @@ export async function restorePlaybackState({ allowAutoResume = true } = {}): Pro
   if (restoreGeneration !== _loadGeneration) return
   const generation = invalidateSourceLoad()
   _completedSongId = undefined
-  _queueLoader.invalidate()
+  invalidateQueueFill()
   usePlayerStore.setState({
     playlist: saved.playlist,
     currentIndex: saved.currentIndex,

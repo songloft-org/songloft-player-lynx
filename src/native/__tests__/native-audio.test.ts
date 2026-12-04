@@ -158,6 +158,15 @@ describe('mapGlobalEvent (native → facade decode)', () => {
     expect(mapGlobalEvent(NATIVE_EVENT.remoteCommand, { command: 'bogus' })).toBeNull()
     expect(mapGlobalEvent(NATIVE_EVENT.remoteCommand, {})).toBeNull()
   })
+
+  test('decodes only valid system seek targets', () => {
+    expect(mapGlobalEvent(NATIVE_EVENT.remoteCommand, { command: 'seek', positionMs: 1234 })).toEqual({
+      type: 'remoteCommand', command: 'seek', positionMs: 1234,
+    })
+    for (const positionMs of [undefined, '1234', NaN, Infinity, -1]) {
+      expect(mapGlobalEvent(NATIVE_EVENT.remoteCommand, { command: 'seek', positionMs })).toBeNull()
+    }
+  })
 })
 
 describe('NativeSongloftAudio (delegation + event bridge)', () => {

@@ -68,8 +68,13 @@ subscribeAppVisibility(visible => { if (!visible) flushPlaylistProgress() })
 export async function playPlaylistTarget(options: { id: number; song?: Song; resume?: boolean }): Promise<void> {
   installPlaylistSync()
   flushPlaylistProgress()
-  await writes
   const run = ++generation
+  if (usePlayerStore.getState().queueHydrating) {
+    usePlayerStore.setState({ queueHydrating: false, queueLoadIncomplete: true, queueCompletionPending: false })
+  }
+  restoring = false
+  await writes
+  if (run !== generation) return
   const api = getPlaylistApi()
   const [playlist, fetchedProgress] = await Promise.all([
     api.getPlaylist(options.id),
@@ -103,16 +108,20 @@ export async function playPlaylistTarget(options: { id: number; song?: Song; res
   const index = ids.indexOf(targetId)
   if (index < 0) throw new Error(i18n.t('playlistProgressInvalid'))
   if (reuseAudio && state.playlist.length === ids.length && state.playlist.every((song, i) => song.id === ids[i])) {
+    usePlayerStore.setState({ queueLoadIncomplete: false })
     if (!state.isPlaying) await state.togglePlay()
     return
   }
   const context = reuseAudio ? state.playbackContext : playlistContext(options.id)
   let started = false
   let playing: Promise<void> = Promise.resolve()
-  const isCurrent = () => run === generation && (!started || usePlayerStore.getState().playbackContext === context)
+  const isCurrent = () => run === generation && (!(started || reuseAudio) || usePlayerStore.getState().playbackContext === context)
+  if (!isCurrent()) return
   restoring = continuing && !reuseAudio
+  if (reuseAudio) usePlayerStore.setState({ queueHydrating: true })
+  let complete = false
   try {
-    const complete = await loadPlaylistWindow({
+    complete = await loadPlaylistWindow({
       targetIndex: index,
       total: ids.length,
       fetch: (offset, limit) => api.getPlaylistSongs(options.id, sort, { offset, limit }).then(page => page.songs),
@@ -147,7 +156,9 @@ export async function playPlaylistTarget(options: { id: number; song?: Song; res
     if (isCurrent()) toast.error(i18n.t('playlistQueueLoadFailed'))
   } finally {
     if (isCurrent()) {
-      usePlayerStore.setState({ queueHydrating: false })
+      if (started || usePlayerStore.getState().queueHydrating) {
+        usePlayerStore.setState({ queueHydrating: false, queueLoadIncomplete: !complete })
+      }
       restoring = false
     }
   }

@@ -25,6 +25,7 @@ interface AudioErrorEvent {
 
 interface AudioRemoteCommandEvent {
   command: string
+  positionMs?: number
 }
 
 interface AudioSourceReadyEvent {
@@ -118,7 +119,10 @@ export class SongloftAudioModule extends LynxModule {
       if (this.disposed) return
       if (command === 'play') { this.play(); this.emitCommand('play') }
       else if (command === 'pause') { this.pause(); this.emitCommand('pause') }
-      else if (command === 'seek' && value !== undefined) this.seek(value)
+      else if (command === 'seek' && value !== undefined) {
+        this.emitCommand('seek', value)
+        this.seek(value)
+      }
       else if (command === 'setSpeed' && value !== undefined) this.setSpeed(value)
       else if (command === 'next' || command === 'previous' || command === 'stop' || command === 'toggleFavorite') {
         this.emitCommand(command)
@@ -242,8 +246,9 @@ export class SongloftAudioModule extends LynxModule {
     })
   }
 
-  private emitCommand(command: string): void {
+  private emitCommand(command: string, positionMs?: number): void {
     const event: AudioRemoteCommandEvent = { command: command }
+    if (positionMs !== undefined) event.positionMs = positionMs
     this.context.sendGlobalEvent('SongloftAudio.remoteCommand', [event])
   }
 

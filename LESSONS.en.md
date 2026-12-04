@@ -1,5 +1,16 @@
 # Lynx Client Development Lessons
 
+### Preserve queue loading and save retry state across player views
+
+- In the queue changes based on `e2779a33`, fetching the rest of a resumed queue could overwrite a reorder, and a failed page could leave an incomplete queue. Disable reordering while loading and label the save action as saving loaded tracks only after a failure.
+- Switching player views unmounts the drawer. Keep retry state in the session, with the created playlist and acknowledged batches. The regression writes the second batch before simulating a lost response, reopens the drawer, and checks the result against the actual playlist membership. Seen 1× (2026-12-04).
+- The final review held the queue's second page and then failed the playlist details request for a new playback attempt. The previous loading flag stayed set. Clear it and mark the existing queue incomplete as soon as the new request supersedes the old load. The regression also checks that a delayed response from the cancelled load leaves the current queue intact.
+
+### Check the browser’s actual clipping for word-timed lyrics
+
+- After adding lyric gradients on Lynx baseline `e2779a33`, Docker Chrome reported the gradient on a word's `background-image` and `border-box` on its `background-clip`. The Lynx style transform had taken over the text clipping property.
+- Inject the browser text-clipping rule into the Web host's shadow root and enable the gradient through capability detection. Check computed styles on the same word during real playback. The updated host reported `background-clip: text` and the gradient followed the word's progress. Seen 1× (2026-12-04).
+
 ### Verify Lynx Web plugin upgrades in the original browser session
 
 - The embedded Web host in Songloft v2.13.14 (`a58fe65`) loaded each plugin bundle from a fixed URL, and the server allowed browsers to cache it for a year. Chrome 121 opened MIoT v2026.12.2.2 over a LAN address before upgrading it in place to v2026.12.2.3. The server served the new bytes, yet the original session still threw `isIntercomCommand is not a function`. Clearing the HTTP cache alone restored the voice command panel in the same session. [songloft-org/songloft-plugin-miot#157](https://github.com/songloft-org/songloft-plugin-miot/issues/157#issuecomment-7352490407)

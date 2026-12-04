@@ -66,6 +66,7 @@ export type AudioEvent = (
   | { type: 'queueIndexChanged'; index: number }
   | { type: 'error'; code: string; message: string }
   | { type: 'remoteCommand'; command: RemoteCommand }
+  | { type: 'remoteCommand'; command: 'seek'; positionMs: number }
   | { type: 'volumeChanged'; volume: number }
   | { type: 'sourceReady'; sourceId: string; positionMs: number }
 ) & { sourceId?: string }

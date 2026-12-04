@@ -24,6 +24,7 @@ import androidx.media3.common.util.UnstableApi
 class RemoteCommandForwardingPlayer(
     player: Player,
     private val onRemoteCommand: (String) -> Unit,
+    private val onRemoteSeek: (Long) -> Unit,
 ) : ForwardingPlayer(player) {
 
     override fun play() {
@@ -49,6 +50,27 @@ class RemoteCommandForwardingPlayer(
         // custom exit command. Both must stop the engine and cancel JS retries.
         SongloftAudioEngine.stop()
         onRemoteCommand(SongloftAudioEngine.REMOTE_COMMAND_STOP)
+    }
+
+    override fun seekTo(positionMs: Long) {
+        onRemoteSeek(positionMs)
+        super.seekTo(positionMs)
+    }
+
+    override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
+        onRemoteSeek(positionMs)
+        super.seekTo(mediaItemIndex, positionMs)
+    }
+
+    override fun seekBack() {
+        onRemoteSeek((currentPosition - seekBackIncrement).coerceAtLeast(0))
+        super.seekBack()
+    }
+
+    override fun seekForward() {
+        val target = currentPosition + seekForwardIncrement
+        onRemoteSeek(if (duration >= 0) target.coerceAtMost(duration) else target)
+        super.seekForward()
     }
 
     override fun getAvailableCommands(): Player.Commands {

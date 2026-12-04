@@ -72,10 +72,10 @@ export class QueueLoader {
 
   /**
    * Fetch from `alreadyLoaded` to `totalCount` in batches, calling `onBatch`
-   * after each. Stops early when a batch comes back empty (the source shrank).
+   * after each. A premature empty page leaves the queue incomplete.
    *
    * Returns true when the load completed normally, false when superseded or
-   * when a batch failed after all retries.
+   * when a batch stayed unavailable or empty.
    */
   async loadRemaining(params: LoadRemainingParams): Promise<boolean> {
     const pageSize = params.pageSize ?? QueueLoader.DEFAULT_PAGE_SIZE
@@ -99,7 +99,7 @@ export class QueueLoader {
 
         // And again after: the response may have landed post-invalidate.
         if (this.isSuperseded(params.generation)) return false
-        if (batch === undefined || batch.length === 0) break
+        if (batch === undefined || batch.length === 0) return false
 
         params.onBatch(batch)
         offset += batch.length

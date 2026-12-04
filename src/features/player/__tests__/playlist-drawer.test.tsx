@@ -34,7 +34,7 @@ function defaultState() {
   }
 }
 
-let state = defaultState()
+let state: ReturnType<typeof defaultState> & { queueHydrating?: boolean; queueLoadIncomplete?: boolean } = defaultState()
 
 const playQueueIndex = vi.fn()
 const removeFromPlaylist = vi.fn()
@@ -53,11 +53,24 @@ vi.mock('../store/index.js', () => {
   return { usePlayerStore }
 })
 
+const saveApi = vi.hoisted(() => ({
+  createPlaylist: vi.fn(async () => ({ id: 42, name: 'Saved queue' })),
+  addSongsToPlaylist: vi.fn<(id: number, songs: number[]) => Promise<{ added: number }>>(),
+  getPlaylistSongIds: vi.fn<() => Promise<number[]>>(),
+}))
+vi.mock('../../playlist/api/index.js', () => ({ getPlaylistApi: () => saveApi }))
+vi.mock('../../../shared/ui/PromptDialog.js', () => ({
+  PromptDialog: ({ show, onConfirm }: { show: boolean; onConfirm: (name: string) => void }) =>
+    show ? <view bindtap={() => onConfirm('Saved queue')} data-testid='queue-confirm-fixture' /> : null,
+}))
+
 const { PlaylistDrawer } = await import('../widgets/PlaylistDrawer.js')
+const { queuePlaylistSaveStore } = await import('../data/queue-playlist-save.js')
 
 afterEach(() => {
   vi.clearAllMocks()
   state = defaultState()
+  queuePlaylistSaveStore.setState({ draft: null, saving: false })
 })
 
 async function renderDrawer() {
@@ -73,6 +86,50 @@ test('renders small queues in full', async () => {
   expect(queryByTestId('playlist-drawer')).toBeInTheDocument()
   expect(getByText('Song 1')).toBeInTheDocument()
   expect(getByText('Song 3')).toBeInTheDocument()
+})
+
+test('offers only the loaded tracks after a failed fill and hides reorder during hydration', async () => {
+  state.queueHydrating = true
+  const drawer = await renderDrawer()
+  expect(drawer.queryByTestId('queue-sort')).not.toBeInTheDocument()
+  expect(drawer.getByText('Queue is still loading')).toBeInTheDocument()
+
+  state.queueHydrating = false
+  state.queueLoadIncomplete = true
+  await act(async () => { drawer.rerender(<PlaylistDrawer />) })
+  const updated = getQueriesForElement(elementTree.root!)
+  expect(updated.getByText('Save loaded tracks only')).toBeInTheDocument()
+  expect(updated.getByTestId('queue-sort')).toBeInTheDocument()
+})
+
+test('retry survives switching drawers and resumes at the failed batch on the same playlist', async () => {
+  state.playlist = Array.from({ length: 1_001 }, (_, index) => song(index + 1))
+  const persisted = new Set<number>()
+  let dropResponse = true
+  saveApi.addSongsToPlaylist.mockImplementation(async (_, batch) => {
+    const before = persisted.size
+    batch.forEach(id => persisted.add(id))
+    if (dropResponse && batch[0] === 501) {
+      dropResponse = false
+      throw new Error('response lost')
+    }
+    return { added: persisted.size - before }
+  })
+  saveApi.getPlaylistSongIds.mockImplementation(async () => [...persisted])
+  const initial = await renderDrawer()
+  await act(async () => { fireEvent.tap(initial.getByTestId('queue-save'), {}) })
+  await act(async () => { fireEvent.tap(initial.getByTestId('queue-confirm-fixture'), {}) })
+  expect(await getQueriesForElement(elementTree.root!).findByText('Retry saving playlist')).toBeInTheDocument()
+  initial.unmount()
+
+  const reopened = await renderDrawer()
+  expect(reopened.getByText('Retry saving playlist')).toBeInTheDocument()
+  await act(async () => { fireEvent.tap(reopened.getByTestId('queue-save'), {}) })
+  expect(await getQueriesForElement(elementTree.root!).findByText('Save queue as playlist')).toBeInTheDocument()
+  expect(saveApi.createPlaylist).toHaveBeenCalledOnce()
+  expect(saveApi.addSongsToPlaylist.mock.calls.map(([id, batch]) => [id, batch[0], batch.length]))
+    .toEqual([[42, 1, 500], [42, 501, 500], [42, 501, 500], [42, 1001, 1]])
+  expect([...persisted]).toEqual(state.playlist.map(track => track.id))
 })
 
 test('30,000 songs mount only a window around the current song (songloft-org/songloft#525)', async () => {

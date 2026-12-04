@@ -1273,10 +1273,16 @@ describe('SongloftPlatform module methods exist on both hosts', () => {
   // header): the module existed, the JS sink probe saw functions, and every log
   // line was silently dropped. It is a first-class host for this module, so it
   // is asserted like the other two.
-  test.each(methods)('SongloftPlatform.%s', (method) => {
+  test.each(methods.filter(method => method !== 'showAirPlayPicker'))('SongloftPlatform.%s', (method) => {
     expectLynxMethod(hosts.platform.android, method)
     expectSwiftMethod(hosts.platform.ios, method)
     expectArkTsMethod(hosts.platform.harmony, method)
+  })
+
+  test('the optional AirPlay method uses an iOS system route picker', () => {
+    expect(methods).toContain('showAirPlayPicker')
+    expectSwiftMethod(hosts.platform.ios, 'showAirPlayPicker')
+    expect(hosts.platform.ios).toContain('AVRoutePickerView()')
   })
 })
 

@@ -448,6 +448,7 @@ test.each(['/', '/songloft/', '/nested/音乐/index.html?preview=1#player'])(
           systemReduceTransparency: false, systemIncreaseContrast: false, backdropBlurSupported: true,
           webTabGlassSupported: false,
           webGlassSceneSupported: false,
+          karaokeTextFillSupported: true,
           webGlassSupported: false,
         })
         for (const element of document.querySelectorAll('script[src], link[href]')) {

@@ -5,6 +5,7 @@ import {
   extractLeadingNumber,
   sortPlaylistsByName,
   sortPlaylistsByNumberPrefix,
+  sortPlaylistsForView,
 } from '../playlist-sort.js'
 
 function makePlaylist(id: number, name: string): Playlist {
@@ -43,6 +44,18 @@ describe('extractLeadingNumber', () => {
   test('returns null for no number', () => {
     expect(extractLeadingNumber('No Numbers Here')).toBeNull()
   })
+})
+
+test('view sorting keeps pinned order and leaves the saved array intact', () => {
+  const playlists = [
+    { ...makePlaylist(1, 'Pinned first'), isPinned: true },
+    { ...makePlaylist(2, 'Pinned second'), isPinned: true, songCount: 100 },
+    { ...makePlaylist(3, 'Newest'), songCount: 2, createdAt: '2026-12-02T00:00:00Z' },
+    { ...makePlaylist(4, 'Most tracks'), songCount: 10, createdAt: '2026-12-01T00:00:00Z' },
+  ]
+  expect(sortPlaylistsForView(playlists, 'songCount').map(p => p.id)).toEqual([1, 2, 4, 3])
+  expect(sortPlaylistsForView(playlists, 'created').map(p => p.id)).toEqual([1, 2, 3, 4])
+  expect(playlists.map(p => p.id)).toEqual([1, 2, 3, 4])
 })
 
 describe('sortPlaylistsByName', () => {

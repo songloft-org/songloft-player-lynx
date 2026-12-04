@@ -1,6 +1,7 @@
 import { useEffect, useState } from '@lynx-js/react'
 
 import { safeClearTimeout } from '../../../native/safe-timers.js'
+import { readLynxGlobal } from '../../../native/native-modules.js'
 import { subscribeAppVisibility } from '../../../native/app-visibility.js'
 import {
   getSurfaceAppearance,
@@ -124,19 +125,26 @@ export function KaraokeLine({ line, video = false }: { line: LyricLine; video?: 
     }
   }, [line, video])
 
+  const useTextFill = readLynxGlobal()?.__globalProps?.karaokeTextFillSupported === true
   return (
     <text className={video ? 'karaoke-line karaoke-line--video' : 'karaoke-line'} text-maxline='3'>
-      {line.words?.map((word, index) => (
-        <text
-          key={index}
-          style={{
-            color: mixColor(colors.secondary, colors.active, lyricWordProgress(word, position)),
-          }}
-          data-testid={`karaoke-word-${index}`}
-        >
-          {word.text}
-        </text>
-      ))}
+      {line.words?.map((word, index) => {
+        const progress = lyricWordProgress(word, position)
+        const partial = useTextFill && progress > 0 && progress < 1
+        const stop = `${progress * 100}%`
+        return (
+          <text
+            key={index}
+            className={partial ? 'karaoke-line__fill' : undefined}
+            style={partial
+              ? { backgroundImage: `linear-gradient(to right, ${colors.active} ${stop}, ${colors.secondary} ${stop})` }
+              : { color: mixColor(colors.secondary, colors.active, progress) }}
+            data-testid={`karaoke-word-${index}`}
+          >
+            {word.text}
+          </text>
+        )
+      })}
     </text>
   )
 }

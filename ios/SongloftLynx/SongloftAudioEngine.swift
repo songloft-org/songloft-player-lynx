@@ -868,7 +868,11 @@ final class SongloftAudioEngine {
     }
     center.changePlaybackPositionCommand.addTarget { [weak self] event in
       guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
-      self?.runOnMain { self?.seek(positionMs: event.positionTime * 1000) }
+      self?.runOnMain {
+        let positionMs = event.positionTime * 1000
+        self?.emit(Self.eventRemoteCommand, ["command": "seek", "positionMs": positionMs])
+        self?.seek(positionMs: positionMs)
+      }
       return .success
     }
 

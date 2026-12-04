@@ -7,6 +7,7 @@ interface SongloftPlatformNative {
   setKeepScreenOn(enabled: boolean): void
   openURL(url: string): void
   openExternalURL?(url: string, callback: (error: string | null) => void): void
+  showAirPlayPicker?(callback: (error: string | null) => void): void
   pickAndUploadFile(
     uploadUrl: string,
     fieldName: string,
@@ -80,6 +81,27 @@ function getModule(): SongloftPlatformNative | null {
 
 export function isNativePlatformAvailable(): boolean {
   return getModule() !== null || isWebEnvironment()
+}
+
+export function showAirPlayPicker(): Promise<void> {
+  const mod = getModule()
+  return new Promise((resolve, reject) => {
+    if (typeof mod?.showAirPlayPicker !== 'function') {
+      reject(new Error('airplay_picker_unavailable'))
+      return
+    }
+    const timeout = setTimeout(() => reject(new Error('airplay_picker_unavailable')), 5_000)
+    try {
+      mod.showAirPlayPicker((error) => {
+        clearTimeout(timeout)
+        if (error === null) resolve()
+        else reject(new Error(error || 'airplay_picker_unavailable'))
+      })
+    } catch (error) {
+      clearTimeout(timeout)
+      reject(error)
+    }
+  })
 }
 
 export function openURL(url: string): void {

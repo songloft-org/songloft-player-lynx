@@ -731,9 +731,13 @@ object SongloftAudioEngine {
      * favorite [sessionCallback] + initial custom layout attached.
      */
     private fun buildMediaSession(context: Context, rawPlayer: ExoPlayer): MediaSession {
-        val forwardingPlayer = RemoteCommandForwardingPlayer(rawPlayer) { command ->
-            sink?.emit(EVENT_REMOTE_COMMAND, mapOf("command" to command))
-        }
+        val forwardingPlayer = RemoteCommandForwardingPlayer(
+            rawPlayer,
+            onRemoteCommand = { command -> sink?.emit(EVENT_REMOTE_COMMAND, mapOf("command" to command)) },
+            onRemoteSeek = { positionMs ->
+                sink?.emit(EVENT_REMOTE_COMMAND, mapOf("command" to "seek", "positionMs" to positionMs.toDouble()))
+            },
+        )
         val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
             ?: Intent(context, org.songloft.lynx.MainActivity::class.java)
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)

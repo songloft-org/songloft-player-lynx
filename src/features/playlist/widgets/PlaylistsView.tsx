@@ -1,4 +1,4 @@
-import { useEffect, useState } from '@lynx-js/react'
+import { useEffect, useMemo, useState } from '@lynx-js/react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { Input } from '@lynx-js/lynx-ui-input'
@@ -23,7 +23,7 @@ import { MediaListItem } from '../../../shared/ui/MediaListItem.js'
 import { GridSpacers } from '../../../shared/ui/GridSpacers.js'
 import type { AnchorMeasurement } from '../../../shared/ui/anchored-overlay.js'
 import { toast } from '../../../shared/ui/toast-store.js'
-import { sortPlaylistsByName, sortPlaylistsByNumberPrefix } from '../domain/playlist-sort.js'
+import { sortPlaylistsByName, sortPlaylistsByNumberPrefix, sortPlaylistsForView } from '../domain/playlist-sort.js'
 import { playlistRowMenuKeys } from '../domain/playlist-row-menu.js'
 import { flattenPlaylists } from '../data/pagination.js'
 import { usePlaylistsInfiniteQuery } from '../data/playlist-query.js'
@@ -69,8 +69,6 @@ export function PlaylistsView(
     ...(showHidden ? { excludeLabels: 'none' } : {}),
     keyword: debouncedSearch || undefined,
   })
-  const allPlaylists = flattenPlaylists(query.data?.pages)
-  const playlists = showHidden ? allPlaylists : allPlaylists.filter((p) => !p.isHidden)
   const reorderMutation = useReorderPlaylistsMutation()
   const deleteMutation = useDeletePlaylistMutation()
   const pinnedMutation = useSetPinnedMutation()
@@ -100,10 +98,30 @@ export function PlaylistsView(
   const [pendingDelete, setPendingDelete] = useState<Playlist | null>(null)
   const [sortOpen, setSortOpen] = useState(false)
   const [sortType, setSortType] = useState<string | null>(null)
+  const viewSort = sortType === 'songCount' || sortType === 'created' ? sortType : null
+  const playlists = useMemo(() => {
+    const all = flattenPlaylists(query.data?.pages)
+    const visible = showHidden ? all : all.filter((p) => !p.isHidden)
+    return viewSort && !query.hasNextPage ? sortPlaylistsForView(visible, viewSort) : visible
+  }, [query.data?.pages, query.hasNextPage, showHidden, viewSort])
+
+  useEffect(() => {
+    if (!viewSort) return
+    if (query.isFetchNextPageError) {
+      toast.error(t('playlist.sortFailed'))
+      setSortType(null)
+    } else if (query.hasNextPage && !query.isFetching) {
+      void query.fetchNextPage()
+    }
+  }, [query.fetchNextPage, query.hasNextPage, query.isFetching, query.isFetchNextPageError, t, viewSort])
+
   const sortItems: PopoverMenuItem[] = [
     { key: 'nameAsc',  label: t('playlist.sortNameAsc'),  icon: 'sort', selected: sortType === 'nameAsc' },
     { key: 'nameDesc', label: t('playlist.sortNameDesc'), icon: 'sort', selected: sortType === 'nameDesc' },
     { key: 'number',   label: t('playlist.sortNumberPrefix'), icon: 'sort', selected: sortType === 'number' },
+    { key: 'songCount', label: t('playlist.sortBySongCount'), icon: 'sort', selected: sortType === 'songCount' },
+    { key: 'created', label: t('playlist.sortByCreated'), icon: 'sort', selected: sortType === 'created' },
+    ...(viewSort ? [{ key: 'original', label: t('playlist.sortOriginal'), icon: 'sort' as const }] : []),
     { key: 'manual',   label: t('playlist.sortManual'),  icon: 'sort', selected: sortType === 'manual' },
   ]
 
@@ -398,7 +416,7 @@ export function PlaylistsView(
                 items={sortItems}
                 onSelect={(key) => {
                   setSortOpen(false)
-                  setSortType(key)
+                  setSortType(key === 'original' ? null : key)
                   if (key === 'nameAsc') onSortNameAsc()
                   else if (key === 'nameDesc') onSortNameDesc()
                   else if (key === 'number') onSortNumber()

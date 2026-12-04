@@ -659,16 +659,18 @@
     })
     navigator.mediaSession.setActionHandler('seekbackward', function () {
       var media = activeMedia()
-      var sec = Math.max(0, media.currentTime - 10)
-      media.currentTime = sec
-      emitProgress(media)
+      seekFromMediaSession(media, Math.max(0, media.currentTime - 10))
     })
     navigator.mediaSession.setActionHandler('seekforward', function () {
       var media = activeMedia()
-      var sec = Math.min(media.duration || 0, media.currentTime + 10)
-      media.currentTime = sec
-      emitProgress(media)
+      seekFromMediaSession(media, Math.min(media.duration || 0, media.currentTime + 10))
     })
+  }
+
+  function seekFromMediaSession(media, seconds) {
+    sendEvent('SongloftAudio.remoteCommand', { command: 'seek', positionMs: seconds * 1000 })
+    media.currentTime = seconds
+    emitProgress(media)
   }
 
   function updateMediaSessionPlayback() {

@@ -5,11 +5,19 @@ import { useTranslation } from 'react-i18next'
 import type { Song } from '../../../models/song.js'
 import { useBreakpoint } from '../../../shared/responsive/useBreakpoint.js'
 import { getFontScaleNumber, subscribeFontScale } from '../../../shared/theme/font-scale-model.js'
+import {
+  cancelQueuePlaylistRetry,
+  captureQueueSaveScope,
+  saveQueuePlaylist,
+  queuePlaylistSaveStore,
+} from '../data/queue-playlist-save.js'
 import { usePlayerStore } from '../store/index.js'
 import { useBackHandler } from '../../../shared/nav/use-back-handler.js'
 import { ModalMaterial } from '../../../shared/ui/ModalMaterial.js'
 import { ModalScrim } from '../../../shared/ui/ModalScrim.js'
+import { PromptDialog } from '../../../shared/ui/PromptDialog.js'
 import { ScrollingText } from '../../../shared/ui/ScrollingText.js'
+import { toast } from '../../../shared/ui/toast-store.js'
 import { usePresence } from '../../../shared/ui/usePresence.js'
 import '../../../shared/ui/overlay-motion.css'
 import './SheetShell.css'
@@ -19,17 +27,71 @@ export function PlaylistDrawer() {
   const show = usePlayerStore((s) => s.showPlaylistDrawer)
   const playlist = usePlayerStore((s) => s.playlist)
   const currentIndex = usePlayerStore((s) => s.currentIndex)
+  const queueLoading = usePlayerStore((s) => !!(s.queueFilling || s.queueHydrating))
   const fontScale = useSyncExternalStore(subscribeFontScale, getFontScaleNumber)
+  const [sorting, setSorting] = useState(false)
+  const hydrating = usePlayerStore((s) => !!s.queueHydrating)
+  const incomplete = usePlayerStore((s) => !!s.queueLoadIncomplete)
+  const [saveQueue, setSaveQueue] = useState<{
+    songs: readonly Song[]
+    isCurrent: () => boolean
+    partial: boolean
+  } | null>(null)
+  const saving = useSyncExternalStore(queuePlaylistSaveStore.subscribe, () => queuePlaylistSaveStore.getState().saving)
+  const retry = useSyncExternalStore(queuePlaylistSaveStore.subscribe, () => queuePlaylistSaveStore.getState().draft !== null)
+
+  const close = () => {
+    setSorting(false)
+    setSaveQueue(null)
+    usePlayerStore.getState().closePlaylistDrawer()
+  }
 
   useBackHandler(show, () => {
-    usePlayerStore.getState().closePlaylistDrawer()
+    if (sorting && !hydrating) setSorting(false)
+    else close()
     return true
   })
 
-  const close = () => usePlayerStore.getState().closePlaylistDrawer()
+  async function save(name?: string) {
+    const result = await saveQueuePlaylist(name !== undefined && saveQueue
+      ? { name, songs: saveQueue.songs, isCurrent: saveQueue.isCurrent }
+      : undefined)
+    if (result?.status === 'saved') {
+      toast.success(result.skipped
+        ? t('addToPlaylist.createdWithSkip', { name: result.name, added: result.added, skipped: result.skipped })
+        : t('player.queueSaved', { name: result.name }))
+    } else if (result) {
+      toast.error(t(result.status === 'retry' ? 'player.queueSaveRetry' : 'addToPlaylist.createFailed'))
+    }
+  }
+
+  const openSave = () => {
+    if (saving) return
+    if (retry) { void save(); return }
+    const state = usePlayerStore.getState()
+    if (state.queueFilling || state.queueHydrating) {
+      toast.error(t('player.queueStillLoading'))
+      return
+    }
+    const queue = state.playlist
+    if (queue.some((song) => song.type === 'radio') && queue.some((song) => song.type !== 'radio')) {
+      toast.error(t('player.queueSaveMixed'))
+      return
+    }
+    if (!queue.some((song) => song.id > 0)) {
+      toast.error(t('player.queueSaveUnavailable'))
+      return
+    }
+    setSaveQueue({ songs: queue, isCurrent: captureQueueSaveScope(), partial: !!state.queueLoadIncomplete })
+  }
 
   const { mounted, leaving } = usePresence(show)
   if (!mounted) return null
+
+  const saveLabel = saving ? 'common.loading'
+    : retry ? 'player.queueRetrySave'
+    : queueLoading ? 'player.queueStillLoading'
+    : incomplete ? 'player.queueSaveLoaded' : 'player.queueSave'
 
   const leaveClass = leaving ? ' overlay--leave-fade' : ''
   const panelMotion = leaving ? 'overlay--leave-up' : 'overlay--enter-up'
@@ -53,8 +115,40 @@ export function PlaylistDrawer() {
             )}
           </text>
         </view>
-        <QueueRows key={fontScale} playlist={playlist} currentIndex={currentIndex} fontScale={fontScale} />
+        {(playlist.length > 0 || retry) && (
+          <view className='drawer__actions'>
+            <view className='drawer__action' bindtap={openSave} data-testid='queue-save'>
+              <text className='drawer__action-label'>
+                {t(saveLabel)}
+              </text>
+            </view>
+            {retry && !saving && (
+              <view className='drawer__action' bindtap={cancelQueuePlaylistRetry} data-testid='queue-cancel-retry'>
+                <text className='drawer__action-label'>{t('player.queueCancelRetry')}</text>
+              </view>
+            )}
+            {playlist.length > 1 && !hydrating && (
+              <view className='drawer__action' bindtap={() => setSorting(!sorting)} data-testid='queue-sort'>
+                <text className='drawer__action-label'>{t(sorting ? 'playlist.doneSorting' : 'player.queueReorder')}</text>
+              </view>
+            )}
+          </view>
+        )}
+        <QueueRows key={fontScale} playlist={playlist} currentIndex={currentIndex} fontScale={fontScale} sorting={sorting && !hydrating} />
       </view>
+      <PromptDialog
+        show={show && saveQueue !== null}
+        title={t(saveQueue?.partial ? 'player.queueSaveLoaded' : 'player.queueSave')}
+        label={t('addToPlaylist.nameLabel')}
+        confirmLabel={t('addToPlaylist.create')}
+        onConfirm={(name) => {
+          if (saveQueue) void save(name)
+          setSaveQueue(null)
+        }}
+        onCancel={() => setSaveQueue(null)}
+        testId='queue-save-dialog'
+        confirmTestId='queue-save-confirm'
+      />
     </view>
   )
 }
@@ -65,11 +159,13 @@ export function PlaylistDrawer() {
  * JS child set bounded too. The scroller contains only a viewport plus overscan;
  * two spacers preserve the full queue's scroll range on native and Web.
  */
-function QueueRows({ playlist, currentIndex, fontScale }: {
+function QueueRows({ playlist, currentIndex, fontScale, sorting }: {
   playlist: readonly Song[]
   currentIndex: number
   fontScale: number
+  sorting: boolean
 }) {
+  const { t } = useTranslation()
   // 12px padding on each side of a >=44px control/two-line metadata block.
   // The same height sizes rows and offsets; large type expands both together.
   const rowHeight = 24 + 44 * Math.max(1, fontScale)
@@ -115,7 +211,7 @@ function QueueRows({ playlist, currentIndex, fontScale }: {
             >
               <view
                 className='drawer__row-meta'
-                bindtap={() => {
+                bindtap={sorting ? undefined : () => {
                   void usePlayerStore.getState().playQueueIndex(index)
                   usePlayerStore.getState().closePlaylistDrawer()
                 }}
@@ -125,12 +221,29 @@ function QueueRows({ playlist, currentIndex, fontScale }: {
                   ? <text className='drawer__row-artist'>{song.artist}</text>
                   : null}
               </view>
-              <view
+              {sorting ? (
+                <view className='drawer__row-order'>
+                  {index > 0 && (
+                    <view className='drawer__row-remove' accessibility-element={true} accessibility-label={t('player.queueMoveUp')}
+                      data-testid={`queue-up-${index}`}
+                      catchtap={() => usePlayerStore.getState().reorderPlaylist(index, index - 1)}>
+                      <text className='drawer__row-remove-glyph'>↑</text>
+                    </view>
+                  )}
+                  {index < playlist.length - 1 && (
+                    <view className='drawer__row-remove' accessibility-element={true} accessibility-label={t('player.queueMoveDown')}
+                      data-testid={`queue-down-${index}`}
+                      catchtap={() => usePlayerStore.getState().reorderPlaylist(index, index + 2)}>
+                      <text className='drawer__row-remove-glyph'>↓</text>
+                    </view>
+                  )}
+                </view>
+              ) : <view
                 className='drawer__row-remove'
                 catchtap={() => usePlayerStore.getState().removeFromPlaylist(index)}
               >
                 <text className='drawer__row-remove-glyph'>✕</text>
-              </view>
+              </view>}
             </view>
           )
         })}

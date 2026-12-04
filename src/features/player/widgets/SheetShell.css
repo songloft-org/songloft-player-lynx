@@ -94,6 +94,30 @@
   font-size: var(--font-caption1);
 }
 
+.drawer__actions,
+.drawer__row-order {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.drawer__actions {
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: 0 var(--space-4);
+}
+
+.drawer__action {
+  min-height: var(--tap-target);
+  justify-content: center;
+}
+
+.drawer__action-label {
+  color: var(--label);
+  font-size: var(--font-subhead);
+}
+
 .drawer__list {
   flex: 1;
 }

@@ -63,3 +63,17 @@ export function sortPlaylistsByNumberPrefix(playlists: Playlist[]): number[] | n
   const originalIds = playlists.map((p) => p.id)
   return idsEqual(sortedIds, originalIds) ? null : sortedIds
 }
+
+/** Temporary sort; pinned playlists keep the same order as in the API response. */
+export function sortPlaylistsForView(
+  playlists: readonly Playlist[],
+  field: 'songCount' | 'created',
+): Playlist[] {
+  return [...playlists].sort((a, b) => {
+    if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1
+    if (a.isPinned) return 0
+
+    if (field === 'songCount') return b.songCount - a.songCount
+    return (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)
+  })
+}

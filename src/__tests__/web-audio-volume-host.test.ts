@@ -29,7 +29,7 @@ test('Web getVolume forwards the real audio volume through the existing event ch
   } finally { dom.window.close() }
 })
 
-test('Web media play and pause send explicit user intent even when audio is already paused', () => {
+test('Web media controls send playback intent and report a seek before its progress event', () => {
   const dom = new JSDOM('<body><lynx-view id="app"></lynx-view></body>', { url: 'https://music.example/' })
   const handlers = new Map<string, () => void>()
   const events: { name: string; values: unknown[] }[] = []
@@ -52,11 +52,13 @@ test('Web media play and pause send explicit user intent even when audio is alre
     app.onNativeModulesCall('setQueue', [[{ id: 1, title: 'Station', url: 'https://radio.test/live' }], 0], 'SongloftAudio')
     handlers.get('pause')!()
     handlers.get('play')!()
+    handlers.get('seekbackward')!()
     expect(pause).toHaveBeenCalled()
     expect(play).toHaveBeenCalled()
     expect(events.filter(e => e.name === 'SongloftAudio.remoteCommand').map(e => e.values[0])).toEqual([
-      { command: 'pause' }, { command: 'play' },
+      { command: 'pause' }, { command: 'play' }, { command: 'seek', positionMs: 0 },
     ])
+    expect(events.slice(-2).map(e => e.name)).toEqual(['SongloftAudio.remoteCommand', 'SongloftAudio.progress'])
   } finally {
     play.mockRestore()
     pause.mockRestore()

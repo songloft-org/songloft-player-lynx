@@ -161,6 +161,12 @@ function decodeGlobalEvent(name: string, payload: unknown): AudioEvent | null {
       }
     case NATIVE_EVENT.remoteCommand: {
       const command = data.command
+      if (command === 'seek') {
+        const positionMs = data.positionMs
+        return typeof positionMs === 'number' && Number.isFinite(positionMs) && positionMs >= 0
+          ? { type: 'remoteCommand', command, positionMs }
+          : null
+      }
       if (command !== 'next' && command !== 'previous' && command !== 'toggleFavorite' && command !== 'stop' && command !== 'play' && command !== 'pause') {
         return null
       }

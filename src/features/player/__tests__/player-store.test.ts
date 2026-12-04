@@ -134,6 +134,64 @@ test('a loaded next episode can advance while the rest of the playlist is still 
   expect(usePlayerStore.getState().currentSong?.id).toBe(129)
 })
 
+test('A–B repeats near the end of the track without advancing the queue', async () => {
+  const player = () => usePlayerStore.getState()
+  await player().playPlaylist([song(1, 3), song(2, 3)])
+  await player().seek(500)
+  player().markAbLoopStart()
+  await player().seek(3_000)
+  expect(player().markAbLoopEnd()).toBe(true)
+  player()._onCompleted()
+  await flush()
+  expect(player().currentTime).toBe(500)
+  expect(player().currentIndex).toBe(0)
+  expect(player().isPlaying).toBe(true)
+
+  await player().seek(0)
+  expect(player().abLoop).toBeUndefined()
+  await player().seek(500)
+  player().markAbLoopStart()
+  await player().seek(1500)
+  expect(player().markAbLoopEnd()).toBe(true)
+  await vi.advanceTimersByTimeAsync(500)
+  expect(player().currentTime).toBeLessThan(1500)
+  await player().playQueueIndex(1)
+  expect(player().abLoop).toBeUndefined()
+})
+
+test('system seek preserves an in-range loop and clears it before an out-of-range seek', async () => {
+  const player = () => usePlayerStore.getState()
+  const audio = getAudio() as MockSongloftAudio
+  const emit = (event: AudioEvent) => (audio as unknown as { emit: (value: AudioEvent) => void }).emit(event)
+  await player().playPlaylist([song(1, 30)])
+  await player().seek(1_000)
+  player().markAbLoopStart()
+  await player().seek(2_500)
+  expect(player().markAbLoopEnd()).toBe(true)
+  emit({ type: 'remoteCommand', command: 'seek', positionMs: 1_500 })
+  await audio.seek(1_500)
+  expect(player().abLoop).toEqual({ startMs: 1_000, endMs: 2_500 })
+
+  emit({ type: 'remoteCommand', command: 'seek', positionMs: 10_000 })
+  await audio.seek(10_000)
+  await flush()
+  expect(player().abLoop).toBeUndefined()
+  expect(player().currentTime).toBe(10_000)
+})
+
+test('reordering waits for resume hydration to stop replacing the queue', async () => {
+  const songs = [song(1, 30), song(2, 30), song(3, 30)]
+  const player = () => usePlayerStore.getState()
+  await player().playPlaylist(songs.slice(1))
+  player().hydratePlaylistQueue(songs.slice(1), false)
+  player().reorderPlaylist(0, 2)
+  expect(player().playlist.map(s => s.id)).toEqual([2, 3])
+  player().hydratePlaylistQueue(songs, true)
+  player().reorderPlaylist(1, 3)
+  expect(player().playlist.map(s => s.id)).toEqual([1, 3, 2])
+  expect(player().currentSong?.id).toBe(2)
+})
+
 test('clearing during auto-resume cannot revive old playback or history', async () => {
   setCachedAccessToken('restore-test-token')
   playback.saved = { playlist: [{ ...song(1, 60), url: '/api/v1/songs/1/play' }], currentIndex: 0, positionMs: 5000 }
@@ -1237,6 +1295,21 @@ describe('HLS radio source flag', () => {
 })
 
 describe('background queue fill (songloft-player-lynx#9)', () => {
+  test('marks a prematurely stopped fill as incomplete until the queue is replaced', async () => {
+    const player = () => usePlayerStore.getState()
+    await player().playPlaylist([song(1, 30)])
+    player().loadRemainingSongsForCurrentPlaylist({
+      loadedCount: 1, total: 101, fetch: async () => [],
+    })
+    expect(player().queueFilling).toBe(true)
+    await flush()
+    expect(player().queueFilling).toBe(false)
+    expect(player().queueLoadIncomplete).toBe(true)
+    expect(player().playlist.map(s => s.id)).toEqual([1])
+    await player().playPlaylist([song(2, 30)])
+    expect(player().queueLoadIncomplete).toBe(false)
+  })
+
   test('addToPlaylist dedups against the queue by (id, type)', async () => {
     await usePlayerStore.getState().playPlaylist([song(1, 30), song(2, 30)], 0)
     // Second `song(2)` is a duplicate within the incoming batch itself.
