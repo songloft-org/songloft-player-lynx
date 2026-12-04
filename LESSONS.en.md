@@ -5,6 +5,7 @@
 - In the queue changes based on `e2779a33`, fetching the rest of a resumed queue could overwrite a reorder, and a failed page could leave an incomplete queue. Disable reordering while loading and label the save action as saving loaded tracks only after a failure.
 - Switching player views unmounts the drawer. Keep retry state in the session, with the created playlist and acknowledged batches. The regression writes the second batch before simulating a lost response, reopens the drawer, and checks the result against the actual playlist membership. Seen 1× (2026-12-04).
 - The final review held the queue's second page and then failed the playlist details request for a new playback attempt. The previous loading flag stayed set. Clear it and mark the existing queue incomplete as soon as the new request supersedes the old load. The regression also checks that a delayed response from the cancelled load leaves the current queue intact.
+- The [release check](https://github.com/songloft-org/songloft-player-lynx/actions/runs/47267104360/job/144820325086) on the same push found the new HarmonyOS seek event missing from the `test:release` contract expectations. Run this suite when changing native bridge events and check the destination in milliseconds and delivery before progress.
 
 ### Check the browser’s actual clipping for word-timed lyrics
 
