@@ -1,5 +1,9 @@
 # Handoff (2026-10-14)
 
+## 2026-12-04 · Library, playlist, and queue scrolling
+
+Releasing the playlist slider over a distant target fetches 100 nearby tracks, then pages in the user's scroll direction. The cold 10,000-track seek in Chrome went from 28.44s to 1.02s in one comparison. Prepending an earlier page preserved the first visible row. [Direct seek verification](../../project/progress.md#playlist-direct-seek) · [Library and queue verification](../../project/progress.md#long-list-scrolling)
+
 ## 2026-12-04 · #614 Web main-thread startup
 
 Web Core checks the loaded frame document to confirm the main thread is ready. Over HTTPS in Docker Chrome and macOS WKWebView, a script hash policy left the baseline at `mts-not-ready`, while both candidate builds opened the sign-in screen. An invalid document showed its own diagnostic. FN App 1.38.4 and the physical iOS 15.4 device still need testing. [Verification](../../project/progress.md#issue-614-web-mts)

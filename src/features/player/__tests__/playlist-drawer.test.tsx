@@ -163,6 +163,19 @@ test('scrolling reaches distant rows and plays their original queue index', asyn
   expect(closePlaylistDrawer).toHaveBeenCalledOnce()
 })
 
+test('small scroll steps reuse the queue window and existing rows, including across a window shift', async () => {
+  state = { ...state, playlist: Array.from({ length: 1000 }, (_, i) => song(i + 1)), currentIndex: 100 }
+  await renderDrawer()
+  titleMount.mockClear()
+  await act(async () => {
+    scrollTo(101 * 68)
+    scrollTo(103 * 68)
+  })
+  expect(titleMount).not.toHaveBeenCalled()
+  await act(async () => scrollTo(104 * 68))
+  expect(titleMount).toHaveBeenCalledTimes(4)
+})
+
 test('the last song remains reachable and scrolling back restores the first', async () => {
   state = { ...state, playlist: Array.from({ length: 30_000 }, (_, i) => song(i + 1)) }
   const { getByText, queryByText } = await renderDrawer()

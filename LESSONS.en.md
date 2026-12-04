@@ -1,5 +1,13 @@
 # Lynx Client Development Lessons
 
+### Verify scrolling with intermediate offsets and rendered tracks
+
+- Reaching the end of a 1,000-track playlist took 50 requests with 20 tracks per page. The first page still loads 20 tracks and later pages append 100. Web drag previews are coalesced by frame and release locates the actual track. Web Core reads live row positions and confirms the destination in one call.
+- Fast wheel input can move the queue viewport ahead of rows rendered by the worker. Sample rendered rows at each changed offset, including bursts and reversals. Bounded buffers in both directions and stable row components reduce blank frames and repeated rendering. Seen 1× (2026-12-04). [Verification](docs/project/progress.md#long-list-scrolling)
+- The follow-up measured API time, the entire gesture, and release-to-visible time. Rendering each page and allocating repeated SVG Blobs both added delay on localhost. Batch pages within a limit on release, reuse the URL for identical icons, and inspect rows near the destination so full-list geometry checks do not distort timings. [Follow-up verification](docs/project/progress.md#playlist-seek-follow-up)
+- The 10,000-track replay showed that larger continuation pages still send every preceding song to the UI. After fetching a bounded page near the target, verify the absolute song number, stale requests, and the scroll anchor after prepending. [Direct seek verification](docs/project/progress.md#playlist-direct-seek)
+- The Android replay showed that browser coverage did not exercise missing `Array.at` support or a null `src` in the native SVG setter. Use array indexing and separate native/Web SVG templates, and check the destination request, rendered track, and runtime log. [Native verification](docs/project/progress.md#playlist-direct-seek)
+
 ### Verify the Web main-thread frame by reading its document
 
 - The device report for [songloft-org/songloft#614](https://github.com/songloft-org/songloft/issues/614) stopped at `mts-not-ready`. Over HTTPS, a script hash policy blocked the inline frame handshake in Lynx `ff1cc86f`. Docker Chrome 121 reproduced the stage and made no app bundle request. The trigger on the original iPhone remains unconfirmed.

@@ -1,5 +1,67 @@
 # 进展与交接（PROGRESS）
 
+<a id="playlist-direct-seek"></a>
+
+## 2026-12-04 · 超长歌单直接定位 / Direct seeks in long playlists
+
+歌单滑块松手后，远处目标直接向服务器取附近 100 首。靠近已加载区间时仍连续补页。页面显示歌曲在整个歌单中的序号，向上补页后恢复原先的可见起始行，向下继续按现有分页规则加载。切换搜索、排序、歌单或更新拖动目标时，旧请求的结果不能切走当前视口。
+
+Releasing the playlist slider over a distant target fetches 100 tracks near it directly. Nearby seeks still extend the loaded interval. Row numbers refer to the whole playlist. Prepending an earlier page restores the previously visible first row, and scrolling down continues pagination. Late requests cannot move the viewport after a search, sort, playlist change, or newer seek.
+
+Docker Chromium 121 与临时 Go 服务使用千首和万首合成歌单。单组鼠标对照中，松手前后合计的首次跳转耗时分别从 2.94 秒降至 1.07 秒、从 28.44 秒降至 1.02 秒。万首样本首屏后的请求由十批共 9,978 首降到 offset 9900 的一批 100 首，最终包复测用时 1.49 秒。中段跳转后实际向上补页，视口第一首保持在第 6,588 首，继续向上看到第 6,556 首，随后向下正常补页。基线和候选均检查了实际歌曲行。
+
+Docker Chromium 121 used a temporary Go service with synthetic 1,000- and 10,000-track playlists. One mouse comparison per size measured the cold gesture from press to a visible destination. The times moved from 2.94s to 1.07s and from 28.44s to 1.02s respectively. After the first visible page, the 10,000-track seek went from ten requests for 9,978 tracks to a single 100-track request at offset 9900. A repeat on the final bundle took 1.49s. A separate mid-list jump prepended an earlier page and kept track 6,588 as the first visible row. Continuing upward showed track 6,556, and scrolling down paged forward. The comparisons checked rendered tracks.
+
+Android 14 x86_64 模拟器用实际滑轨点选后显示第 6,507 首。早期候选在原生发请求前报错，改用数组下标取末页。原生 SVG 模板只传 `content`，Web 模板使用图像 URL。模拟器修复后采样日志没有再出现空 `src` 错误。真机和远程 CI 本轮待验。
+
+Touching the track in the Android 14 x86_64 emulator brought track 6,507 into view. An early native bundle failed before sending the request, so the final code reads the last page by array index. The native SVG template passes `content` and the Web template uses an image URL. The final emulator log sample had no null-`src` errors. Physical devices and remote CI were not run.
+
+该对照测量的是首次跳转。逐页浏览到所有歌曲均已加载时，拖动仍使用已加载列表的渲染路径。Linux x86_64、Node 22.17.1、Go 1.26.0，Songloft `8484153`、Lynx `1ce1a6fd`，源码和测试差异 SHA-256 `541dc7e4f697e6ac138aee2e426a0dbf2a69daa34d5dffd0f5be1e598179d709`。`pnpm exec tsc -b`、Lynx/Web 生产构建、独立与嵌入 Web 打包、`pnpm test --maxWorkers=5`（4,056 项）和 `pnpm run test:release`（95 项）均通过。隔离变体分别重现了目标页偏移错误和缺少 `Array.at` 时的异常。
+
+The comparison measures a cold seek. A playlist already loaded in full by ordinary paging still uses the loaded-list rendering path during a drag. Verification used Linux x86_64, Node 22.17.1, Go 1.26.0, Songloft `8484153`, Lynx `1ce1a6fd`, and source and test diff SHA-256 `541dc7e4f697e6ac138aee2e426a0dbf2a69daa34d5dffd0f5be1e598179d709`. Type checking, both production bundles, both Web packages, `pnpm test --maxWorkers=5` (4,056 tests), and `pnpm run test:release` (95 checks) passed. Isolated variants reproduced the incorrect target-page offset and the exception on a runtime without `Array.at`.
+
+<a id="playlist-seek-follow-up"></a>
+
+## 2026-12-04 · 歌单滑块补页和 Web 渲染 / Playlist seek paging and Web rendering
+
+沿用下节的千首合成歌单。接口日志显示旧版十次续页总共约 80ms，其间客户端逐页处理数据、提交列表，再请求下一页。Chrome 主线程采样还显示每个内置歌曲行图标分配独立 SVG Blob。现在松手才补页，每次最多补 1,000 首并保留请求顺序，普通分页仍为首屏 20 首、续页 100 首。Web 复用相同内置图标的 SVG 地址，预览偏移在输入回调中提交，松手时依照歌曲行校准。
+
+The synthetic 1,000-track fixture from the next section reproduced both delays. On localhost, the ten continuation requests took about 80ms combined. The client processed each page and committed the list between requests. Chrome main-thread sampling also showed separate SVG Blob allocations for row icons. The slider now requests up to 1,000 tracks per batch on release and keeps them in order. Ordinary paging still starts with 20 tracks and continues with 100. Web reuses a stable URL for identical built-in icons and sends the preview offset from the input callback before resolving the actual row on release.
+
+Docker Chromium 121 对同一数据顺序跑四组鼠标对照，含最终生产包复核。每次尝试发送 20 个按 22ms 间隔计划的拖动点，以实际渲染的第 1,000 首进入视口为完成条件。冷拖动中位数从 4.84s 降至 2.12s，松手到完成从 3.56s 降至 1.66s。首屏后的请求从十次降到一次（offset 20、limit 980）。已加载拖动中位数从 1.82s 降至 1.46s，松手到完成从 237ms 降至 155ms，候选仍观察到约 290ms 的滚动更新间隔。旧版在松手前就逐页加载，个别样本在松手后等待较短，因此另记完整手势时间。最终可见歌曲与内置图标加载均已核对。
+
+Docker Chromium 121 ran four sequential mouse comparisons on the same fixture, including a repeat on the final production bundle. Each sweep scheduled 20 moves at 22ms intervals and finished when the rendered last track entered the viewport. The median cold sweep fell from 4.84s to 2.12s, with release-to-visible time dropping from 3.56s to 1.66s. Continuation requests fell from ten to one after the first page (offset 20, limit 980). The median loaded sweep fell from 1.82s to 1.46s and release-to-visible time from 237ms to 155ms. The candidate still showed a scroll-update gap of about 290ms. The baseline began paging before release, which shortened the post-release wait in some samples. The final track and built-in icon rendering were verified.
+
+最终嵌入构建在 390px 视口实际触控，从第 1 首拖到第 1,000 首、反向回到第 3 首附近，再回到末尾。拖动补页、普通分页、刷新保持已加载范围和图标 URL 均有定向回归。隔离变体重新启用拖动即时补页、固定小续页及旧图标行为，各自命中预期断言。
+
+Real touch in a 390px viewport moved the final embedded build from the first track to track 1,000, back to around track 3, and to the end again. Focused regressions cover seek batching, ordinary paging, retaining the loaded range on refresh, and icon URLs. Isolated variants restored paging during the gesture, fixed-size continuation pages, and old icon rendering, and failed the corresponding assertions.
+
+验证对象为 Songloft `8484153`、Lynx `1ce1a6fd`，源码和测试差异 SHA-256 为 `0cb2a8fb3164f1f2f408959a94779fa564f6e95cd561bc29fc2aa2a4437d64e2`。Linux x86_64、Node 22.17.1、Go 1.26.0 下通过 `pnpm exec tsc -b`、Lynx/Web 生产构建、独立和嵌入 Web 打包、`pnpm test --maxWorkers=5`（4,055 项）及 `pnpm run test:release`（95 项）。独立版验证了登录页加载，歌单操作在嵌入 Web 验证。原生设备和远程 CI 本轮 Not run。
+
+Verification target (Linux x86_64, Node 22.17.1, Go 1.26.0, December 4, 2026) was Songloft `8484153`, Lynx `1ce1a6fd`, and source and test diff SHA-256 `0cb2a8fb3164f1f2f408959a94779fa564f6e95cd561bc29fc2aa2a4437d64e2`. Type checking, both production bundles, both Web packages, `pnpm test --maxWorkers=5` (4,055 tests), and `pnpm run test:release` (95 checks) passed. Standalone Web loaded the sign-in page. Playlist interaction was verified in embedded Web. Native-host device tests and remote CI were Not run for the follow-up.
+
+<a id="long-list-scrolling"></a>
+
+## 2026-12-04 · 曲库、歌单与播放队列滚动 / Library, playlist, and queue scrolling
+
+基线为 Lynx `1ce1a6fd` 与 Songloft `8484153`。在真实临时 Go 后端放入 1,000 首合成歌曲，Docker Chromium 121 拖到歌单末尾，续页请求由每页 20 首改为 100 首，完整读取由 50 次减为 11 次。Web 滑块按帧保留最新预览偏移，松手用歌曲位置校准。Web Core 同次读取可见行与目标的实际几何，可确认变高的歌曲行。原生共享列表的滚动事件节流设为 16ms。
+
+The baseline was Lynx `1ce1a6fd` with Songloft `8484153`. Docker Chromium 121 drove a temporary Go backend with 1,000 synthetic tracks. Reaching the bottom went from 50 requests at 20 tracks per page to 11 requests with larger continuation pages. The Web slider keeps the latest preview offset per frame and resolves the actual track on release. Web Core checks both the visible row and the target geometry in one call, including taller rows. Shared native lists use a 16ms scroll-event throttle.
+
+队列对照使用 12 次 1,100px 向下滚轮和 8 次 600px 反向滚轮，共移动 13,200px 和 4,800px。旧版采到 12 个向下空白位置和 1 个反向空白位置，候选未采到空白。候选的 Web 队列在这组操作中挂载 106 行。真实曲库滚轮跨分页时有可见歌曲，歌词可以滚离并返回当前行。
+
+The queue comparison used 12 downward wheel increments of 1,100px and eight reverse increments of 600px, moving 13,200px and 4,800px respectively. The baseline showed blank rows at 12 downward positions and one reverse position. The candidate showed rows at every sampled position while mounting 106 rows on Web. The Library kept visible songs while paging, and lyrics scrolled away from and returned to the current line.
+
+独立 Web 的窄屏触控和嵌入 Web 的鼠标均拖到歌单末尾。390px 视口用真实触摸事件移动曲库、首页和设置，偏移分别从 0 到 125、88 和 125px。Android 14 / x86_64 模拟器安装的 APK 包含与最终构建 SHA-256 一致的 bundle。歌单从第 1 首拖到第 976 首附近，播放队列显示 1,000 首，快速滑动向下后反向回到第 1 首。模拟器冷加载远处目标仍需等待续页。
+
+Touch on standalone Web and mouse input on embedded Web both dragged the playlist to the bottom. A real touch gesture at a 390px viewport moved Library, Home, and Settings from zero to 125, 88, and 125px respectively. The APK installed on the Android 14 x86_64 emulator contained the final Lynx bundle, verified by SHA-256. The playlist moved from song 1 to around song 976. The 1,000-track queue scrolled forward and back to song 1. Cold seeks still waited for pages on the emulator.
+
+暂停模拟器、结束并发测试后顺序对照，桌面 Web 已加载歌单拖到页尾用时约为旧版 1.65 秒、候选 1.37 秒，候选最长两次滚动更新间隔约 0.30 秒。首次跳页尾两版均约 4 秒。该样本保留页数和交互证据，耗时会随浏览器与机器负载变化。
+
+In a sequential desktop Web run with the emulator paused and concurrent tests finished, the loaded playlist reached the bottom in about 1.65 seconds on the baseline and 1.37 seconds on the candidate. The candidate's longest interval between scroll updates was about 0.30 seconds. Cold seeks took about four seconds on both builds. Timings vary with browser and machine load.
+
+验证 / Verification (Linux x86_64, Node 22.17.1, Go 1.26.0, 2026-12-04). The local source and test diff SHA-256 is `4435949235bbe78f5da2a6e32d6beb4b2fe6779415f5851c8d8281f32492bba9`. Type checking, Lynx and Web builds, 4,051 Vitest tests, 95 release checks, and the Android debug build passed. Both new regressions failed on the baseline. Physical devices, iOS, HarmonyOS, and remote CI were Not run.
+
 <a id="issue-614-web-mts"></a>
 
 ## 2026-12-04 · #614 Web 主线程启动 / Web main-thread startup

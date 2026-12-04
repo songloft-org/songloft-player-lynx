@@ -106,6 +106,29 @@ function watchSongloftLayoutStyles(root, stylesheet) {
 
 const WEB_CORE_JS = join('dist', 'client_prod', 'static', 'js')
 
+// Read the live list geometry in one bridge call. In Web Core getVisibleCells
+// can lag a jump, while doing the binary search from the worker sends a bridge
+// round trip for every comparison and can force layout between frames.
+const READ_VISIBLE_SONG_ROWS = `
+songloftVisibleRows({ start, count, target }) {
+  const content = this.#iy();
+  const { top, bottom } = content.getBoundingClientRect();
+  const children = this.children;
+  let low = start;
+  let high = Math.min(start + count, children.length);
+  const end = high;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (children[middle].getBoundingClientRect().bottom <= top) low = middle + 1;
+    else high = middle;
+  }
+  const first = low < end ? children[low].getBoundingClientRect() : undefined;
+  const index = first && first.top < bottom ? low - start : undefined;
+  const row = target >= start && target < end ? children[target].getBoundingClientRect() : undefined;
+  return { index, rowHeight: first?.height, targetVisible: !!row && row.bottom > top && row.top < bottom };
+}
+`
+
 // WebKit bug 236843: a parenthesized expression in a class field can lose
 // its outer bindings. The first decorator then throws before x-input is
 // registered. Call the helper with the same undefined receiver and arguments.
@@ -450,6 +473,12 @@ self.postMessage({ songloftStartup: 'background-worker-ready' });`,
     marker: 'l=("scroll-left"===i||"initial-scroll-offset"===i)&&(""===o||"true"===o||"horizontal"===n||"both"===n)',
     oldText: 'l=("scroll-left"===i||"initial-scroll-offset"===i)&&(""===o||"true"===o||"vertical"===n||"both"===n)',
     newText: 'l=("scroll-left"===i||"initial-scroll-offset"===i)&&(""===o||"true"===o||"horizontal"===n||"both"===n)',
+  },
+  {
+    file: join(WEB_CORE_JS, 'async', 'web-elements.js'),
+    marker: 'songloftVisibleRows({ start, count, target })',
+    oldText: '__scrollLeft(){return super.scrollLeft}scrollToPosition(e){',
+    newText: '__scrollLeft(){return super.scrollLeft}' + READ_VISIBLE_SONG_ROWS + 'scrollToPosition(e){',
   },
   {
     file: join('dist', 'client_prod', 'static', 'js', 'async', 'web-core-main-chunk.js'),

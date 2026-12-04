@@ -21,7 +21,7 @@ export interface SongCoverPickerProps {
 
 export function SongCoverPicker({ playlistId, onSelect, onClose }: SongCoverPickerProps) {
   const { t } = useTranslation()
-  const songsQuery = usePlaylistSongsInfiniteQuery(playlistId, {})
+  const { query: songsQuery } = usePlaylistSongsInfiniteQuery(playlistId, {})
   const allSongs = flattenSongs(songsQuery.data?.pages)
 
   const songsWithCover = useMemo(

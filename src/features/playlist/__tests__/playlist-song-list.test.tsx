@@ -14,8 +14,15 @@ vi.mock('../../library/widgets/VirtualList.js', () => ({
     </view>,
 }))
 vi.mock('../../../shared/ui/VerticalSlider.js', () => ({
-  VerticalSlider: ({ onChange, value }: { onChange: (value: number) => void; value: number }) =>
-    <view data-testid='seek' data-ratio={String(value)} bindtap={() => onChange(0.2)} />,
+  VerticalSlider: ({ onChange, value, onDragStart, onDragEnd }: {
+    onChange: (value: number) => void; value: number; onDragStart: () => void; onDragEnd: () => void
+  }) =>
+    <view>
+      <view data-testid='seek' data-ratio={String(value)} bindtap={() => onChange(0.2)} />
+      <view data-testid='seek-start' bindtap={onDragStart} />
+      <view data-testid='seek-other' bindtap={() => onChange(0.7)} />
+      <view data-testid='seek-end' bindtap={onDragEnd} />
+    </view>,
 }))
 const { PlaylistSongList } = await import('../widgets/PlaylistSongList.js')
 const songs = Array.from({ length: 130 }, (_, index) => ({ id: index + 1, title: `夜曲 ${index + 1}` } as Song))
@@ -174,6 +181,7 @@ test('Web waits for committed rows and reads actual row bounds even when the vis
     exec: () => {
       for (const args of commands) {
         if (args.method === 'getVisibleCells') throw new Error('Web cache must not be consulted')
+        if (args.method === 'songloftVisibleRows') args.fail?.()
         if (args.method === 'scrollToPosition') {
           calls.push(args.params)
           if (committed) firstSong = (args.params?.position ?? 0) + 1
@@ -235,4 +243,78 @@ test('Web waits for committed rows and reads actual row bounds even when the vis
     await act(async () => { await vi.advanceTimersByTimeAsync(400) })
     expect(querySpy).toHaveBeenCalledTimes(beforeUnmount)
   } finally { host.createSelectorQuery = original; vi.useRealTimers() }
+})
+
+test('Web coalesces intermediate drag targets, flushes the release, and reads geometry in one call', async () => {
+  scroll.web = true
+  vi.useFakeTimers()
+  vi.stubGlobal('requestAnimationFrame', (callback: () => void) => setTimeout(callback, 16))
+  vi.stubGlobal('cancelAnimationFrame', clearTimeout)
+  const host = lynx as unknown as { createSelectorQuery: unknown }
+  const original = host.createSelectorQuery
+  const positions: number[] = []
+  const reads: unknown[] = []
+  type Invoke = { method: string; params?: { position: number }; success?: (value: unknown) => void }
+  host.createSelectorQuery = () => ({
+    select: () => ({ invoke: (command: Invoke) => ({
+      exec() {
+        if (command.method === 'scrollToPosition') {
+          positions.push(command.params!.position)
+          command.success?.(undefined)
+        } else if (command.method === 'songloftVisibleRows') {
+          reads.push(command.params)
+          command.success?.({ index: 103, targetVisible: true })
+        }
+      },
+    }) }),
+  })
+  try {
+    const view = render(<PlaylistSongList items={songs} total={130} enabled hasMore={false}
+      loadingMore={false} loadFailed={false} itemKey={song => String(song.id)}
+      renderItem={song => <text>{song.title}</text>} header={<view />} />)
+    const tap = (name: string) => fireEvent.tap(view.container.querySelector(`[data-testid="${name}"]`)!)
+    await act(async () => { tap('seek-start'); tap('seek'); tap('seek-other') })
+    expect(positions).toEqual([])
+    await act(async () => { await vi.advanceTimersByTimeAsync(16) })
+    expect(positions).toEqual([40])
+    await act(async () => { tap('actual-scroll') })
+    expect(reads).toEqual([])
+    await act(async () => { tap('seek'); tap('seek-end') })
+    expect(positions).toEqual([40, 104])
+    await act(async () => { tap('actual-scroll') })
+    expect(reads).toEqual([{ start: 1, count: 130, target: 104 }])
+    expect(view.container.querySelector('.playlist-song-list__hint-count')).toHaveTextContent('104 / 130')
+    await act(async () => { await vi.advanceTimersByTimeAsync(220) })
+    expect(positions).toEqual([40, 104])
+  } finally {
+    host.createSelectorQuery = original
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  }
+})
+
+test.each([false, true])('scrubbing unloaded rows loads through the final song only on release (Web=%s)', async (web) => {
+  scroll.web = web
+  vi.useFakeTimers()
+  vi.stubGlobal('requestAnimationFrame', (callback: () => void) => setTimeout(callback, 16))
+  vi.stubGlobal('cancelAnimationFrame', clearTimeout)
+  const loadThrough = vi.fn()
+  const loadMore = vi.fn()
+  try {
+    const view = render(<PlaylistSongList items={songs.slice(0, 30)} total={130} enabled hasMore
+      loadingMore={false} loadFailed={false} itemKey={song => String(song.id)}
+      renderItem={song => <text>{song.title}</text>} onEndReached={loadMore} onLoadThrough={loadThrough} />)
+    const tap = (name: string) => fireEvent.tap(view.container.querySelector(`[data-testid="${name}"]`)!)
+    await act(async () => { tap('seek-start'); tap('seek') })
+    await act(async () => { await vi.advanceTimersByTimeAsync(20) })
+    expect(loadThrough).not.toHaveBeenCalled()
+    expect(loadMore).not.toHaveBeenCalled()
+    expect(view.container.querySelector('.playlist-song-list__hint-count')).toHaveTextContent('104 / 130')
+    await act(async () => { tap('seek-other'); tap('seek-end'); await vi.advanceTimersByTimeAsync(16) })
+    expect(loadThrough).toHaveBeenCalledExactlyOnceWith(39, expect.any(Function))
+    expect(loadMore).not.toHaveBeenCalled()
+  } finally {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  }
 })

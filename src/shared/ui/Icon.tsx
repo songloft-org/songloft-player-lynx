@@ -3,6 +3,7 @@ import { getAppTheme, resolveTheme, type ResolvedTheme } from '../theme/theme-mo
 import { getActiveThemePack } from '../theme/theme-pack-model.js'
 import { themePackToStyleVars } from '../theme/theme-pack-mapping.js'
 import { getBuiltInPalette } from '../theme/built-in-palette-model.js'
+import { isWebPlatform } from '../../native/web-platform.js'
 import { buildSvg, type IconName } from './icons.js'
 
 /**
@@ -132,12 +133,12 @@ export interface IconProps {
 }
 
 /**
- * Vector icon backed by the native Lynx `<svg>` element (Android/iOS/Harmony).
+ * Vector icon backed by the Lynx `<svg>` element.
  *
- * Renders inline SVG markup via `content` with an explicitly-resolved box size
- * (`style.width/height`), per the `<svg>` element contract. `data-icon` carries
- * the icon name and `data-testid="icon-<name>"` makes the glyph queryable in
- * render tests without leaning on emoji text.
+ * Renders the same SVG markup via native `content` or a Web image URL.
+ * The element gets an explicit `style.width/height` in either case.
+ * `data-icon` carries the icon name and `data-testid="icon-<name>"`
+ * makes the glyph queryable in render tests.
  *
  * The box is the declared `size` damped by the user's font scale (see
  * `ICON_SCALE_DAMPING`) and rounded to whole px: every sizing token in
@@ -147,12 +148,15 @@ export interface IconProps {
  */
 export function Icon({ name, size = 24, color = ICON_COLORS.content, testId, scale = true }: IconProps) {
   const box = scale ? Math.round(size * iconScaleFactor()) : size
-  return (
-    <svg
-      data-icon={name}
-      data-testid={testId ?? `icon-${name}`}
-      content={buildSvg(name, color)}
-      style={{ width: `${box}px`, height: `${box}px` }}
-    />
-  )
+  const markup = buildSvg(name, color)
+  const props = {
+    'data-icon': name,
+    'data-testid': testId ?? `icon-${name}`,
+    style: { width: `${box}px`, height: `${box}px` },
+  }
+  // Web Core turns each inline SVG into a separate Blob. A stable image URL
+  // lets the browser reuse identical built-in glyphs across song rows.
+  return isWebPlatform()
+    ? <svg {...props} src={`data:image/svg+xml,${encodeURIComponent(markup)}`} />
+    : <svg {...props} content={markup} />
 }

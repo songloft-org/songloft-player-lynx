@@ -1,8 +1,9 @@
-import { useRef, useState, useSyncExternalStore } from '@lynx-js/react'
+import { memo, useRef, useState, useSyncExternalStore } from '@lynx-js/react'
 import type { ScrollEvent } from '@lynx-js/types'
 import { useTranslation } from 'react-i18next'
 
 import type { Song } from '../../../models/song.js'
+import { isWebPlatform } from '../../../native/web-platform.js'
 import { useBreakpoint } from '../../../shared/responsive/useBreakpoint.js'
 import { getFontScaleNumber, subscribeFontScale } from '../../../shared/theme/font-scale-model.js'
 import {
@@ -159,6 +160,12 @@ export function PlaylistDrawer() {
  * JS child set bounded too. The scroller contains only a viewport plus overscan;
  * two spacers preserve the full queue's scroll range on native and Web.
  */
+const queueWindowStep = 4
+
+function queueWindowAnchor(index: number): number {
+  return Math.max(0, Math.floor(index / queueWindowStep) * queueWindowStep)
+}
+
 function QueueRows({ playlist, currentIndex, fontScale, sorting }: {
   playlist: readonly Song[]
   currentIndex: number
@@ -171,7 +178,7 @@ function QueueRows({ playlist, currentIndex, fontScale, sorting }: {
   const rowHeight = 24 + 44 * Math.max(1, fontScale)
   const initialIndex = useRef(Math.max(0, Math.min(currentIndex, playlist.length - 1))).current
   const initialLength = useRef(playlist.length).current
-  const [firstVisible, setFirstVisible] = useState(initialIndex)
+  const [windowAnchor, setWindowAnchor] = useState(() => queueWindowAnchor(initialIndex))
   const { height, onLayoutChange } = useBreakpoint(0, '.drawer__list--queue')
   const viewport = height || 600
   // Android defers this attribute until offset + viewport <= content height.
@@ -179,13 +186,17 @@ function QueueRows({ playlist, currentIndex, fontScale, sorting }: {
   // Snapshot queue length so deletion cannot reset a user's browsing position.
   const initialOffset = Math.max(0, Math.min(initialIndex * rowHeight, initialLength * rowHeight - viewport))
   const visibleCount = Math.ceil(viewport / rowHeight) + 1
-  const first = Math.min(firstVisible, Math.max(0, playlist.length - visibleCount))
-  const start = Math.max(0, first - 8)
-  const end = Math.min(playlist.length, first + visibleCount + 8)
+  const first = Math.min(windowAnchor, Math.max(0, playlist.length - visibleCount))
+  // Browser wheel input can move the compositor several viewports ahead of the
+  // worker that renders rows. Keep that space available in both directions.
+  const overscan = isWebPlatform() ? 48 : 12
+  const start = Math.max(0, first - overscan)
+  // Cover the viewport even when it reaches the end of the current step.
+  const end = Math.min(playlist.length, first + visibleCount + queueWindowStep - 1 + overscan)
 
   const onScroll = (event: ScrollEvent) => {
     const offset = event.detail.scrollTop
-    if (Number.isFinite(offset)) setFirstVisible(Math.max(0, Math.floor(offset / rowHeight)))
+    if (Number.isFinite(offset)) setWindowAnchor(queueWindowAnchor(Math.floor(offset / rowHeight)))
   }
 
   return (
@@ -201,54 +212,64 @@ function QueueRows({ playlist, currentIndex, fontScale, sorting }: {
         <view className='drawer__spacer' style={{ height: `${start * rowHeight}px` }} />
         {playlist.slice(start, end).map((song, offset) => {
           const index = start + offset
-          return (
-            <view
-              key={`${song.type}:${song.id}:${index}`}
-              style={{ height: `${rowHeight}px` }}
-              className={index === currentIndex
-                ? 'drawer__row drawer__row--active'
-                : 'drawer__row'}
-            >
-              <view
-                className='drawer__row-meta'
-                bindtap={sorting ? undefined : () => {
-                  void usePlayerStore.getState().playQueueIndex(index)
-                  usePlayerStore.getState().closePlaylistDrawer()
-                }}
-              >
-                <ScrollingText textClassName='drawer__row-title' text={song.title} />
-                {song.artist
-                  ? <text className='drawer__row-artist'>{song.artist}</text>
-                  : null}
-              </view>
-              {sorting ? (
-                <view className='drawer__row-order'>
-                  {index > 0 && (
-                    <view className='drawer__row-remove' accessibility-element={true} accessibility-label={t('player.queueMoveUp')}
-                      data-testid={`queue-up-${index}`}
-                      catchtap={() => usePlayerStore.getState().reorderPlaylist(index, index - 1)}>
-                      <text className='drawer__row-remove-glyph'>↑</text>
-                    </view>
-                  )}
-                  {index < playlist.length - 1 && (
-                    <view className='drawer__row-remove' accessibility-element={true} accessibility-label={t('player.queueMoveDown')}
-                      data-testid={`queue-down-${index}`}
-                      catchtap={() => usePlayerStore.getState().reorderPlaylist(index, index + 2)}>
-                      <text className='drawer__row-remove-glyph'>↓</text>
-                    </view>
-                  )}
-                </view>
-              ) : <view
-                className='drawer__row-remove'
-                catchtap={() => usePlayerStore.getState().removeFromPlaylist(index)}
-              >
-                <text className='drawer__row-remove-glyph'>✕</text>
-              </view>}
-            </view>
-          )
+          return <QueueRow key={`${song.type}:${song.id}:${index}`}
+            song={song} index={index} height={rowHeight} active={index === currentIndex} sorting={sorting}
+            moveUp={index > 0 ? t('player.queueMoveUp') : undefined}
+            moveDown={index < playlist.length - 1 ? t('player.queueMoveDown') : undefined} />
         })}
         <view className='drawer__spacer' style={{ height: `${(playlist.length - end) * rowHeight}px` }} />
       </view>
     </scroll-view>
   )
 }
+
+const QueueRow = memo(function QueueRow({ song, index, height, active, sorting, moveUp, moveDown }: {
+  song: Song
+  index: number
+  height: number
+  active: boolean
+  sorting: boolean
+  moveUp?: string
+  moveDown?: string
+}) {
+  return (
+    <view
+      style={{ height: `${height}px` }}
+      className={active ? 'drawer__row drawer__row--active' : 'drawer__row'}
+    >
+      <view
+        className='drawer__row-meta'
+        bindtap={sorting ? undefined : () => {
+          void usePlayerStore.getState().playQueueIndex(index)
+          usePlayerStore.getState().closePlaylistDrawer()
+        }}
+      >
+        <ScrollingText textClassName='drawer__row-title' text={song.title} />
+        {song.artist ? <text className='drawer__row-artist'>{song.artist}</text> : null}
+      </view>
+      {sorting ? (
+        <view className='drawer__row-order'>
+          {moveUp && (
+            <view className='drawer__row-remove' accessibility-element={true} accessibility-label={moveUp}
+              data-testid={`queue-up-${index}`}
+              catchtap={() => usePlayerStore.getState().reorderPlaylist(index, index - 1)}>
+              <text className='drawer__row-remove-glyph'>↑</text>
+            </view>
+          )}
+          {moveDown && (
+            <view className='drawer__row-remove' accessibility-element={true} accessibility-label={moveDown}
+              data-testid={`queue-down-${index}`}
+              catchtap={() => usePlayerStore.getState().reorderPlaylist(index, index + 2)}>
+              <text className='drawer__row-remove-glyph'>↓</text>
+            </view>
+          )}
+        </view>
+      ) : <view
+        className='drawer__row-remove'
+        catchtap={() => usePlayerStore.getState().removeFromPlaylist(index)}
+      >
+        <text className='drawer__row-remove-glyph'>✕</text>
+      </view>}
+    </view>
+  )
+})

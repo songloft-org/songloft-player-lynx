@@ -1,5 +1,13 @@
 # Lynx 客户端开发经验
 
+### 用连续偏移和实际歌曲行验证滚动
+
+- 千首歌单跳页尾时，逐次请求 20 首需要 50 页。首屏仍取 20 首，后续按 100 首追加。Web 拖动按帧合并预览，松手后按歌曲定位。可见行和目标确认在 Web Core 的一次调用内读取实际几何。
+- 播放队列的快速滚轮可能先移动视口，再收到后台线程补上的曲目行。验证时采样每次偏移下的可见行，覆盖连续甩动和反向滚动。用有界的前后缓冲和稳定的行组件减少空白与重复渲染。Seen 1× (2026-12-04)。 [验证记录](docs/project/progress.md#long-list-scrolling)
+- 同次复测分别记录接口、整段手势和松手到歌曲可见的时间。逐页渲染和重复创建 SVG Blob 在本机都能拖长总耗时。松手后有界补页，同一图标复用地址，只在目标附近检查实际行，避免用全列表几何查询干扰测量。 [复测记录](docs/project/progress.md#playlist-seek-follow-up)
+- 万首复测显示，放大续页仍会把所有前置歌曲交给界面。直接读目标附近的有限页后，验收要核对绝对歌曲序号、过期请求以及向上补页后的可见锚点。 [远跳验证](docs/project/progress.md#playlist-direct-seek)
+- 同次 Android 复测发现，浏览器通过的 `Array.at` 查找和向原生 SVG 传空 `src` 都需要实际宿主验证。使用数组下标和独立的原生/Web SVG 模板，回归检查目标请求、实际歌曲与运行日志。 [原生验证](docs/project/progress.md#playlist-direct-seek)
+
 ### 用实际文档确认 Web 主线程 iframe 已就绪
 
 - [songloft-org/songloft#614](https://github.com/songloft-org/songloft/issues/614) 的真机报告停在 `mts-not-ready`。Docker Chrome 121 在 HTTPS 下使用脚本哈希策略，拦截了 Lynx `ff1cc86f` 的 iframe 内联握手脚本，复现同一阶段，应用 bundle 未收到请求。原 iPhone 的触发条件待确认。

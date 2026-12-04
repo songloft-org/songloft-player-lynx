@@ -1,5 +1,9 @@
 # 工作交接（2026-10-14）
 
+## 2026-12-04 · 曲库、歌单与播放队列滚动
+
+远处的歌单目标松手后直接取附近 100 首，再按滚动方向补页。万首歌单的 Chrome 冷跳转对照从 28.44 秒降至 1.02 秒，向前补页后保留可见首行。 [远跳验证](progress.md#playlist-direct-seek) · [曲库与队列验证](progress.md#long-list-scrolling)
+
 ## 2026-12-04 · #614 Web 主线程启动
 
 Web Core 通过 iframe 已加载的文档确认主线程就绪。Docker Chrome 和 macOS WKWebView 的 HTTPS 对照中，脚本哈希策略使旧版停在 `mts-not-ready`，候选独立和内嵌产物均进入登录页。无效文档能显示独立诊断。飞牛 App 1.38.4 和 iOS 15.4 真机待验。[验证记录](progress.md#issue-614-web-mts)

@@ -82,18 +82,21 @@ export function PlaylistDetailPage() {
   const currentSort = playlist?.sortBy ?? 'position'
   const currentOrder = playlist?.sortOrder ?? 'asc'
   const keyword = debouncedKeyword.trim() || undefined
-  const songsQuery = usePlaylistSongsInfiniteQuery(id, { sort: currentSort, order: currentOrder, keyword })
+  const { query: songsQuery, offset: firstOffset, fetchThroughIndex, resetSeekWindow } = usePlaylistSongsInfiniteQuery(
+    id, { sort: currentSort, order: currentOrder, keyword }, true,
+  )
   const songs = useMemo(() => flattenSongs(songsQuery.data?.pages), [songsQuery.data?.pages])
-  const songTitles = songs.map(song => song.title)
+  const songTitles = useMemo(() => songs.map(song => song.title), [songs])
   const total = songsQuery.data?.pages[0]?.total ?? 0
   const activeLocateRequest = !keyword && locateRequest?.playlistId === id ? locateRequest : undefined
   const locateTarget = useMemo(() => {
     if (!activeLocateRequest) return undefined
     const index = songs.findIndex(song => song.id === activeLocateRequest.songId)
-    return index >= 0 ? { index } : undefined
-  }, [activeLocateRequest, songs])
+    return index >= 0 ? { index: firstOffset + index } : undefined
+  }, [activeLocateRequest, songs, firstOffset])
 
   const locateSong = (songId: number) => {
+    if (firstOffset > 0 && (keyword || !songs.some(song => song.id === songId))) resetSeekWindow()
     setSearchText('')
     setLocateRequest({ playlistId: id, songId })
   }
@@ -199,6 +202,7 @@ export function PlaylistDetailPage() {
 
   const enterSortMode = () => {
     setLocateRequest(undefined)
+    resetSeekWindow()
     if (currentSort === 'position' && currentOrder === 'asc') {
       setSortMode(true)
       return
@@ -331,12 +335,25 @@ export function PlaylistDetailPage() {
   }
 
   // With cancelRefetch disabled, fetchNextPage joins an in-flight refresh.
-  const { hasNextPage, isFetching, isError, isSuccess, fetchNextPage } = songsQuery
+  const { hasNextPage, hasPreviousPage, isFetching, isError, isSuccess, fetchNextPage, fetchPreviousPage } = songsQuery
   const onEndReached = useCallback(() => {
     if (hasNextPage && !isFetching) {
       void fetchNextPage({ cancelRefetch: false })
     }
   }, [hasNextPage, isFetching, fetchNextPage])
+  const onStartReached = useCallback(() => {
+    if (hasPreviousPage && !isFetching) {
+      void fetchPreviousPage({ cancelRefetch: false })
+    }
+  }, [hasPreviousPage, isFetching, fetchPreviousPage])
+  const onLoadThrough = async (index: number, isCurrent: () => boolean) => {
+    try {
+      await fetchThroughIndex(index, isCurrent)
+    } catch (error) {
+      if (isCurrent()) toast.error(t('playlist.songsError'))
+      throw error
+    }
+  }
 
   useEffect(() => {
     if (!activeLocateRequest || locateTarget || isFetching) return
@@ -372,6 +389,13 @@ export function PlaylistDetailPage() {
   songActions.current = { onTapSong, onRemoveSong }
   const handleSongTap = useCallback((song: Song, index: number) => songActions.current.onTapSong(song, index), [])
   const handleSongRemove = useCallback((song: Song) => songActions.current.onRemoveSong(song), [])
+  const songItemKey = useCallback((song: Song) => String(song.id), [])
+  const renderSong = useCallback((song: Song, index: number) => (
+    <PlaylistDetailSongRow song={song} index={firstOffset + index}
+      titleInitial={songGroupInitial(songTitles, index)}
+      selectMode={selectMode} selected={selectMode && selected.has(song.id)}
+      isBuiltIn={isBuiltIn} onTap={handleSongTap} onRemove={handleSongRemove} />
+  ), [songTitles, firstOffset, selectMode, selected, isBuiltIn, handleSongTap, handleSongRemove])
 
   const playAll = () => {
     if (songs.length === 0) return
@@ -675,21 +699,19 @@ export function PlaylistDetailPage() {
                   locateTarget={locateTarget}
                   onLocateApplied={clearLocate}
                   total={total}
+                  firstOffset={firstOffset}
                   enabled={!selectMode}
                   loadingMore={isFetching}
                   hasMore={!!songsQuery.hasNextPage}
                   loadFailed={songsQuery.isFetchNextPageError}
                   className='playlist-detail__list'
                   items={songs}
-                  itemKey={(song) => String(song.id)}
+                  itemKey={songItemKey}
                   onScroll={onScrollEdge}
-                  renderItem={(song, index) => (
-                    <PlaylistDetailSongRow song={song} index={index}
-                      titleInitial={songGroupInitial(songTitles, index)}
-                      selectMode={selectMode} selected={selectMode && selected.has(song.id)}
-                      isBuiltIn={isBuiltIn} onTap={handleSongTap} onRemove={handleSongRemove} />
-                  )}
+                  renderItem={renderSong}
                   onEndReached={onEndReached}
+                  onStartReached={hasPreviousPage ? onStartReached : undefined}
+                  onLoadThrough={onLoadThrough}
                   footer={<view className='playlist-detail__nav-inset'>
                     {songsQuery.isFetchingNextPage ? (
                       <view className='playlist-detail__footer'>

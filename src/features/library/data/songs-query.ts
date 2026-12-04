@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 
-import { defaultPageSize } from '../../../core/config/constants.js'
+import { defaultPageSize, songContinuationPageSize } from '../../../core/config/constants.js'
 import {
   ALL_MUSIC_TYPE,
   MUSIC_EXCLUDE_PLAYLIST_LABELS,
@@ -58,7 +58,10 @@ export function useSongsInfiniteQuery(filters: SongsFilters) {
     queryKey: libraryQueryKeys.songs(filters),
     initialPageParam: 0,
     queryFn: ({ pageParam }) =>
-      getSongsApi().getSongs(filters, { limit: defaultPageSize, offset: pageParam }),
+      getSongsApi().getSongs(filters, {
+        limit: pageParam === 0 ? defaultPageSize : songContinuationPageSize,
+        offset: pageParam,
+      }),
     getNextPageParam: songsNextPageParam,
   })
 }

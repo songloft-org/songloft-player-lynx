@@ -27,6 +27,8 @@ export const clientVersion = clientBuild.version
 
 /** Default page size for paginated list endpoints. */
 export const defaultPageSize = 20
+// Keep the first screen cheap, then give long song lists more room to scroll.
+export const songContinuationPageSize = 100
 
 /** Hard upper bound the backend accepts for a single page. */
 export const maxPageSize = 100

@@ -2,13 +2,35 @@ import '@testing-library/jest-dom'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { render } from '@lynx-js/react/testing-library'
 
 import { createMemoryStorage } from '../../../core/storage/index.js'
 import { changeFontScale, type FontScaleOption } from '../../theme/font-scale-model.js'
 
+const platform = vi.hoisted(() => ({ web: false }))
+vi.mock('../../../native/web-platform.js', () => ({ isWebPlatform: () => platform.web }))
+
 const { Icon, ICON_SCALE_DAMPING, iconScaleFactor } = await import('../Icon.js')
+
+test('equal Web icons share a URL with the same SVG markup as the native icon', () => {
+  try {
+    const native = render(<Icon name='check' color='#191919' testId='native-icon' />)
+    const markup = native.getByTestId('native-icon').getAttribute('content')
+    expect(markup).toContain('#191919')
+    platform.web = true
+    const web = render(<view>
+      <Icon name='check' color='#191919' testId='web-icon' />
+      <Icon name='check' color='#191919' testId='same-icon' size={12} />
+    </view>)
+    const url = web.getByTestId('web-icon').getAttribute('src')
+    const prefix = 'data:image/svg+xml,'
+    expect(url).toBe(prefix + encodeURIComponent(markup!))
+    expect(web.getByTestId('same-icon').getAttribute('src')).toBe(url)
+  } finally {
+    platform.web = false
+  }
+})
 
 /**
  * Icon font-scale damping gate.

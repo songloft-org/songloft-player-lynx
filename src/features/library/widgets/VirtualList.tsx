@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from '@lynx-js/react'
+import { memo, useMemo, type ReactNode } from '@lynx-js/react'
 import type { ScrollEvent } from '@lynx-js/types'
 import { isWebPlatform } from '../../../native/web-platform.js'
 
@@ -22,6 +22,8 @@ export interface VirtualListProps<T> {
   renderItem: (item: T, index: number) => ReactNode
   /** Fired when the list scrolls near the bottom (load-more). */
   onEndReached?: () => void
+  /** Fired near the top when an earlier page can be prepended. */
+  onStartReached?: () => void
   /** Fired on every scroll; used to feed the cross-layer scroll-edge signal. */
   onScroll?: (event: ScrollEvent) => void
   /** Optional trailing element (e.g. a "loading more…" footer). */
@@ -36,11 +38,12 @@ export interface VirtualListProps<T> {
   lowerThreshold?: number
 }
 
-export function VirtualList<T>({
+function VirtualListImpl<T>({
   items,
   itemKey,
   renderItem,
   onEndReached,
+  onStartReached,
   onScroll,
   footer,
   header,
@@ -73,21 +76,28 @@ export function VirtualList<T>({
   // Web observes a single threshold row. A fast jump can pass that row when
   // prefetching more than one viewport ahead; keep the actual end observable.
   // This event is provided by web-elements, not the native list contract.
-  const webEndEdge = isWebPlatform() ? { bindscrolltoloweredge: onEndReached } : {}
+  const web = isWebPlatform()
+  const webEdges = web ? { bindscrolltoloweredge: onEndReached, bindscrolltoupperedge: onStartReached } : {}
 
   return (
     <list
-      {...webEndEdge}
+      {...webEdges}
       id={id}
       className={className}
       scroll-y
       lower-threshold={lowerThreshold}
+      scroll-event-throttle={onScroll && !web ? 16 : undefined}
       lower-threshold-item-count={
-        isWebPlatform()
+        web
           ? Math.max(1, Math.ceil(lowerThreshold / (estimatedItemHeight || 64)))
           : undefined
       }
       bindscrolltolower={onEndReached}
+      upper-threshold={onStartReached ? lowerThreshold : undefined}
+      upper-threshold-item-count={web && onStartReached
+        ? Math.max(1, Math.ceil(lowerThreshold / (estimatedItemHeight || 64)))
+        : undefined}
+      bindscrolltoupper={onStartReached}
       bindscroll={onScroll}
     >
       {header ? (
@@ -113,3 +123,5 @@ export function VirtualList<T>({
     </list>
   )
 }
+
+export const VirtualList = memo(VirtualListImpl) as typeof VirtualListImpl

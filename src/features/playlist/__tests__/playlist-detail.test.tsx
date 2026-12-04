@@ -118,7 +118,7 @@ vi.mock('../../../shared/ui/PopoverMenu.js', () => ({
 
 vi.mock('../data/playlist-query.js', () => ({
   usePlaylistQuery: detailHook,
-  usePlaylistSongsInfiniteQuery: songsHook,
+  usePlaylistSongsInfiniteQuery: (...args: unknown[]) => ({ query: songsHook(...args), offset: 0, resetSeekWindow: vi.fn() }),
   playlistQueryKeys: { detail: () => [], songs: () => [] },
 }))
 
