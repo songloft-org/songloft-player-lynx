@@ -1,5 +1,9 @@
 # Lynx 客户端开发经验
 
+### Android 底栏图标切换时复用已绘制的 SVG
+
+- 基线 `34ca4217` 每次选中态改变都重写 SVG 内容，Lynx Android 会在后台重绘并替换软件图层。底栏保留两种颜色的图标，切换时只更新透明度。用路由切换断言 SVG 节点和内容保持稳定，并在设备上逐帧检查过渡。Seen 1× (2026-12-05)。 [验证记录](docs/project/progress.md#lynx-android-tab-icon-tint)
+
 ### 分段控件的滑块和选项需要同一个层叠上下文
 
 - Lynx `9ef8fe72` 修复 Web 滑块宽度后，Android 14 中控件和选项仍能量到尺寸，但标签没有绘制，也收不到点按。给外层控件显式设置 `z-index: 0`，再在 Android 原生页面点按每一档。Seen 1× (2026-12-05)。 [验证记录](docs/project/progress.md#lynx-android-material-tabs)

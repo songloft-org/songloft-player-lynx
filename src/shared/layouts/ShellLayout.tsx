@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useSyncExternalStore, useState } from '
 import { Navigate, Outlet, useMatches, useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { appConfig, hostAssetUrl } from '../../core/config/app-config.js'
+import { getPlatformTarget } from '../../native/platform-target.js'
 import { isWebPlatform } from '../../native/web-platform.js'
 import { getJSPluginApi } from '../../features/jsplugin/api/index.js'
 import { useAppSessionStore } from '../../store/app-session.js'
@@ -24,6 +25,7 @@ import {
   type NavDestination,
 } from '../nav/destinations.js'
 import { MoreTabsSheet } from '../nav/MoreTabsSheet.js'
+import { NavIcon } from '../nav/NavIcon.js'
 import { StartupPluginFailure } from '../nav/startup-plugin.js'
 import { activeNavPath, getShellWidth, setLastContentLocation, setLastShellLocation, setNavPaths, setShellWidth, showsMiniPlayer, subscribeShellWidth } from '../nav/shell-navigation.js'
 import type { ContentLocation } from '../nav/shell-navigation.js'
@@ -35,7 +37,7 @@ import { LiquidTabIndicator } from './LiquidTabIndicator.js'
 import { useBreakpoint } from '../responsive/useBreakpoint.js'
 import { BackdropBlur } from '../ui/BackdropBlur.js'
 import { useCapsuleMaterialStyle } from '../ui/capsule-material.js'
-import { Icon, activeAccentIconColor, ICON_COLORS } from '../ui/Icon.js'
+import { Icon, ICON_COLORS } from '../ui/Icon.js'
 import { SplashScreen } from '../ui/SplashScreen.js'
 import { toast } from '../ui/toast-store.js'
 import { getBuiltInPalette, subscribeBuiltInPalette } from '../theme/built-in-palette-model.js'
@@ -172,6 +174,7 @@ function NavigationShell({ location, hidden, onHtmlTabsChange }: {
   // sub-page (Settings → Plugins, a library category, a playlist) leaves the
   // whole bar dark. See `navPathOwns`.
   const litPath = activeNavPath(pathname, navPaths)
+  const stableTabTint = !isWide && getPlatformTarget() === 'android'
 
   // Bottom-bar indicator geometry (narrow only). Computed once here so both
   // the indicator and renderBottomBarItems share the same folding decision.
@@ -209,19 +212,8 @@ function NavigationShell({ location, hidden, onHtmlTabsChange }: {
       <view className='nav-item__pill'>
         <view className='nav-item__icon'>
           {dest.plugin
-            ? <PluginTabIcon tab={dest.plugin} active={active} />
-            : (
-              <Icon
-                name={dest.icon}
-                size={24}
-                color={active ? activeAccentIconColor() : ICON_COLORS.contentMuted}
-                // Pinned: the bar's capsule is a fixed `--nav-pill-height`, and a
-                // plugin tab's glyph is a CSS-sized `<image>`/`<svg>`
-                // (`--nav-icon-size`) that the font scale cannot reach — scaling
-                // only the built-in glyphs would put two sizes in one bar.
-                scale={false}
-              />
-            )}
+            ? <PluginTabIcon tab={dest.plugin} active={active} stableTint={stableTabTint} />
+            : <NavIcon name={dest.icon} active={active} stableTint={stableTabTint} />}
         </view>
         <text className='nav-item__label'>
           {dest.plugin ? dest.plugin.name : t(dest.labelKey)}
@@ -263,13 +255,7 @@ function NavigationShell({ location, hidden, onHtmlTabsChange }: {
       >
         <view className='nav-item__pill'>
           <view className='nav-item__icon'>
-            <Icon
-              name='more'
-              size={24}
-              color={moreActive ? activeAccentIconColor() : ICON_COLORS.contentMuted}
-              // Pinned for the same reason as the destinations above.
-              scale={false}
-            />
+            <NavIcon name='more' active={moreActive} stableTint={stableTabTint} />
           </view>
           <text className='nav-item__label'>{t('nav.more')}</text>
         </view>

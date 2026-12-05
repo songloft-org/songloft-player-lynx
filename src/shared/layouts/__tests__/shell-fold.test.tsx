@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, fireEvent, getQueriesForElement, render, waitFor } from '@lynx-js/react/testing-library'
 
 import type { PluginTabEntry } from '../../../features/jsplugin/data/tab-config.js'
+import { getPlatformTarget } from '../../../native/platform-target.js'
 
 /**
  * The shell's narrow-bar fold: with at most five destinations the bar shows
@@ -18,6 +19,7 @@ import type { PluginTabEntry } from '../../../features/jsplugin/data/tab-config.
 const shellTabs: { data?: { showHome?: boolean, showLibrary: boolean, pluginTabs: PluginTabEntry[], navigationOrder?: string[] } } = {}
 let pathname = '/'
 let search: { launch?: true } = {}
+vi.mock('../../../native/platform-target.js', () => ({ getPlatformTarget: vi.fn(() => 'web') }))
 const checkNavigationEntry = vi.fn(async () => true)
 vi.mock('../../../features/jsplugin/api/index.js', () => ({
   getJSPluginApi: () => ({ checkNavigationEntry }),
@@ -70,6 +72,7 @@ function renderShell() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.mocked(getPlatformTarget).mockReturnValue('web')
   clearBackHandlersForTests()
   shellTabs.data = undefined
   pathname = '/'
@@ -78,9 +81,39 @@ beforeEach(() => {
 })
 
 describe('the narrow bar without overflow', () => {
+  test('Android changes the visible glyph tint without replacing the mounted SVGs', async () => {
+    vi.mocked(getPlatformTarget).mockReturnValue('android')
+    const client = new QueryClient()
+    const shell = () => <QueryClientProvider client={client}><ShellLayout /></QueryClientProvider>
+    const screen = render(shell())
+    const glyphs = (tab: string) => [...screen.getByTestId(`nav-item-${tab}`).querySelectorAll('svg')]
+    const tabs = ['home', 'library', 'settings']
+    const mounted = tabs.map(glyphs)
+    const content = (icons: Element[]) => icons.map(icon => icon.getAttribute('content'))
+    const originalMarkup = mounted.map(content)
+
+    for (const [path, selectedTab] of [
+      ['/library', 'library'],
+      ['/settings', 'settings'],
+      ['/', 'home'],
+    ] as const) {
+      pathname = path
+      await act(async () => { screen.rerender(shell()) })
+      const current = tabs.map(glyphs)
+      expect(current.map(content)).toEqual(originalMarkup)
+      current.forEach((icons, tabIndex) => {
+        expect(icons).toHaveLength(2)
+        icons.forEach((icon, index) => expect(icon).toBe(mounted[tabIndex]?.[index]))
+        const opacity = icons.map(icon => (icon.parentElement as HTMLElement).style.opacity)
+        expect(opacity).toEqual(tabs[tabIndex] === selectedTab ? ['0', '1'] : ['1', '0'])
+      })
+    }
+  })
+
   test('three tabs (config loading): the classic bar, no More slot', () => {
     const q = renderShell()
     expect(q.getByTestId('nav-item-home')).toBeTruthy()
+    expect(q.getByTestId('nav-item-home').querySelectorAll('svg')).toHaveLength(1)
     expect(q.getByTestId('nav-item-library')).toBeTruthy()
     expect(q.getByTestId('nav-item-settings')).toBeTruthy()
     expect(q.queryByTestId('nav-item-more')).toBeNull()

@@ -1,5 +1,9 @@
 # Lynx Client Development Lessons
 
+### Reuse rendered SVGs when selecting an Android bottom tab
+
+- Baseline `34ca4217` rewrites SVG content on every selection change. Lynx Android renders it on a background thread and replaces the software drawable. Keep both tints mounted in the bottom bar and switch their opacity. Assert stable SVG nodes and markup across route changes, then inspect the transition frame by frame on a device. Seen 1× (2026-12-05). [Verification](docs/project/progress.md#lynx-android-tab-icon-tint)
+
 ### Keep the segmented thumb and options in one stacking context
 
 - After Lynx `9ef8fe72` fixed the Web thumb width, the control and options still reported sizes on Android 14, but option labels were invisible and taps did not reach them. Set `z-index: 0` on the outer control and tap each choice on the native Android page. Seen 1× (2026-12-05). [Verification](docs/project/progress.md#lynx-android-material-tabs)

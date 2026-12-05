@@ -1,5 +1,21 @@
 # 进展与交接（PROGRESS）
 
+<a id="lynx-android-tab-icon-tint"></a>
+
+## 2026-12-05 · Android 底栏切换时的图标换色 / Android bottom-tab icon tint
+
+旧修复 `b8cada49` 让透镜跟随选中胶囊的实际动画。基线 `34ca4217` 的底栏在切换时仍会重写图标 SVG，Android Lynx 4.2.0 会异步渲染新图并替换软件 drawable。现在窄屏 Android 底栏常驻两种颜色的图标，随选中态更新透明度。使用自带资源的插件图标继续由原有 SVG 或图片渲染。组件回归在旧代码因首页和曲库图标的 SVG 内容变化失败，修复后通过。
+
+Commit `b8cada49` tied the lens to the painted selection animation. Baseline `34ca4217` still rewrote the icon SVGs on tab changes. Android Lynx 4.2.0 rendered each replacement asynchronously and installed it as a software drawable. The narrow Android bar now keeps both tints mounted and changes their opacity on selection. Plugins that supply their own SVG or image still use their original resource. The regression failed against the baseline when Home and Library changed SVG markup and passed with the change.
+
+API 34 x86_64 模拟器使用 swangle，两个包使用同一 v2.13.15 Android 宿主及各自的 JS bundle。实际点按首页、曲库、设置并快速往返。旧版浅色录屏有 5/39 帧图标与文字的选中颜色不同步，修复版采集的 25 帧同步。三个 Tab 停稳后的底栏截图逐像素一致。修复版另核对了 24 帧深色录屏。逐帧查看均未复现所报横线。Android 13 Redmi K40 真机和本地 Gradle 打包仍待验证，打包尝试停在缺少缓存依赖。录屏用来核对所采集的帧，帧数不能用于比较性能。
+
+An API 34 x86_64 emulator with swangle ran both bundles in the same v2.13.15 Android host. We tapped Home, Library, and Settings, including rapid switches. The baseline light recording showed a selection tint mismatch between icon and label in 5 of 39 frames. All 25 captured frames with the change agreed. The three settled tab screenshots matched pixel for pixel within the bottom bar. We also reviewed 24 frames from the fixed build in dark mode. Frame review found no reported horizontal line. The Redmi K40 on Android 13 and a local Gradle assembly remain unverified. Gradle stopped at uncached dependencies. The recordings cover captured frames and provide no frame-rate comparison.
+
+验证对象为 `34ca4217` 加本次工作树，模拟器安装包 SHA-256 前 12 位为 `8f74969d2a5c`。Linux x86_64 / Node 22.17.1 / pnpm 11.15.1 上，`pnpm exec tsc -b`、`pnpm test --maxWorkers=5`（384 个文件、4,082 项）、`pnpm run build`（Lynx 和 Web）及 `pnpm run test:release`（95 项）均通过。
+
+Verification used the working tree based on `34ca4217`. The installed Android APK SHA-256 starts with `8f74969d2a5c`. On Linux x86_64 with Node 22.17.1 and pnpm 11.15.1, `pnpm exec tsc -b`, `pnpm test --maxWorkers=5` (4,082 tests across 384 files), `pnpm run build` (Lynx and Web), and `pnpm run test:release` (95 checks) passed.
+
 <a id="lynx-android-material-tabs"></a>
 
 ## 2026-12-05 · Android 材质分段与底栏切换 / Android material selection and tab transitions

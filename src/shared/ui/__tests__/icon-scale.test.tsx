@@ -158,7 +158,7 @@ test('every nav destination glyph is pinned', () => {
   for (const file of [
     'src/shared/layouts/ShellLayout.tsx',
     'src/shared/nav/MoreTabsSheet.tsx',
-    'src/features/jsplugin/widgets/PluginTabIcon.tsx',
+    'src/shared/nav/NavIcon.tsx',
   ]) {
     const tags = iconTags(source(file))
     expect(tags.length, `${file} renders no <Icon> at all`).toBeGreaterThan(0)
@@ -177,9 +177,9 @@ test('the built-in nav box matches the plugin icon box', () => {
   const token = /--nav-icon-size:\s*(\d+)px/.exec(css)
   expect(token, '--nav-icon-size is missing from tokens.css').not.toBeNull()
 
-  const layout = source('src/shared/layouts/ShellLayout.tsx')
-  const sizes = [...layout.matchAll(/<Icon[\s\S]*?size=\{(\d+)\}/g)].map((m) => Number(m[1]))
-  expect(sizes.length, 'no built-in nav glyph size found in ShellLayout').toBeGreaterThan(0)
+  const navIcon = source('src/shared/nav/NavIcon.tsx')
+  const sizes = [...navIcon.matchAll(/<Icon[\s\S]*?size=\{(\d+)\}/g)].map((m) => Number(m[1]))
+  expect(sizes.length, 'no built-in nav glyph size found in NavIcon').toBeGreaterThan(0)
   for (const size of sizes) {
     expect(
       `${size}px`,

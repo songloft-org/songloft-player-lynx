@@ -1,5 +1,5 @@
 import { buildCoverUrl } from '../../../core/network/url-helper.js'
-import { Icon, activeAccentIconColor, ICON_COLORS } from '../../../shared/ui/Icon.js'
+import { NavIcon } from '../../../shared/nav/NavIcon.js'
 import { isSvgIcon } from '../domain/plugin-icon.js'
 import type { ShellPluginTabEntry } from '../data/tab-config.js'
 
@@ -14,7 +14,7 @@ import type { ShellPluginTabEntry } from '../data/tab-config.js'
  * rows list the same plugin tabs the bar does, and the fallback rule must not
  * drift between the two.
  */
-export function PluginTabIcon({ tab, active }: { tab: ShellPluginTabEntry; active: boolean }) {
+export function PluginTabIcon({ tab, active, stableTint }: { tab: ShellPluginTabEntry; active: boolean; stableTint?: boolean }) {
   const { icon, svgMarkup } = tab
   if (icon && isSvgIcon(icon)) {
     if (svgMarkup) return <svg className='nav-item__plugin-icon' content={svgMarkup} />
@@ -28,13 +28,5 @@ export function PluginTabIcon({ tab, active }: { tab: ShellPluginTabEntry; activ
       />
     )
   }
-  // The tint style: active glyphs carry the accent (pack seedColor at render
-  // time — SVG cannot read the CSS vars). Served SVG/bitmap icons keep their
-  // own colours in both states; only the fallback glyph re-tints.
-  const color = active ? activeAccentIconColor() : ICON_COLORS.contentMuted
-
-  // Pinned: the sibling branches above are `<svg>`/`<image>` sized by
-  // `--nav-icon-size` in CSS, which the font scale cannot reach. Scaling only
-  // this fallback would give the same slot two different glyph sizes.
-  return <Icon name='settings' size={24} color={color} scale={false} />
+  return <NavIcon name='settings' active={active} stableTint={stableTint} />
 }
