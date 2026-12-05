@@ -25,7 +25,9 @@ export function LiquidTabIndicator({ index, count, backdrop, children }: { index
   const reduceMotion = useSyncExternalStore(subscribeReduceMotion, getReduceMotion)
   const appearance = useSurfaceAppearance()
   const platform = getPlatformTarget()
-  const androidLens = appearance.androidGlass && readLynxGlobal()?.__globalProps?.androidTabGlassSupported === true
+  // Keep Android tab travel to a rounded fill over the stationary glass.
+  // This avoids the second capture/effect pass during the transition.
+  const edgeLight = platform !== 'android' && appearance.blur && !appearance.increaseContrast
   const iosLens = appearance.liquidGlass && readLynxGlobal()?.__globalProps?.iosTabGlassSupported === true
   const webLens = platform === 'web' && readLynxGlobal()?.__globalProps?.webTabGlassSupported === true
     && appearance.blur && !appearance.increaseContrast
@@ -45,8 +47,6 @@ export function LiquidTabIndicator({ index, count, backdrop, children }: { index
     previous?.jelly?.cancel()
     previous?.light?.cancel()
     motionRef.current = null
-    // Android reads the painted pill and light in pre-draw. Only the other
-    // optical hosts need the sampled frames or an explicit animation cancel.
     if (dispose) {
       opticalRef.current?.invoke('animateTabLens', { frames: [], count: slots, duration: 0 }).catch(() => {})
       return
@@ -72,7 +72,7 @@ export function LiquidTabIndicator({ index, count, backdrop, children }: { index
     motionRef.current = { spring, travel: travel.animate(frames.travel, options), jelly: jelly.animate(frames.jelly, options), light: lightRef.current?.animate(frames.light, options) }
   }), [])
 
-  useEffect(() => { update(index, count, reduceMotion, false) }, [index, count, reduceMotion, androidLens, webLens, webSceneLens, iosLens, harmonyLens, update])
+  useEffect(() => { update(index, count, reduceMotion, false) }, [index, count, reduceMotion, webLens, webSceneLens, iosLens, harmonyLens, update])
   useEffect(() => () => { update(0, 1, true, true) }, [update])
 
   return (
@@ -88,8 +88,6 @@ export function LiquidTabIndicator({ index, count, backdrop, children }: { index
       >
         <view
           className={`nav-indicator__pill${iosLens ? ' nav-indicator__pill--ios-glass' : ''}`}
-          id={androidLens ? 'songloft-tab-selection' : undefined}
-          flatten={androidLens ? false : undefined}
           main-thread:ref={jellyRef}
         >
           {iosLens ? (
@@ -111,29 +109,15 @@ export function LiquidTabIndicator({ index, count, backdrop, children }: { index
               accessibility-element={false}
             />
           ) : null}
-          {appearance.blur && !appearance.increaseContrast ? (
+          {edgeLight ? (
             <view
-              className={androidLens ? 'nav-indicator__light nav-indicator__light--android' : 'nav-indicator__light'}
-              id={androidLens ? 'songloft-tab-light' : undefined}
-              flatten={androidLens ? false : undefined}
+              className='nav-indicator__light'
               main-thread:ref={lightRef}
               accessibility-element={false}
             />
           ) : null}
         </view>
       </view>
-      {androidLens ? (
-        <blur-view
-          className='nav-indicator__optics'
-          blur-radius='0px'
-          enable-auto-blur={false}
-          blur-sampling={1}
-          android-capture-target='songloft-tab-backdrop'
-          songloft-tab-lens={true}
-          songloft-glass-light={appearance.theme === 'light' ? 0.55 : 0.35}
-          accessibility-element={false}
-        />
-      ) : null}
       {harmonyLens ? (
         <songloft-tab-glass
           className='nav-indicator__optics'

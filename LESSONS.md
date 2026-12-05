@@ -3,6 +3,7 @@
 ### Android 底栏图标切换时复用已绘制的 SVG
 
 - 基线 `34ca4217` 每次选中态改变都重写 SVG 内容，Lynx Android 会在后台重绘并替换软件图层。底栏保留两种颜色的图标，切换时只更新透明度。用路由切换断言 SVG 节点和内容保持稳定，并在设备上逐帧检查过渡。Seen 1× (2026-12-05)。 [验证记录](docs/project/progress.md#lynx-android-tab-icon-tint)
+- 同日独立版仍收到蓝线反馈。复测要核对 `dev` 安装包内的提交，并分别验证图标换色、移动透镜的挂载和固定底栏的模糊。 [后续验证](docs/project/progress.md#lynx-android-tab-compositing)
 
 ### 分段控件的滑块和选项需要同一个层叠上下文
 

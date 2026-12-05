@@ -1,5 +1,29 @@
 # 进展与交接（PROGRESS）
 
+<a id="lynx-android-tab-compositing"></a>
+
+## 2026-12-05 · Android 独立版底栏切换 / Android standalone tab transitions
+
+用户报告独立版 dev APK 切换 Tab 仍有蓝线。基线 `dc6ac706` 修正了 SVG 换色，但切换仍绘制独立的全栏 RenderNode + AGSL 透镜。Android 现用共享弹簧移动圆角选中填色，固定胶囊继续绘制原生模糊与材质。旧实现的组件回归因挂载移动透镜失败。候选版通过切换路由、减少透明度和增强对比度的断言。
+
+The standalone Android dev APK still showed a blue line in the user's report. Baseline `dc6ac706` corrected SVG tint updates and still drew a separate full-width RenderNode and AGSL lens during a switch. Android now moves the rounded selection tint with the shared spring over the stationary native blur and capsule material. The baseline regression failed because it mounted the moving lens. The candidate passed the route transition, reduced transparency and increased contrast assertions.
+
+独立版 dev APK 的下载哈希与 GitHub 发布资产一致（SHA-256 前 12 位 `82701ca19298`），包内 `assets/native-host.json` 标记为 `dc6ac706`，构建时间为 2026-12-05 20:10（北京时间）。 [独立版 dev 发布页](https://github.com/songloft-org/songloft-player-lynx/releases/tag/dev)
+
+The standalone dev APK matched the digest of the GitHub release asset (SHA-256 prefix `82701ca19298`). Its embedded `assets/native-host.json` reported `dc6ac706`, built on 2026-12-05 at 12:10 UTC. [Standalone dev release](https://github.com/songloft-org/songloft-player-lynx/releases/tag/dev)
+
+用同一个 Lynx 4.2.0 Debug 宿主在 Android 14 x86_64 / swangle 模拟器上对照两个 JS bundle。TestBridge 测得旧移动透镜为 336 × 64 dp，候选版无该节点，固定模糊层在两版都为 336 × 64 dp。实点首页、曲库、设置并往返，用路由回执和截图确认选中填色落位。查看基线浅色及候选版浅色、深色录屏，均未复现报告的蓝线。待在原设备验证水平线本身。
+
+On an Android 14 x86_64 emulator with swangle, both JS bundles ran in the same Lynx 4.2.0 Debug host. TestBridge measured the old moving lens at 336 × 64 dp. The candidate removed that node and kept the stationary blur at 336 × 64 dp. We tapped Home, Library, and Settings in both directions and checked route acknowledgments and the settled selection fill in screenshots. Frame review of the light baseline and the light and dark candidate did not reproduce the reported line. The original device still needs verification.
+
+同一模拟器另安装原始发布包，以及替换为本次生产 JS 产物后重新签名的同宿主 APK（SHA-256 前 12 位 `b93f7dfd3a94`）。两个包均登录临时后端并实点三个 Tab，停稳时选中与未选中位置的填色采样一致。原始发布包的录屏有透镜边缘，候选包录屏显示圆角填色平移，两段录屏均未见所报水平线。
+
+On the same emulator we also installed the original published APK and the same host re-signed with the candidate production JS bundle (APK SHA-256 prefix `b93f7dfd3a94`). Both signed in to the temporary backend and switched all three tabs. Settled fill samples agreed at selected and unselected positions. The published recording showed the moving lens rim. The candidate recording showed the rounded fill moving. Neither recording reproduced the reported horizontal line.
+
+验证对象为 `dc6ac706` 加本次工作树，模拟器 Debug 候选包 SHA-256 前 12 位为 `e7394fa6f988`。Linux x86_64 / Node 22.17.1 / pnpm 11.15.1 上，`pnpm exec tsc -b`、`pnpm test --maxWorkers=5`（4,082 项）、`pnpm run build`（Lynx 和 Web）及 `pnpm run test:release`（95 项）通过。
+
+Verification used the working tree based on `dc6ac706`. The installed Debug candidate APK SHA-256 starts with `e7394fa6f988`. On Linux x86_64 with Node 22.17.1 and pnpm 11.15.1, `pnpm exec tsc -b`, `pnpm test --maxWorkers=5` (4,082 tests), `pnpm run build` (Lynx and Web), and `pnpm run test:release` (95 checks) passed.
+
 <a id="lynx-android-tab-icon-tint"></a>
 
 ## 2026-12-05 · Android 底栏切换时的图标换色 / Android bottom-tab icon tint

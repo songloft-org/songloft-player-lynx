@@ -263,10 +263,10 @@ describe('BackdropBlur component', () => {
       if (rel === 'shared/layouts/LiquidTabIndicator.tsx') {
         const source = read(rel)
         const lenses = source.match(/<blur-view[\s\S]*?\/>/g) ?? []
-        expect(lenses).toHaveLength(2)
-        for (const lens of lenses) expect(lens).toContain("blur-radius='0px'")
+        expect(lenses).toHaveLength(1)
+        expect(lenses[0]).toContain("blur-radius='0px'")
+        expect(lenses[0]).toContain('songloft-tab-web-lens={true}')
         expect(source).toContain('useSurfaceAppearance()')
-        expect(source).toContain('const androidLens = appearance.androidGlass')
         expect(source).toContain('const iosLens = appearance.liquidGlass')
         expect(source).toContain('iosTabGlassSupported === true')
         expect(source).toContain('<songloft-tab-glass')
