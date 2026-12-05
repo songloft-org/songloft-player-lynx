@@ -7,6 +7,7 @@ export interface SwitchRowProps {
   icon?: IconName
   title: string
   subtitle?: string
+  status?: string
   checked: boolean
   onChange: (checked: boolean) => void
   disabled?: boolean
@@ -32,12 +33,13 @@ export function SwitchRow({
   icon,
   title,
   subtitle,
+  status,
   checked,
   onChange,
   disabled = false,
   testId,
 }: SwitchRowProps) {
-  const className = 'settings-row' + (disabled ? ' settings-row--disabled' : '')
+  const className = 'settings-row' + (disabled && !status ? ' settings-row--disabled' : '')
 
   const iconColor = ICON_COLORS.content2
 
@@ -55,6 +57,7 @@ export function SwitchRow({
       <view className='settings-row__content'>
         <view className='settings-row__body'>
           <text className='settings-row__title'>{title}</text>
+          {status ? <text className='settings-row__subtitle'>{status}</text> : null}
           {subtitle ? <text className='settings-row__subtitle'>{subtitle}</text> : null}
         </view>
         <view className='settings-row__trailing'>

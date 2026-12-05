@@ -71,8 +71,8 @@ describe('the bottom sheets paint above the player, not under it', () => {
       const src = stripped(path.join(WIDGETS, file))
       expect(
         src,
-        `${file}: root element must carry className='drawer__root'`,
-      ).toContain("className='drawer__root'")
+        `${file}: root element must carry the drawer__root class`,
+      ).toMatch(/className='drawer__root(?: |')/)
     }
   })
 

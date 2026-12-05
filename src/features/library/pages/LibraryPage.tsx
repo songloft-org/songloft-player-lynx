@@ -1,4 +1,5 @@
 import { useEffect, useState } from '@lynx-js/react'
+import type { ReactNode } from '@lynx-js/react'
 import { useBackHandler } from '../../../shared/nav/use-back-handler.js'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
@@ -33,7 +34,7 @@ import { FolderGridView } from '../widgets/FolderGridView.js'
 import { TagGridView } from '../widgets/TagGridView.js'
 import { LibraryStateMessage } from '../widgets/LibraryStateMessage.js'
 import { LibraryViewEditor } from '../widgets/LibraryViewEditor.js'
-import { LibraryViewSwitcher } from '../widgets/LibraryViewSwitcher.js'
+import { LibraryViewMenu } from '../widgets/LibraryViewMenu.js'
 import { useLibraryViewport } from './library-viewport.js'
 import { PlaylistsView } from '../../playlist/widgets/PlaylistsView.js'
 import './LibraryPage.css'
@@ -146,9 +147,9 @@ export function LibraryPage() {
   const visibilityLabel = selectedGroup === 'playlists'
     ? t(showHidden ? 'playlist.hideHidden' : 'playlist.showHidden')
     : t(showHidden ? 'library.hideHiddenSongs' : 'library.showHiddenSongs')
-  const topbar = (
+  const renderTopbar = (heading: ReactNode) => (
     <view className='library__topbar'>
-      <text className='library__topbar-title'>{t('nav.library')}</text>
+      {heading}
       {showViewToggle
         ? (
           <view
@@ -196,6 +197,9 @@ export function LibraryPage() {
       </view>
     </view>
   )
+  const topbar = !isWide && selected
+    ? <LibraryViewMenu displayKeys={displayKeys} selected={selected} onSelect={onSelect} wrapTrigger={renderTopbar} />
+    : renderTopbar(<text className='library__topbar-title'>{t('nav.library')}</text>)
 
   // Every view hidden → nothing to dispatch. The editor (reachable from the
   // topbar) is the way back out.
@@ -241,14 +245,6 @@ export function LibraryPage() {
   return (
     <view className='library'>
       {topbar}
-      {/*
-        Narrow only — on wide screens the same choice is offered by the rail that
-        `LibraryLayout` renders beside this page. The strip lives here rather than
-        in the layout so edit mode above can replace the whole body.
-      */}
-      {isWide
-        ? null
-        : <LibraryViewSwitcher displayKeys={displayKeys} selected={selected} onSelect={onSelect} />}
       <view className='library__content'>{content}</view>
     </view>
   )

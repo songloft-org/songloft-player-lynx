@@ -20,6 +20,7 @@ export interface MenuItemSpec {
 export interface MenuItemProps {
   item: MenuItemSpec
   onTap: () => void
+  accessible?: boolean
   /** Suppress the trailing checkmark on selected rows (menus that are not pickers). */
   hideCheckmark?: boolean
 }
@@ -34,7 +35,7 @@ export interface MenuItemProps {
  * `popover-menu__item*` and live in `PopoverMenu.css` — that stylesheet is the
  * one both menus load.
  */
-export function MenuItem({ item, onTap, hideCheckmark }: MenuItemProps) {
+export function MenuItem({ item, onTap, accessible, hideCheckmark }: MenuItemProps) {
   // Section header — non-interactive, compact, muted.
   if (item.kind === 'header') {
     return (
@@ -55,6 +56,9 @@ export function MenuItem({ item, onTap, hideCheckmark }: MenuItemProps) {
         ? 'popover-menu__item popover-menu__item--selected'
         : 'popover-menu__item'}
       bindtap={onTap}
+      accessibility-element={accessible}
+      accessibility-label={accessible ? item.label : undefined}
+      accessibility-traits={accessible ? (item.selected ? 'selected' : 'button') : undefined}
       data-testid={`menu-item-${item.key}`}
     >
       {item.icon != null && (

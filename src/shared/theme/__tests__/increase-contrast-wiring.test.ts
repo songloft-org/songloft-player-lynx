@@ -194,7 +194,7 @@ test('Appearance settings render a switch wired to the model', () => {
 
   expect(tag, 'the switch is not bound to the live flag').toMatch(/checked=\{increaseContrast\}/)
   expect(tag, 'the switch has no handler — tapping it would do nothing')
-    .toMatch(/onChange=\{toggleIncreaseContrast\}/)
+    .toMatch(/onChange=\{[^\n]+changeIncreaseContrast\(on\)/)
 })
 
 /* ── It survives a restart ─────────────────────────────────────────────────── */

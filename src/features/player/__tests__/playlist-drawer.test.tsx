@@ -88,6 +88,31 @@ test('renders small queues in full', async () => {
   expect(getByText('Song 3')).toBeInTheDocument()
 })
 
+test('uses a content-sized side panel only when the queue viewport is wide and tall enough', async () => {
+  const { getByTestId } = await renderDrawer()
+  const root = getByTestId('playlist-drawer')
+  const panel = root.querySelector<HTMLElement>('.drawer__panel--queue')!
+
+  const resize = async (width: number, height: number) => {
+    const event = root.ownerDocument.createEvent('CustomEvent')
+    event.initCustomEvent('bindEvent:layoutchange', false, false, { width, height })
+    await act(async () => {
+      fireEvent(root, event)
+    })
+  }
+
+  await resize(1200, 820)
+  expect(panel).toHaveClass('drawer__panel--queue-side')
+  expect(panel.style.width).toBe('432px')
+  expect(panel.style.maxHeight).toBe('788px')
+  expect(root.querySelector<HTMLElement>('#player-queue-list')?.style.height).toBe('204px')
+
+  await resize(1200, 479)
+  expect(panel).not.toHaveClass('drawer__panel--queue-side')
+  await resize(899, 820)
+  expect(panel).not.toHaveClass('drawer__panel--queue-side')
+})
+
 test('offers only the loaded tracks after a failed fill and hides reorder during hydration', async () => {
   state.queueHydrating = true
   const drawer = await renderDrawer()

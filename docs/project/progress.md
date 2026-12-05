@@ -1,5 +1,29 @@
 # 进展与交接（PROGRESS）
 
+<a id="lynx-library-picker-and-queue"></a>
+
+## 2026-12-05 · 手机曲库、系统偏好与桌面队列 / Mobile library, system preferences, and desktop queue
+
+Lynx 基于 `9ef8fe72` 的未提交工作树，主仓库基线为 `6ca61b5`。窄屏曲库顶部显示当前视图，点击展开 228 px 宽的分组列表。选中项带勾，长列表打开时滚到当前选择。右侧工具和宽屏曲库侧栏沿用原有条件，深链及自定义显隐仍由原有解析器处理。Web 验证覆盖选择、点外关闭、浏览器返回、键盘导航及焦点恢复。
+
+The uncommitted Lynx worktree is based on `9ef8fe72`, with host baseline `6ca61b5`. The narrow library header shows the current view and opens a grouped, 228 px picker. The checked choice scrolls into view on open. The same view resolver handles deep links and customization, and the existing toolbar and wide rail keep their behavior. Web checks covered selection, outside click, browser Back, keyboard navigation, and focus restoration.
+
+外观页的两个开关直接显示生效的偏好，系统开启时标记「由系统启用」并锁定开关。Chrome 实时模拟四种系统偏好组合，并验证关闭系统偏好后恢复应用先前选择。桌面队列按覆盖层实测尺寸判断，1200 × 820 下宽 432 px，13 首歌曲时高 788 px，列表可独立滚动。740 × 350 下恢复底部面板，高 245 px。深色保存弹窗加深局部描边和阴影，共用一个生效的遮罩。逐层关闭弹窗与队列，队列滚动偏移保持。
+
+Appearance shows the effective preferences and marks a matching locked switch as “Enabled by the system”. Chrome emulated all four system preference combinations live and verified restoration of the stored app choice. The queue uses the measured overlay viewport. At 1200 × 820, the panel was 432 px wide and reached 788 px with 13 songs while the list scrolled independently. At 740 × 350, the bottom sheet was 245 px tall. The dark save dialog has a stronger local rim and shadow. One scrim dimmed the page, and closing the dialog preserved the queue offset.
+
+Linux x86_64 上 `vitest run --maxWorkers=8` 通过 383 个文件、4078 项测试。启用 TypeScript 检查的 Lynx 与 Web 双构建、独立及内嵌 Web 打包和 Go 预览构建通过。Docker Chrome `121.0.6167.85` 验证了 2088 实际页面在 320 和 390 px 的明暗主题与 100% 和 130% 字号，并在 390 px 模拟触屏滑动、选择和点外关闭。该端口的内嵌 Web bundle 为 `e736766f82dc11523a1d60ac3eff2fd68ba5cc937eda7fb5d35173bb27994e86`。用户的 Android 13、Chrome 158 和原生客户端未跑。
+
+On Linux x86_64, `vitest run --maxWorkers=8` passed 4,078 tests across 383 files. Both the Lynx and Web builds passed with TypeScript checking, as did standalone and embedded Web packaging and the Go preview build. Docker Chrome `121.0.6167.85` exercised the live port 2088 page in light and dark at widths of 320 and 390 px and text sizes of 100% and 130%. It also emulated touch at 390 px to cover swiping, selection, and outside dismissal. The embedded Web bundle on that port is `e736766f82dc11523a1d60ac3eff2fd68ba5cc937eda7fb5d35173bb27994e86`. The reported Android 13 and Chrome 158 device and native clients were not run.
+
+提交前审核复现了 Tab 移至搜索框后下拉和遮罩仍打开的问题。修复通过返回栈关闭下拉，保留浏览器的焦点顺序。Chrome 验证 Tab 到搜索框、Shift+Tab 回到触发按钮，以及 Escape 关闭并恢复焦点。新增 Web 宿主回归覆盖两个 Tab 方向。
+
+The pre-commit review reproduced the picker and its backdrop staying open after Tab focused search. The fix closes the picker through the back stack and preserves the browser's focus order. Chrome verified Tab to search, Shift+Tab to the trigger, and Escape dismissal with focus restoration. The Web host regression covers both Tab directions.
+
+审核版通过 `vitest run --maxWorkers=8` 的 4080 项测试、`tsc -b`、Lynx/Web 构建、95 项发布脚本测试和内嵌 Go 预览构建。2088 实际页面复测了曲库的浏览器返回，以及 Escape 先关闭保存歌单弹窗、再关闭桌面队列。审核版的 Web bundle 为 `3177a589196fc50320eec0c2fd037e243487c33a513f7df4ec866597f0475108`，`audio-host.js` 为 `a8f07b005b51dd1c896127cf65b75a5dd3fee869140fcf658c7cadbd75a97ac4`。
+
+The reviewed build passed 4,080 tests with `vitest run --maxWorkers=8`, `tsc -b`, both Lynx and Web builds, 95 release script tests, and the embedded Go preview build. The live port 2088 check also exercised browser Back from the picker and Escape closing the save dialog before closing the desktop queue. Its Web bundle is `3177a589196fc50320eec0c2fd037e243487c33a513f7df4ec866597f0475108` and its `audio-host.js` is `a8f07b005b51dd1c896127cf65b75a5dd3fee869140fcf658c7cadbd75a97ac4`.
+
 <a id="lynx-android-web-material-fallback"></a>
 
 ## 2026-12-05 · Android Web 胶囊材质回退 / Android Web capsule fallback

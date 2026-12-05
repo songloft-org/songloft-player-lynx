@@ -1,5 +1,13 @@
 # Lynx 客户端开发经验
 
+### 键盘离开下拉菜单时保留浏览器的 Tab 顺序
+
+- Chrome 121 中，Tab 已把焦点移到曲库搜索框，下拉菜单和点击遮罩仍在。由 Web 宿主通过返回栈关闭菜单，同时让浏览器处理 Tab 和 Shift+Tab 的焦点移动。Escape 仍关闭菜单并把焦点交还触发按钮。Seen 1× (2026-12-05)。 [验证记录](docs/project/progress.md#lynx-library-picker-and-queue)
+
+### Web 上动态尺寸要带单位
+
+- 桌面队列的固定根节点实测宽 1200 px，面板内联样式却生成了 `width:432;max-height:788;`。Chrome 丢弃无单位的尺寸，再按内容算出 354 px 宽。给动态尺寸传带 `px` 的字符串，并检查浏览器的实际边界和滚动范围。Seen 1× (2026-12-05)。 [验证记录](docs/project/progress.md#lynx-library-picker-and-queue)
+
 ### 在纯色和纹理背景上分别验证玻璃材质
 
 - Chrome 121 在条纹背景上禁用 SVG 位移后有 4,445 个像素产生可测变化，纯色首页的胶囊下缘此时几乎看不出层次。条纹对照用于确认折射实际参与绘制，纯色对照用于检查边缘光影。修改滤镜后留出合成时间再截图。Seen 1× (2026-12-05)。 [验证记录](docs/project/progress.md#lynx-capsule-soft-bevel)

@@ -46,6 +46,7 @@ export interface PromptDialogProps {
    */
   validate?: (value: string) => string | undefined
   testId?: string
+  panelClassName?: string
   confirmTestId?: string
   cancelTestId?: string
   errorTestId?: string
@@ -77,6 +78,7 @@ export function PromptDialog({
   inputType = 'text',
   validate,
   testId,
+  panelClassName,
   confirmTestId,
   cancelTestId,
   errorTestId,
@@ -141,7 +143,7 @@ export function PromptDialog({
           dialogContentProps={{ bindtap: cancel }}
         >
           <view
-            className='confirm-dialog'
+            className={panelClassName ? `confirm-dialog ${panelClassName}` : 'confirm-dialog'}
             data-testid={testId}
             catchtap={() => {}}
             style={{ width: dialogCardWidth(DIALOG_WIDTH_PX), maxHeight: dialogCardMaxHeight() }}

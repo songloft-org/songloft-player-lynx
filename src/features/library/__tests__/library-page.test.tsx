@@ -131,7 +131,7 @@ afterEach(() => vi.clearAllMocks())
 /**
  * The breakpoint reaches the page through the real context that `LibraryLayout`
  * provides, not a mock — the page's only job with it is choosing whether to show
- * the pill strip, and going through the context keeps that wired to the same
+ * the narrow picker, and going through the context keeps that wired to the same
  * default (narrow) the layout hands it before its first measurement.
  */
 async function renderPage(viewport: LibraryViewport = { isWide: false, isSongListWide: false }) {
@@ -143,8 +143,14 @@ async function renderPage(viewport: LibraryViewport = { isWide: false, isSongLis
   await act(async () => {
     await Promise.resolve()
   })
+  const queries = getQueriesForElement(elementTree.root!)
   return {
-    ...getQueriesForElement(elementTree.root!),
+    ...queries,
+    async openViewMenu() {
+      const trigger = elementTree.root!.querySelector('#library-view-menu-trigger')
+      expect(trigger).toBeInTheDocument()
+      await act(async () => { fireEvent.tap(trigger!) })
+    },
     async switchView(view: LibraryViewKey) {
       searchHook.mockReturnValue({ view })
       await act(async () => {
@@ -204,27 +210,34 @@ test('song and playlist visibility drive independent server filters and survive 
   expect(songsHook.mock.lastCall?.[0].excludePlaylistLabels).toBe('hidden,audiobook')
 })
 
-test('all 18 views visible → 18 pills in 3 groups (2 dividers), defaulting to the flat "all" list', async () => {
-  const { queryAllByTestId } = await renderPage()
+test('all 18 views appear in 3 groups once the picker opens, with the current view checked', async () => {
+  const { openViewMenu, queryAllByTestId, getByTestId } = await renderPage()
 
-  expect(queryAllByTestId(/^library-view-pill-/)).toHaveLength(18)
-  expect(queryAllByTestId('library-view-divider')).toHaveLength(2)
+  expect(queryAllByTestId(/^menu-item-/)).toHaveLength(0)
+  await openViewMenu()
+  expect(queryAllByTestId(/^menu-item-/)).toHaveLength(18)
+  expect(queryAllByTestId(/^menu-header-/)).toHaveLength(3)
+  expect(getByTestId('menu-item-all')).toHaveClass('popover-menu__item--selected')
+  expect(getByTestId('menu-item-all').querySelector('[data-testid="icon-check"]')).toBeInTheDocument()
+  await act(async () => { fireEvent.tap(getByTestId('popover-backdrop')) })
+  expect(queryAllByTestId(/^menu-item-/)).toHaveLength(0)
   // Default selection is the first visible view (`all`) → ordinary music.
   expect(songsHook).toHaveBeenCalledWith(expect.objectContaining({ type: 'local,remote' }))
 })
 
-test('hiding 3 views removes exactly their pills', async () => {
+test('hiding 3 views removes exactly their options', async () => {
   browseConfigHook.mockReturnValue({
     data: configOf([...LIBRARY_VIEW_KEYS], ['decade', 'style', 'playlist_radio']),
     isError: false,
   })
-  const { queryAllByTestId, queryByTestId } = await renderPage()
+  const { openViewMenu, queryAllByTestId, queryByTestId } = await renderPage()
 
-  expect(queryAllByTestId(/^library-view-pill-/)).toHaveLength(15)
-  expect(queryByTestId('library-view-pill-decade')).not.toBeInTheDocument()
-  expect(queryByTestId('library-view-pill-style')).not.toBeInTheDocument()
-  expect(queryByTestId('library-view-pill-playlist_radio')).not.toBeInTheDocument()
-  expect(queryByTestId('library-view-pill-artist')).toBeInTheDocument()
+  await openViewMenu()
+  expect(queryAllByTestId(/^menu-item-/)).toHaveLength(15)
+  expect(queryByTestId('menu-item-decade')).not.toBeInTheDocument()
+  expect(queryByTestId('menu-item-style')).not.toBeInTheDocument()
+  expect(queryByTestId('menu-item-playlist_radio')).not.toBeInTheDocument()
+  expect(queryByTestId('menu-item-artist')).toBeInTheDocument()
 })
 
 test('?view=local drives the flat list with type=local', async () => {
@@ -251,20 +264,20 @@ test('a hidden-but-requested view is still selected (deep link) and slotted back
     isError: false,
   })
   searchHook.mockReturnValue({ view: 'year' })
-  const { queryByTestId } = await renderPage()
+  const { openViewMenu, getByTestId } = await renderPage()
 
   // The facet grid is driven by `year` even though it is hidden…
   expect(facetsHook).toHaveBeenCalledWith('year', '')
-  // …and its pill is present (temporarily re-shown for the deep link).
-  expect(queryByTestId('library-view-pill-year')).toBeInTheDocument()
+  await openViewMenu()
+  expect(getByTestId('menu-item-year')).toHaveClass('popover-menu__item--selected')
 })
 
-test('config still pending → loading state, no pills, no content', async () => {
+test('config still pending → loading state, no picker, no content', async () => {
   browseConfigHook.mockReturnValue({ data: undefined, isError: false })
-  const { queryByText, queryAllByTestId } = await renderPage()
+  const { queryByText } = await renderPage()
 
   expect(queryByText('Loading…')).toBeInTheDocument()
-  expect(queryAllByTestId(/^library-view-pill-/)).toHaveLength(0)
+  expect(elementTree.root!.querySelector('#library-view-menu-trigger')).not.toBeInTheDocument()
   expect(songsHook).not.toHaveBeenCalled()
 })
 
@@ -273,19 +286,22 @@ test('every view hidden → the keep-one-visible empty state', async () => {
     data: configOf([...LIBRARY_VIEW_KEYS], [...LIBRARY_VIEW_KEYS]),
     isError: false,
   })
-  const { queryByText, queryAllByTestId } = await renderPage()
+  const { queryByText, queryAllByTestId, getByTestId } = await renderPage()
 
   expect(queryByText('Keep at least one view visible')).toBeInTheDocument()
-  expect(queryAllByTestId(/^library-view-pill-/)).toHaveLength(0)
+  expect(elementTree.root!.querySelector('#library-view-menu-trigger')).not.toBeInTheDocument()
   expect(queryAllByTestId('library-hidden-toggle')).toHaveLength(0)
+  expect(getByTestId('library-customize')).toBeInTheDocument()
 })
 
-test('tapping a pill navigates to /library with that view', async () => {
-  const { getByTestId } = await renderPage()
+test('tapping a view navigates and closes the picker', async () => {
+  const { openViewMenu, getByTestId, queryByTestId } = await renderPage()
+  await openViewMenu()
   await act(async () => {
-    fireEvent.tap(getByTestId('library-view-pill-album'))
+    fireEvent.tap(getByTestId('menu-item-album'))
   })
   expect(navigateSpy).toHaveBeenCalledWith({ to: '/library', search: { view: 'album' } })
+  expect(queryByTestId('menu-item-album')).not.toBeInTheDocument()
 })
 
 /*
@@ -294,8 +310,9 @@ test('tapping a pill navigates to /library with that view', async () => {
  * *neither* chrome, not "the rail instead". Asserting the absence of the rows here
  * is what would catch the page growing its own second copy again.
  */
-test('wide viewport drops the pill strip and does not render a rail of its own', async () => {
+test('wide viewport uses the title and does not render a second rail', async () => {
   const { queryAllByTestId } = await renderPage({ isWide: true, isSongListWide: false })
-  expect(queryAllByTestId(/^library-view-pill-/)).toHaveLength(0)
+  expect(elementTree.root!.querySelector('#library-view-menu-trigger')).not.toBeInTheDocument()
+  expect(elementTree.root!.querySelector('.library__topbar-title')).toBeInTheDocument()
   expect(queryAllByTestId(/^library-view-row-/)).toHaveLength(0)
 })

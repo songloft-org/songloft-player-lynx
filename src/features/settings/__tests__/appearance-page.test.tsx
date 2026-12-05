@@ -73,6 +73,7 @@ vi.mock('../api/index.js', () => ({
 }))
 
 const { AppearancePage } = await import('../pages/AppearancePage.js')
+const { applySystemAppearance, getSystemAppearance } = await import('../../../native/system-appearance.js')
 
 afterEach(() => vi.clearAllMocks())
 
@@ -141,4 +142,34 @@ test('selecting a language applies + persists it via changeAppLanguage', async (
   await act(async () => { fireEvent.tap(queryByTestId('language-zh')!) })
 
   expect(changeLangSpy).toHaveBeenCalledWith('zh')
+})
+
+test('system appearance locks the matching switches on and restores the app choices live', async () => {
+  const original = getSystemAppearance()
+  const { getByTestId } = await renderPage()
+  const reduceRow = getByTestId('reduce-transparency')
+  const contrastRow = getByTestId('increase-contrast')
+  const control = (row: Element) => row.querySelector('.app-switch')!
+  try {
+    await act(async () => { fireEvent.tap(control(contrastRow)) })
+    expect(control(contrastRow)).toHaveClass('ui-checked')
+    await act(async () => {
+      applySystemAppearance({ ...original, reduceTransparency: true, increaseContrast: true })
+    })
+    for (const row of [reduceRow, contrastRow]) {
+      expect(row).toHaveTextContent('Enabled by the system')
+      expect(control(row)).toHaveClass('ui-checked', 'ui-disabled')
+      await act(async () => { fireEvent.tap(control(row)) })
+    }
+    await act(async () => {
+      applySystemAppearance({ ...original, reduceTransparency: false, increaseContrast: false })
+    })
+    expect(control(reduceRow)).not.toHaveClass('ui-checked')
+    expect(control(contrastRow)).toHaveClass('ui-checked')
+    expect(control(contrastRow)).not.toHaveClass('ui-disabled')
+  } finally {
+    await act(async () => { applySystemAppearance(original) })
+    const { changeIncreaseContrast } = await import('../../../shared/theme/increase-contrast-model.js')
+    await act(async () => { await changeIncreaseContrast(false) })
+  }
 })

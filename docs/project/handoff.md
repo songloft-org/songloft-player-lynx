@@ -2,6 +2,10 @@
 
 ## 2026-12-05 · Lynx 界面改版预览
 
+手机曲库采用分组下拉，外观设置显示系统强制启用的偏好，桌面队列会按可用空间切换侧栏。2088 用于预览。Web 键盘验收覆盖 Tab 离开菜单及 Escape 回到触发按钮。用户的 Android 13 与 Chrome 158 真机待验。 [验证记录](progress.md#lynx-library-picker-and-queue)
+
+The mobile library uses a grouped picker, Appearance identifies system-enforced preferences, and the desktop queue uses a side panel where space permits. The preview runs on port 2088. Web keyboard checks cover leaving the picker with Tab and returning focus to the trigger with Escape. The reported Android 13 and Chrome 158 device remains untested. [Verification](progress.md#lynx-library-picker-and-queue)
+
 Web 胶囊在增强对比度、降低透明度及浏览器缺少背景模糊时均保留四档填色。已在 Android 模拟器截图验证。 [验证记录](progress.md#lynx-android-web-material-fallback)
 
 2088 的 Web 底栏和迷你播放器现在随四档材质切换显示不同的填色，桌面迷你播放器的玻璃层也能正常绘制。 [验证记录](progress.md#lynx-capsule-thickness)

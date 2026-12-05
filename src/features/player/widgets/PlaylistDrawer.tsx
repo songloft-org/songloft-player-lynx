@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 
 import type { Song } from '../../../models/song.js'
 import { isWebPlatform } from '../../../native/web-platform.js'
-import { useBreakpoint } from '../../../shared/responsive/useBreakpoint.js'
+import { BREAKPOINTS, useBreakpoint } from '../../../shared/responsive/useBreakpoint.js'
 import { getFontScaleNumber, subscribeFontScale } from '../../../shared/theme/font-scale-model.js'
 import {
   cancelQueuePlaylistRetry,
@@ -30,6 +30,8 @@ export function PlaylistDrawer() {
   const currentIndex = usePlayerStore((s) => s.currentIndex)
   const queueLoading = usePlayerStore((s) => !!(s.queueFilling || s.queueHydrating))
   const fontScale = useSyncExternalStore(subscribeFontScale, getFontScaleNumber)
+  const { width, height, onLayoutChange } = useBreakpoint(0, '.drawer__root--queue')
+  const sidePanel = width >= BREAKPOINTS.desktop && height >= 480
   const [sorting, setSorting] = useState(false)
   const hydrating = usePlayerStore((s) => !!s.queueHydrating)
   const incomplete = usePlayerStore((s) => !!s.queueLoadIncomplete)
@@ -87,7 +89,10 @@ export function PlaylistDrawer() {
   }
 
   const { mounted, leaving } = usePresence(show)
-  if (!mounted) return null
+  // Keep measuring the overlay while closed so it opens in the right layout.
+  if (!mounted) {
+    return <view className='drawer__root drawer__root--queue drawer__root--idle' bindlayoutchange={onLayoutChange} />
+  }
 
   const saveLabel = saving ? 'common.loading'
     : retry ? 'player.queueRetrySave'
@@ -95,18 +100,27 @@ export function PlaylistDrawer() {
     : incomplete ? 'player.queueSaveLoaded' : 'player.queueSave'
 
   const leaveClass = leaving ? ' overlay--leave-fade' : ''
-  const panelMotion = leaving ? 'overlay--leave-up' : 'overlay--enter-up'
+  const panelMotion = sidePanel
+    ? (leaving ? 'overlay--leave-scale' : 'overlay--enter-scale')
+    : (leaving ? 'overlay--leave-up' : 'overlay--enter-up')
 
   return (
-    <view className='drawer__root' data-testid='playlist-drawer'>
+    <view className='drawer__root drawer__root--queue' data-testid='playlist-drawer' bindlayoutchange={onLayoutChange}>
       {/* Light page dim; the content panel owns its local material. */}
 
       <ModalScrim className={`drawer__backdrop${leaveClass}`} bindtap={close} />
-      <view className={`drawer__panel drawer__panel--queue ${panelMotion}`} flatten={false} catchtap={() => {}}>
-        <ModalMaterial shape='sheet' captureTarget='songloft-player-content' />
-        <view className='drawer__handle-wrap'>
-          <view className='drawer__handle' />
-        </view>
+      <view className={`drawer__panel drawer__panel--queue ${panelMotion}${sidePanel ? ' drawer__panel--queue-side' : ''}`}
+        style={sidePanel ? {
+          width: `${Math.min(460, Math.max(360, width * 0.36))}px`,
+          maxHeight: `${height - 32}px`,
+        } : undefined}
+        flatten={false} catchtap={() => {}}>
+        <ModalMaterial shape={sidePanel ? 'dialog' : 'sheet'} captureTarget='songloft-player-content' />
+        {!sidePanel && (
+          <view className='drawer__handle-wrap'>
+            <view className='drawer__handle' />
+          </view>
+        )}
         <view className='drawer__header'>
           <text className='drawer__title'>{t('player.upNext')}</text>
           <text className='drawer__count'>
@@ -135,7 +149,8 @@ export function PlaylistDrawer() {
             )}
           </view>
         )}
-        <QueueRows key={fontScale} playlist={playlist} currentIndex={currentIndex} fontScale={fontScale} sorting={sorting && !hydrating} />
+        <QueueRows key={fontScale} playlist={playlist} currentIndex={currentIndex} fontScale={fontScale}
+          sorting={sorting && !hydrating} fitContent={sidePanel} />
       </view>
       <PromptDialog
         show={show && saveQueue !== null}
@@ -148,6 +163,7 @@ export function PlaylistDrawer() {
         }}
         onCancel={() => setSaveQueue(null)}
         testId='queue-save-dialog'
+        panelClassName='queue-save-dialog'
         confirmTestId='queue-save-confirm'
       />
     </view>
@@ -166,11 +182,12 @@ function queueWindowAnchor(index: number): number {
   return Math.max(0, Math.floor(index / queueWindowStep) * queueWindowStep)
 }
 
-function QueueRows({ playlist, currentIndex, fontScale, sorting }: {
+function QueueRows({ playlist, currentIndex, fontScale, sorting, fitContent }: {
   playlist: readonly Song[]
   currentIndex: number
   fontScale: number
   sorting: boolean
+  fitContent: boolean
 }) {
   const { t } = useTranslation()
   // 12px padding on each side of a >=44px control/two-line metadata block.
@@ -202,7 +219,8 @@ function QueueRows({ playlist, currentIndex, fontScale, sorting }: {
   return (
     <scroll-view
       id='player-queue-list'
-      className='drawer__list drawer__list--queue'
+      className={`drawer__list drawer__list--queue${fitContent ? ' drawer__list--fit-content' : ''}`}
+      style={fitContent ? { height: `${playlist.length * rowHeight}px` } : undefined}
       scroll-orientation='vertical'
       initial-scroll-offset={initialOffset}
       bindlayoutchange={onLayoutChange}

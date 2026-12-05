@@ -1,4 +1,4 @@
-import { useEffect, useState } from '@lynx-js/react'
+import { useEffect, useState, useSyncExternalStore } from '@lynx-js/react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
@@ -10,6 +10,7 @@ import {
   PREF_LANGUAGE,
 } from '../../../i18n/index.js'
 import { getSongloftStorage } from '../../../core/storage/index.js'
+import { getSystemAppearance, subscribeSystemAppearance } from '../../../native/system-appearance.js'
 import {
   type FontScaleOption,
   FONT_SCALE_OPTIONS,
@@ -26,12 +27,7 @@ import {
   getMaterialVariant,
   PREF_MATERIAL,
 } from '../../../shared/theme/material-model.js'
-import {
-  changeIncreaseContrast,
-  coerceIncreaseContrast,
-  getIncreaseContrast,
-  PREF_INCREASE_CONTRAST,
-} from '../../../shared/theme/increase-contrast-model.js'
+import { changeIncreaseContrast } from '../../../shared/theme/increase-contrast-model.js'
 import {
   APP_THEME_OPTIONS,
   type AppTheme,
@@ -50,11 +46,8 @@ import { BuiltInPalettePicker } from '../widgets/BuiltInPalettePicker.js'
 import { SubPageShell } from '../widgets/SubPageShell.js'
 import { ThemePacksSection } from '../widgets/ThemePacksSection.js'
 import { HomeLayoutSettings } from '../widgets/HomeLayoutSettings.js'
-import {
-  getReduceTransparency,
-  changeReduceTransparency,
-  subscribeReduceTransparency,
-} from '../../../shared/theme/reduce-transparency-model.js'
+import { changeReduceTransparency } from '../../../shared/theme/reduce-transparency-model.js'
+import { useSurfaceAppearance } from '../../../shared/theme/surface-appearance.js'
 
 /** i18n key for a language option's label. */
 function languageLabelKey(lang: AppLanguage): string {
@@ -130,10 +123,11 @@ export function AppearancePage({ onOpenCatalog }: { onOpenCatalog?: () => void }
   const [theme, setTheme] = useState<AppTheme>(getAppTheme)
   const [material, setMaterial] = useState<MaterialVariant>(getMaterialVariant)
   const [fontScale, setFontScale] = useState<FontScaleOption>(getFontScale)
-  const [increaseContrast, setIncreaseContrast] = useState<boolean>(getIncreaseContrast)
   const [language, setLanguage] = useState<AppLanguage>('system')
-  const [reduceTransparency, setReduceTransparency] = useState(getReduceTransparency)
-  useEffect(() => subscribeReduceTransparency(() => setReduceTransparency(getReduceTransparency())), [])
+  const { reduceTransparency, increaseContrast } = useSurfaceAppearance()
+  const system = useSyncExternalStore(subscribeSystemAppearance, getSystemAppearance)
+  const systemReduceTransparency = system.reduceTransparency === true
+  const systemIncreaseContrast = system.increaseContrast === true
 
   useEffect(() => {
     let cancelled = false
@@ -162,16 +156,6 @@ export function AppearancePage({ onOpenCatalog }: { onOpenCatalog?: () => void }
           /* best-effort */
         }
       })()
-      void (async () => {
-        try {
-          const saved = coerceIncreaseContrast(
-            await getSongloftStorage().prefs.get(PREF_INCREASE_CONTRAST),
-          )
-          if (!cancelled) setIncreaseContrast(saved)
-        } catch {
-          /* best-effort */
-        }
-      })()
       try {
         const saved = coerceAppLanguage(await getSongloftStorage().prefs.get(PREF_LANGUAGE))
         if (!cancelled) setLanguage(saved)
@@ -192,11 +176,6 @@ export function AppearancePage({ onOpenCatalog }: { onOpenCatalog?: () => void }
   const selectFontScale = (next: FontScaleOption) => {
     setFontScale(next)
     void changeFontScale(next)
-  }
-
-  const toggleIncreaseContrast = (next: boolean) => {
-    setIncreaseContrast(next)
-    void changeIncreaseContrast(next)
   }
 
   const selectMaterial = (next: MaterialVariant) => {
@@ -276,6 +255,8 @@ export function AppearancePage({ onOpenCatalog }: { onOpenCatalog?: () => void }
           title={t('settings.reduceTransparency')}
           subtitle={t('settings.reduceTransparencyDesc')}
           checked={reduceTransparency}
+          disabled={systemReduceTransparency}
+          status={systemReduceTransparency ? t('settings.enabledBySystem') : undefined}
           onChange={(on) => { void changeReduceTransparency(on) }}
           testId='reduce-transparency'
         />
@@ -284,7 +265,9 @@ export function AppearancePage({ onOpenCatalog }: { onOpenCatalog?: () => void }
           title={t('settings.increaseContrast')}
           subtitle={t('settings.increaseContrastDesc')}
           checked={increaseContrast}
-          onChange={toggleIncreaseContrast}
+          disabled={systemIncreaseContrast}
+          status={systemIncreaseContrast ? t('settings.enabledBySystem') : undefined}
+          onChange={(on) => { void changeIncreaseContrast(on) }}
           testId='increase-contrast'
         />
       </SettingsSection>

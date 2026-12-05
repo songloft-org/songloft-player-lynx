@@ -1,5 +1,13 @@
 # Lynx Client Development Lessons
 
+### Preserve browser tab order when leaving a picker
+
+- In Chrome 121, Tab focused the library search field while the picker and its click backdrop stayed open. The Web host now closes the picker through the back stack and leaves both Tab and Shift+Tab focus movement to the browser. Escape still dismisses the picker and restores focus to the trigger. Seen 1× (2026-12-05). [Verification](docs/project/progress.md#lynx-library-picker-and-queue)
+
+### Dynamic dimensions need units on Web
+
+- The desktop queue root measured 1200 px wide, while the panel emitted `width:432;max-height:788;`. Chrome discarded the unitless dimensions and sized the panel to 354 px based on its content. Pass dynamic dimensions as strings with `px` and verify the browser's actual bounds and scroll range. Seen 1× (2026-12-05). [Verification](docs/project/progress.md#lynx-library-picker-and-queue)
+
 ### Verify glass on solid and textured backgrounds
 
 - In Chrome 121, disabling SVG displacement on a striped background made a measurable difference in 4,445 pixels. The capsule's lower edge still looked flat on the solid Home background. Compare a textured scene to confirm that refraction contributes to the rendered image, and a solid one to assess the edge. Give the compositor time after changing the filter before taking screenshots. Seen 1× (2026-12-05). [Verification](docs/project/progress.md#lynx-capsule-soft-bevel)

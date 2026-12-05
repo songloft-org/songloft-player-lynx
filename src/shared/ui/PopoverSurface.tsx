@@ -29,6 +29,8 @@ export interface PopoverSurfaceProps {
   anchorId?: string
   /** Classes for the floating panel. Always includes a `.popover-menu`-family class. */
   panelClassName: string
+  maxScrollHeight?: number
+  initialScroll?: { offset: number, contentHeight: number }
   children: ReactNode
 }
 
@@ -78,9 +80,15 @@ export function PopoverSurface({
   placement,
   anchorId: anchorIdProp,
   panelClassName,
+  maxScrollHeight,
+  initialScroll,
   children,
 }: PopoverSurfaceProps) {
   const { anchorId, position, refresh } = useAnchoredOverlay(placement, anchorIdProp)
+  const scrollMaxHeight = menuScrollMaxHeight({ panelMaxHeight: position.maxHeight, maxScrollHeight })
+  const initialScrollOffset = initialScroll && (scrollMaxHeight.endsWith('px')
+    ? Math.max(0, Math.min(initialScroll.offset, initialScroll.contentHeight - parseFloat(scrollMaxHeight)))
+    : initialScroll.offset)
 
   // Through `onShowChange` like every other close path — these popovers are
   // controlled, so their visibility only ever changes by the owner writing state.
@@ -109,6 +117,7 @@ export function PopoverSurface({
         ? { catchtap: onTriggerTap }
         : { bindtap: onTriggerTap })}
       accessibility-element={triggerAccessibilityLabel == null ? undefined : true}
+      accessibility-traits={triggerAccessibilityLabel == null ? undefined : 'button'}
       accessibility-label={triggerAccessibilityLabel}
     >
       {trigger}
@@ -142,7 +151,8 @@ export function PopoverSurface({
               <scroll-view
                 className='popover-menu__scroll'
                 scroll-orientation='vertical'
-                style={{ maxHeight: menuScrollMaxHeight({ panelMaxHeight: position.maxHeight }) }}
+                initial-scroll-offset={initialScrollOffset}
+                style={{ maxHeight: scrollMaxHeight }}
               >
                 <view className='popover-menu__content'>{children}</view>
               </scroll-view>
