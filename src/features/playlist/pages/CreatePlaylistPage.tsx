@@ -45,16 +45,16 @@ export function CreatePlaylistPage() {
 
   return (
     <view className='create-playlist'>
-      <view className='create-playlist__topbar'>
+      <view className='page-toolbar'>
         <view
-          className='create-playlist__back'
+          className='page-toolbar__button'
           bindtap={() => performRouteBack()}
           accessibility-element={true}
           accessibility-label={t('common.back')}
         >
           <Icon name='chevron-down' size={22} color={ICON_COLORS.content} />
         </view>
-        <text className='create-playlist__title'>{t('createPlaylist.title')}</text>
+        <text className='page-toolbar__title' text-maxline='1'>{t('createPlaylist.title')}</text>
       </view>
 
       <view className='create-playlist__tabs'>

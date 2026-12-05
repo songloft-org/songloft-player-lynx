@@ -1,5 +1,39 @@
 # Lynx Client Development Lessons
 
+### Verify glass on solid and textured backgrounds
+
+- In Chrome 121, disabling SVG displacement on a striped background made a measurable difference in 4,445 pixels. The capsule's lower edge still looked flat on the solid Home background. Compare a textured scene to confirm that refraction contributes to the rendered image, and a solid one to assess the edge. Give the compositor time after changing the filter before taking screenshots. Seen 1× (2026-12-05). [Verification](docs/project/progress.md#lynx-capsule-soft-bevel)
+- In the same preview iteration, all four tints composited to white inside the light Home capsule despite their distinct alpha values. The desktop mini-player had the expected coordinates and computed styles, and the page background still covered its negative-z layers. Compare pixels inside the actual capsules after switching material at narrow and wide widths. The wide player needs its own stacking context. [Material verification](docs/project/progress.md#lynx-capsule-thickness)
+- On Android Chrome, the increased-contrast and no-blur paths painted an identical tint for every setting. Verify the normal and fallback paths together. Check that changing the setting still selects a distinct tint and that the accessibility policy continues to control transparency and refraction. [Android Web verification](docs/project/progress.md#lynx-android-web-material-fallback)
+
+### Control Web text selection at the app root
+
+- Lynx disables selection on some text elements by default. Icons, wrappers, and titles that opt in can still appear in a browser range. Set the selection and tap highlight policy at the Web app root, restore native selection for editors inside the shadow tree, and clear leftover ranges on control clicks. Verify selection on display controls and Select All and Copy in an input. Seen 1× (2026-12-05). [Verification](docs/project/progress.md#lynx-web-selection-capsule)
+
+### Nested lyric scrolling needs bounded stage and slide heights
+
+- With 44 lyric lines in Chrome 121, both the lyric scroll viewport and its content grew to 3,778 px. Bound the player content, retain the scroll range needed for controls in short windows, and pass the measured stage height minus the dots to the swiper. During verification, inspect both scroll offsets and test independent lyric scrolling and returning to the current line. Seen 1× (2026-12-05). [Verification](docs/project/progress.md#lynx-player-lyric-scroll)
+
+### Check the player with short windows and large text together
+
+- Chrome at 740 × 350 with 130% text left 12 px for the artwork and lyrics. Portrait and the default text size had enough room. Place track information and controls beside the stage in short wide windows and allow scrolling when the content exceeds the height. Measure the actual stage, toggle playback and swipe to lyrics during verification. Seen 1× (2026-12-05). [Verification](docs/project/progress.md#lynx-web-audit-fixes)
+
+### Web touch navigation can carry a selection across shadow roots
+
+- In Chrome 121 with touch enabled, selecting all and tapping Back carried the range into the settings list. Reopening Cache Management then highlighted new content. The same selection reported `type === 'Range'` and `isCollapsed === true`. Check `type` and clear the range on in-app navigation clicks and when the host forwards Browser Back. Both paths cleared the range, and the cache path field still supported Select All. Seen 1× (2026-12-05). [Verification](docs/project/progress.md#lynx-web-audit-fixes)
+
+### Declare shared search field sizing on the common container
+
+- Song and category search fields used the same class while the sizing token was declared within the song view. Chrome measured 40 px for songs, a 21 px fallback for folders, artists, albums, and tags, and a separate 36 px token for playlists. Declare the height on the library container and measure the actual input inside the shadow root. Check that song suggestions still start below the field. Seen 1× (2026-12-05). [Verification](docs/project/progress.md#lynx-library-search-height)
+
+### Size segmented-control indicators with an inset track and percentage width
+
+- In the Web preview, the selected material and audio-quality labels updated while the Lynx main thread dropped the indicator's nested inline `calc()` width. The indicator measured 0 px. Use an inset track with a plain percentage width, then compare the indicator's left edge and width with the selected item. With four options in the reproduction viewport, the indicator measured 115 px after the change. Seen 1× (2026-12-05). [Verification](docs/project/progress.md#lynx-preview-segmented-selection)
+
+### Size playback swipe pages from the measured stage
+
+- At 390 px on Chrome and Android 14, the baseline used the window width for each swipe page. The cover started 65 px from the left edge. The stage already excluded the page gutters, so its measured width moved the same 293 px cover to 49 px. Both narrow swipe pages use the stage width. Test with distinct measurements of 390 px for the root and 358 px for the stage so equal-width fixtures cannot hide the offset. Seen 1× (2026-12-05). [Verification](docs/project/progress.md#lynx-ui-preview-2088)
+
 ### Embedded Web can check for updates directly from release attachments
 
 - The v2.13.14 full Docker build in [songloft-org/songloft#613](https://github.com/songloft-org/songloft/issues/613) showed a rate-limit error in About when Docker Chromium received a simulated GitHub Releases REST 429. Embedded Web reads the fixed channel's release attachment through the same-origin API, then validates the manifest and deployment package. Regression tests also cover a manifest from the other channel and a missing deployment package. Seen 1× (2026-12-04). [Verification](docs/project/progress.md#issue-613-web-update)

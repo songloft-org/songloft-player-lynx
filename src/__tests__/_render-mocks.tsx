@@ -341,23 +341,35 @@ export function mockLynxUiSheet() {
  */
 export function mockLynxUiSwiper() {
   const swipeTo = vi.fn()
+  const size = vi.fn()
+  const height = vi.fn()
   let change: ((index: number) => void) | undefined
   return {
     swipeTo,
+    size,
+    height,
     changeIndex: (index: number) => change?.(index),
     Swiper: forwardRef((
       {
         data,
         children,
         onChange,
+        itemWidth,
+        itemHeight,
+        containerWidth,
       }: {
         data: unknown[]
         children: (p: { item: unknown; index: number }) => unknown
         onChange?: (index: number) => void
+        itemWidth?: number
+        itemHeight?: number | 'auto'
+        containerWidth?: number
       },
       ref: unknown,
     ) => {
       change = onChange
+      size(itemWidth, containerWidth)
+      height(itemHeight)
       const handle = { swipeTo }
       if (typeof ref === 'function') (ref as (r: unknown) => void)(handle)
       else if (ref && typeof ref === 'object') (ref as { current: unknown }).current = handle

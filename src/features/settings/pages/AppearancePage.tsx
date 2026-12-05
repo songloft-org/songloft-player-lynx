@@ -226,7 +226,6 @@ export function AppearancePage({ onOpenCatalog }: { onOpenCatalog?: () => void }
 
   return (
     <SubPageShell title={t('settings.categoryAppearance')} backTestId='appearance-back' grouped>
-      <HomeLayoutSettings />
       <SettingsSection title={t('settings.themeSection')}>
         <view className='settings-section__padded'>
           <ThemeAppearancePicker
@@ -240,6 +239,8 @@ export function AppearancePage({ onOpenCatalog }: { onOpenCatalog?: () => void }
       </SettingsSection>
 
       <BuiltInPalettePicker />
+
+      <HomeLayoutSettings />
 
       <SettingsSection title={t('settings.materialSection')}>
         <view className='settings-section__padded'>

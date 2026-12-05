@@ -60,7 +60,7 @@ function StatusPlaceholder({
   )
 }
 
-export function LyricsView() {
+export function LyricsView({ visible = true }: { visible?: boolean }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const lyrics = useLyricStore((s) => s.lyrics)
@@ -132,8 +132,8 @@ export function LyricsView() {
   }, [songId])
 
   useEffect(() => {
-    if (following.current) scrollToCurrent()
-  }, [songId, scrollToCurrent])
+    if (visible && following.current) scrollToCurrent()
+  }, [songId, scrollToCurrent, visible])
 
   // Gesture events distinguish a user scroll from the scrollIntoView animation.
   const pauseFollowing = () => {

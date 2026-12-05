@@ -1,5 +1,15 @@
 # 工作交接（2026-10-14）
 
+## 2026-12-05 · Lynx 界面改版预览
+
+Web 胶囊在增强对比度、降低透明度及浏览器缺少背景模糊时均保留四档填色。已在 Android 模拟器截图验证。 [验证记录](progress.md#lynx-android-web-material-fallback)
+
+2088 的 Web 底栏和迷你播放器现在随四档材质切换显示不同的填色，桌面迷你播放器的玻璃层也能正常绘制。 [验证记录](progress.md#lynx-capsule-thickness)
+
+2088 的外观设置先显示主题和内置配色。底栏与迷你播放器使用柔和的边缘光影，Chrome 复测了折射和标签切换动效。普通界面文字统一禁用选区，输入框仍支持选择和复制。 [胶囊及外观验证](progress.md#lynx-capsule-soft-bevel) · [选区验证](progress.md#lynx-web-selection-capsule)
+
+生产 Web 包和独立演示曲库运行于 2088。当前首页直接显示歌单区，Web 材质与音频质量控件显示选中滑块，曲库与歌单搜索框统一为 40 px。首轮 Web 与 Android 前后截图存于预览目录。Android 14 模拟器已验证主要页面、搜索、播放、歌词和队列，仍有设备与宿主验证项。[验证记录](progress.md#lynx-ui-preview-2088) · [预览跟进](progress.md#lynx-preview-segmented-selection) · [搜索框复测](progress.md#lynx-library-search-height)
+
 ## 2026-12-04 · #579 电台识别和重连
 
 批量选自动会在探测完成后原子保存，并发探测批次会收到可重试的 503。Lynx Web 重试挂起的播放器脚本，并在同一电台重连时恢复全屏画面。 [验证记录](progress.md#issue-579-radio-recovery)

@@ -132,11 +132,11 @@ export function SubPageShell({
 
   return (
     <view className={grouped ? 'subpage subpage--grouped' : 'subpage'}>
-      <view className='subpage__topbar'>
+      <view className='subpage__topbar page-toolbar'>
         {showBack
           ? (
             <view
-              className='subpage__back'
+              className='subpage__back page-toolbar__button'
               bindtap={goBack}
               accessibility-element={true}
               accessibility-label={t('common.back')}
@@ -147,9 +147,7 @@ export function SubPageShell({
           )
           : null}
         {titleIcon}
-        {titleIcon
-          ? <text className='subpage__title subpage__title--with-icon' text-maxline='1'>{title}</text>
-          : <text className='subpage__title'>{title}</text>}
+        <text className='subpage__title page-toolbar__title' text-maxline='1'>{title}</text>
         {actions ? <view className='subpage__actions'>{actions}</view> : null}
       </view>
 

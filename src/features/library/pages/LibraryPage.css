@@ -36,7 +36,7 @@
   align-items: center;
   flex-shrink: 0;
   column-gap: var(--space-1);
-  padding: var(--space-4) var(--space-4) var(--space-3);
+  padding: var(--space-5) var(--page-gutter) var(--space-4);
 }
 
 /* Large title — matches the home greeting and settings title so the three
@@ -60,10 +60,6 @@
   text-overflow: ellipsis;
 }
 
-.shell--wide .library__topbar-title {
-  font-size: var(--font-title1);
-}
-
 .library__topbar-action {
   display: flex;
   align-items: center;
@@ -71,7 +67,8 @@
   flex-shrink: 0;
   width: var(--tap-target);
   height: var(--tap-target);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
+  background-color: var(--quaternary-system-fill);
 }
 
 .library__topbar-action--active {
@@ -80,7 +77,6 @@
 
 /* Songs view wrapper */
 .library__songs-view {
-  --library-search-height: 40px;
   position: relative;
   display: flex;
   flex-direction: column;

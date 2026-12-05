@@ -89,6 +89,8 @@ test('renders the theme picker, material segmented, font slider, and language ro
   for (const id of ['theme-system', 'theme-light', 'theme-dark']) {
     expect(queryByTestId(id), id).toBeInTheDocument()
   }
+  const firstSection = elementTree.root!.querySelector('.settings-section')
+  expect(firstSection).toContainElement(queryByTestId('theme-system'))
   // Material = iOS segmented control; font scale = A—A slider.
   expect(queryByTestId('material')).toBeInTheDocument()
   expect(queryByTestId('fontscale')).toBeInTheDocument()
@@ -99,6 +101,14 @@ test('renders the theme picker, material segmented, font slider, and language ro
 
   // Selected language and built-in palette each expose a check icon.
   expect(queryAllByTestId('icon-check')).toHaveLength(2)
+})
+
+test('sizes the material indicator to one segment using a percentage width', async () => {
+  const { getByTestId } = await renderPage()
+  const track = getByTestId('material').querySelector('.segmented__indicator-track')
+  const thumb = track?.querySelector<HTMLElement>('.segmented__indicator')
+  expect(thumb?.style.width).toBe('25%')
+  expect(thumb?.style.transform).toBe('translateX(200%)')
 })
 
 test('hosts the theme-pack card with its catalog entry row', async () => {

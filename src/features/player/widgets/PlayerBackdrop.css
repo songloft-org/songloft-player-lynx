@@ -38,7 +38,7 @@
    * ships and the darkening filters (which would have bought a lower veil alpha, but
    * whose failure mode is unreadable text) do not.
    */
-  filter: saturate(1.6);
+  filter: saturate(1.85);
 }
 
 .player-backdrop__img {
@@ -47,7 +47,7 @@
   top: 0;
   width: 100%;
   height: 100%;
-  filter: blur(40px);
+  filter: blur(32px);
   /*
    * Blur feathers the edges into transparency, so an unscaled image leaves a visible
    * halo of bare canvas around all four sides. Scaling past the clip pushes those
@@ -65,7 +65,7 @@
   bottom: 0;
   background-image: linear-gradient(
     to bottom,
-    var(--player-scrim-from),
-    var(--player-scrim-to)
+    var(--player-scrim-from) 0%,
+    var(--player-scrim-to) 80%
   );
 }

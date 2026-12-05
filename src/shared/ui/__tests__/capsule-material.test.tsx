@@ -5,18 +5,27 @@ import { afterEach, expect, test, vi } from 'vitest'
 
 import { createMemoryStorage } from '../../../core/storage/index.js'
 import { changeReduceTransparency } from '../../theme/reduce-transparency-model.js'
-import { changeMaterialVariant } from '../../theme/material-model.js'
+import { changeMaterialVariant, MATERIAL_VARIANT_OPTIONS } from '../../theme/material-model.js'
 import { changeIncreaseContrast } from '../../theme/increase-contrast-model.js'
+import { changeAppTheme } from '../../theme/theme-model.js'
 import { ThemeProvider } from '../../theme/ThemeProvider.js'
 import { BackdropBlur } from '../BackdropBlur.js'
 import { useCapsuleMaterialStyle } from '../capsule-material.js'
 
-const capabilities = vi.hoisted(() => ({ blur: true, liquidGlass: false, androidCapture: true, androidGlass: false }))
+const capabilities = vi.hoisted(() => ({
+  blur: true,
+  liquidGlass: false,
+  androidCapture: true,
+  androidGlass: false,
+  webGlass: false,
+}))
+const isWebPlatform = vi.hoisted(() => vi.fn(() => false))
 vi.mock('../../../native/backdrop-capabilities.js', () => ({
   BACKDROP_CAPTURE_TARGET: 'songloft-backdrop',
   getBackdropCapabilities: () => capabilities,
 }))
 vi.mock('../../../native/platform-target.js', () => ({ getPlatformTarget: () => 'android' }))
+vi.mock('../../../native/web-platform.js', () => ({ isWebPlatform }))
 
 const read = (file: string) => readFileSync(path.resolve(__dirname, '../../../', file), 'utf8')
 const css = read('shared/ui/BackdropBlur.css').replace(/\/\*[\s\S]*?\*\//g, '')
@@ -27,7 +36,11 @@ const rule = (source: string, name: string) => {
 }
 const storage = createMemoryStorage()
 afterEach(async () => {
+  capabilities.blur = true
   capabilities.androidGlass = false
+  capabilities.webGlass = false
+  isWebPlatform.mockReturnValue(false)
+  await changeAppTheme('system', storage)
   await changeReduceTransparency(false, storage)
   await changeIncreaseContrast(false, storage)
   await changeMaterialVariant('regular', storage)
@@ -67,6 +80,7 @@ test.each([
   const outer = rule(read(stylesheet), panel)
   expect(outer).toMatch(/background-color:\s*transparent/)
   expect(outer).not.toMatch(/background-image:/)
+  expect(outer).not.toMatch(/\bborder(?:-top|-bottom)?:/)
   const material = rule(css, 'ui-capsule-material')
   const blurStyle = rule(css, 'ui-backdrop-blur--pill')
   expect(material).toMatch(/z-index:\s*-1/)
@@ -75,6 +89,8 @@ test.each([
     expect(layer).toMatch(/border-radius:\s*var\(--radius-pill\)/)
   }
   expect(material).toMatch(/background-color:\s*var\(--material-fill\)/)
+  expect(material).not.toContain('var(--separator)')
+  expect(material).toMatch(/inset 0 -2px 5px var\(--material-ramp-bottom\)/)
   expect(material).toMatch(/pointer-events:\s*none/)
   expect(material).not.toMatch(/transition:|animation:/)
 })
@@ -133,11 +149,19 @@ test('narrow and scrolled mini-player do not repaint the material on its shell',
   expect(css).not.toMatch(/\.mini-player:active\s*\{/)
 })
 
+test('the wide mini-player keeps its material in its own stacking context', () => {
+  const stylesheet = read('features/player/widgets/MiniPlayer.css').replace(/\/\*[\s\S]*?\*\//g, '')
+  const wide = /\.shell--wide \.mini-player\s*\{([^{}]*)\}/.exec(stylesheet)?.[1]
+  expect(rule(stylesheet, 'mini-player')).toMatch(/position:\s*relative/)
+  expect(wide).toMatch(/z-index:\s*0\s*;/)
+})
+
 test('regular capsule has a single Flutter-reference tint and no independent moving wash', () => {
   const r = render(<Material />)
   const style = (r.container.firstElementChild as unknown as { style: Record<string, string> }).style
   expect(style.backgroundColor).toBe('rgba(255, 255, 255, 0.72)')
   expect(style.backgroundImage).toBe('none')
+  expect(style.boxShadow).toContain('inset 0 -2px 5px var(--material-ramp-bottom)')
   for (const file of ['shared/layouts/ShellLayout.tsx', 'features/player/widgets/MiniPlayer.tsx']) {
     expect(read(file)).not.toContain('glass-sheen-breathe')
   }
@@ -153,4 +177,49 @@ test('the Android lens uses Flutter shader tint strength and contrast still over
     await changeIncreaseContrast(true, storage)
   })
   expect(fill()).toBe('rgba(255, 255, 255, 0.92)')
+})
+
+test.each(['light', 'dark'] as const)('Web capsule thickness is visible on a solid %s page', async (theme) => {
+  capabilities.webGlass = true
+  isWebPlatform.mockReturnValue(true)
+  await changeAppTheme(theme, storage)
+  const r = render(<Material />)
+  const fill = () =>
+    (r.container.firstElementChild as unknown as { style: Record<string, string> }).style.backgroundColor
+  const backdrop = theme === 'light' ? 255 : 0
+  const shades: number[] = []
+  for (const variant of MATERIAL_VARIANT_OPTIONS) {
+    await act(async () => { await changeMaterialVariant(variant, storage) })
+    const [red, , , alpha] = fill().slice('rgba('.length, -1).split(',').map(Number)
+    expect(alpha).toBeLessThan(1)
+    shades.push(Math.abs(red - backdrop) * alpha)
+  }
+  for (let index = 1; index < shades.length; index++) {
+    expect(shades[index]! - shades[index - 1]!).toBeGreaterThan(6)
+  }
+})
+
+test.each([
+  ['Reduce Transparency', false, 'rgb('],
+  ['Increase Contrast', true, 'rgba('],
+  ['missing backdrop support', false, 'rgb('],
+] as const)('Web capsule keeps distinct tints with %s', async (mode, keepsBlur, colorPrefix) => {
+  capabilities.webGlass = true
+  capabilities.blur = mode !== 'missing backdrop support'
+  isWebPlatform.mockReturnValue(true)
+  await changeReduceTransparency(mode === 'Reduce Transparency', storage)
+  await changeIncreaseContrast(mode === 'Increase Contrast', storage)
+  const r = render(<view><BackdropBlur className="ui-backdrop-blur--pill" /><Material /></view>)
+  expect(Boolean(r.container.querySelector('blur-view'))).toBe(keepsBlur)
+  expect(r.container.querySelector('.ui-backdrop-blur--optical')).toBeNull()
+  const capsule = r.container.querySelector('.ui-capsule-material') as unknown as { style: Record<string, string> }
+  const shades = new Set<string>()
+  for (const variant of MATERIAL_VARIANT_OPTIONS) {
+    await act(async () => { await changeMaterialVariant(variant, storage) })
+    const fill = capsule.style.backgroundColor
+    expect(fill.startsWith(colorPrefix)).toBe(true)
+    if (keepsBlur) expect(fill).toMatch(/, 0\.92\)$/)
+    shades.add(fill)
+  }
+  expect(shades.size).toBe(MATERIAL_VARIANT_OPTIONS.length)
 })

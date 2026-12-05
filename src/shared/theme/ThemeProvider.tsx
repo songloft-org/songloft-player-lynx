@@ -25,6 +25,7 @@ import { getActiveThemePack, subscribeActiveThemePack } from './theme-pack-model
 import { themePackToStyleVars } from './theme-pack-mapping.js'
 import { resolveMaterialTokens, resolveMenuMaterialFill } from './material-tokens.js'
 import './tokens.css'
+import '../ui/PageToolbar.css'
 import { getBuiltInPalette, subscribeBuiltInPalette } from './built-in-palette-model.js'
 import { playerColorVars, resolvePlayerColors } from './player-colors.js'
 

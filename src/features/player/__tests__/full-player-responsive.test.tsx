@@ -183,6 +183,20 @@ test('auto-entering the narrow lyrics view requests the policy after the swipe c
 })
 
 describe('layout shape per screen class', () => {
+  test('bounds both mobile swipe pages to the stage, leaving space for the dots', async () => {
+    breakpointHook.mockImplementation((_initial, selector) => ({
+      width: selector === '.full-player__stage' ? 358 : 390,
+      height: 500,
+      breakpoint: 'mobile',
+      isWide: false,
+      onLayoutChange: vi.fn(),
+    }))
+    render(<FullPlayerPage />)
+    await act(async () => { await Promise.resolve() })
+    expect(swiperMock.size).toHaveBeenLastCalledWith(358, 358)
+    expect(swiperMock.height).toHaveBeenLastCalledWith(484)
+  })
+
   test('mobile swipes between cover and lyrics, with dots to say so', async () => {
     const { queryByTestId } = await renderAt(390, 844, 'mobile')
 
@@ -201,6 +215,23 @@ describe('layout shape per screen class', () => {
     expect(elementTree.root!.querySelector('.full-player__stage-row')).not.toBeNull()
     // Both screens are visible at once, so a page indicator would be meaningless.
     expect(queryByTestId('page-dots')).not.toBeInTheDocument()
+  })
+
+  test('reflows a short landscape player without removing the cover, lyrics or controls', async () => {
+    breakpointHook.mockImplementation((_initial, selector) => ({
+      width: selector === '.full-player__stage' ? 385 : 740,
+      height: selector === '.full-player__stage' ? 258 : 350,
+      breakpoint: 'tablet',
+      isWide: true,
+      onLayoutChange: vi.fn(),
+    }))
+    render(<FullPlayerPage />)
+    await act(async () => { await Promise.resolve() })
+    const layout = elementTree.root!.querySelector('.full-player__content--short-wide')!
+    expect(layout).not.toBeNull()
+    expect(layout.querySelector('.full-player__cover')).not.toBeNull()
+    expect(layout.querySelector('.full-player__lyrics-pane')).not.toBeNull()
+    expect(layout.querySelector('.full-player__details .player-controls__btn--primary')).not.toBeNull()
   })
 
   test('an unmeasured container renders neither the swiper nor the split layout', async () => {

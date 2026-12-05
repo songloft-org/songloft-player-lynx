@@ -11,23 +11,6 @@
   min-height: 0;
 }
 
-.add-songs__topbar {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  padding: var(--space-3) var(--space-4);
-  gap: var(--space-3);
-}
-
-.add-songs__back { padding: var(--space-1); }
-
-.add-songs__title {
-  flex: 1;
-  font-size: var(--font-title3);
-  font-weight: var(--weight-bold);
-  color: var(--label);
-}
-
 /* Tabs — Muse underline style, matching the Library view switcher. */
 .add-songs__tabs {
   display: flex;

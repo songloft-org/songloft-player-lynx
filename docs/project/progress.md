@@ -1,5 +1,152 @@
 # 进展与交接（PROGRESS）
 
+<a id="lynx-android-web-material-fallback"></a>
+
+## 2026-12-05 · Android Web 胶囊材质回退 / Android Web capsule fallback
+
+基于 Lynx `aae67c5d` 的未提交工作树，宿主基线为 `4f6a939`。报告环境是 Android 13、Chrome 158.0.8127.94、M2012K11AC。隔离的 Android 14 模拟器实际运行 Chrome 113.0.5672.136。正常能力路径可区分四档。浏览器报告增强对比度或禁止背景模糊时，旧版四档合并为同一种填色，实际截图内部像素相同。两条回退路径和降低透明度现在保留各档填色。降低透明度及缺少模糊能力时继续使用实心材质，增强对比度继续停用折射并保留 .92 的填色透明度参数。
+
+The Lynx worktree is based on `aae67c5d`, with host baseline `4f6a939`. The reported configuration was Android 13, Chrome 158.0.8127.94, and M2012K11AC. The isolated Android 14 emulator ran Chrome 113.0.5672.136. All four settings were distinct on the normal path. When the browser reported increased contrast or no backdrop blur support, the old build painted the same tint for every setting and identical interior pixels. Both fallback paths and Reduce Transparency now preserve the per-setting tint. Reduced transparency and missing blur support keep the fill opaque. Increase Contrast still disables refraction and keeps the fill opacity at .92.
+
+Android 模拟器使用触摸逐档选择后截图，测得底栏和迷你播放器内部相邻两档的颜色中位数在浅色增强对比度下相差 7 至 8 级，模拟无模糊能力时相差 8 至 9 级，深色降低透明度时相差 7 至 11 级。降低透明度和无模糊能力下未安装背景模糊层。
+
+Touch input selected all four settings on the Android emulator. Screenshots of both capsules showed differences of 7–8 RGB values between adjacent settings with Increase Contrast in light mode, 8–9 with backdrop support disabled, and 7–11 with Reduce Transparency in dark mode. The backdrop layer was absent with Reduce Transparency or unavailable blur support.
+
+Linux x86_64 上 220 项定向 Vitest、TypeScript 检查、两种 bundle 构建、Web 打包和 Go 预览构建通过。隔离回退中三项针对实心及增强对比度材质的回归都只找到一个填色。2088 内嵌 Web bundle 为 `19748fa8eedb04748455a9dfebbcff46c7869b62c70c367265b3daf95e1096ce`。报告型号及版本和原生客户端未执行。
+
+The 220 targeted Vitest tests, TypeScript checking, both bundle builds, Web packaging, and the Go preview build passed on Linux x86_64. In the isolated negative check, each of the three regressions found only one tint. The embedded Web bundle on port 2088 is `19748fa8eedb04748455a9dfebbcff46c7869b62c70c367265b3daf95e1096ce`. The reported device and Chrome version and native clients were not run.
+
+<a id="lynx-capsule-thickness"></a>
+
+## 2026-12-05 · 修正实际胶囊的材质切换 / Fix material changes on the capsules
+
+基于 Lynx `aae67c5d` 的未提交工作树，宿主基线为 `4f6a939`。旧版浅色首页底栏四档设置的内部像素中位数均为 RGB (255, 255, 255)。使用有层次的半透明填色后，实际胶囊在纯色背景上也能辨别各档。桌面迷你播放器在普通布局下缺少独立堆叠上下文，负层级的模糊和填色被页面遮住。给宽屏播放器补上层级后，材质和控件按预期顺序绘制。移除了设置里的材质预览。
+
+The Lynx worktree is based on `aae67c5d`, with host baseline `4f6a939`. The previous light Home bar had a median interior pixel color of RGB (255, 255, 255) for all four settings. The translucent tints now carry distinct shades so the actual capsules change on a solid background. The wide mini-player lacked a stacking context in its in-flow layout, so the page covered its negative-z blur and tint layers. With a stacking context, the material and controls paint in order. The material sample was removed from Appearance.
+
+Chrome 121 在 390 × 844 和 1200 × 844 的明暗主题中依次点选四档，实际底栏和迷你播放器内部相邻两档的像素中位数至少相差 6 个 RGB 级。窄屏浅色底栏的红通道中位数依次为 255、248、240、227。桌面条纹对照关闭位移后有 2,496 个像素变化至少 3 个 RGB 级。另确认降低透明度、增强对比度和刷新后恢复选择。
+
+Chrome 121 selected each of the four settings in light and dark themes at 390 × 844 and 1200 × 844. Every adjacent pair differed by at least six RGB values in the median interior colors of the bottom bar and mini-player. The narrow light bottom bar's red-channel medians were 255, 248, 240, and 227. Disabling displacement over a striped desktop backdrop changed at least one RGB channel by three or more in 2,496 pixels. The checks also covered Reduce Transparency, Increase Contrast, and persistence after reload.
+
+Linux x86_64 上 244 项定向 Vitest 通过。隔离回归关闭 Web 色调并还原宽屏层级时，三项定向断言按预期失败。Lynx 和 Web bundle 启用 TypeScript 检查构建通过，独立及内嵌 Web 打包和 Go 预览构建通过。2088 内嵌 Web bundle 为 `6fe8305e0d20c6b90bd177bfe8865648d1a978550d0415366bea4fd38b01cd4c`。Safari、Firefox 和原生设备未跑。
+
+The 244 targeted Vitest tests passed on Linux x86_64. All three focused regressions failed as expected after reverting the Web tints and the wide stacking context in an isolated copy. Both bundle builds passed with the TypeScript checker enabled, as did standalone and embedded Web packaging and the Go preview build. The embedded Web bundle on port 2088 is `6fe8305e0d20c6b90bd177bfe8865648d1a978550d0415366bea4fd38b01cd4c`. Safari, Firefox, and native devices were not run.
+
+<a id="lynx-material-live-preview"></a>
+
+## 2026-12-05 · Web 材质预览 / Web material preview
+
+基于 Lynx `aae67c5d` 的未提交工作树，宿主基线为 `4f6a939`。Chrome 121 实测旧版「常规」到「厚」的浅色胶囊填色 α 只从 .506 到 .545。在纯白首页上，底栏内部颜色的逐像素最大 RGB 通道差均值为 .01。在条纹背景上仍能测出差异。
+
+The Lynx worktree is based on `aae67c5d`, with host baseline `4f6a939`. Chrome 121 measured a change in the light capsule's tint alpha from .506 to .545 between Regular and Thick. The mean of the maximum RGB-channel difference per pixel inside the capsule on the solid white Home screen was .01. The change was measurable over stripes.
+
+材质选项下方现使用底栏与迷你播放器的同一填色渲染实时预览。Web 透镜路径的「厚」档采用完整的胶囊填色，浅色底栏和迷你播放器实测 α 为 .78，折射仍由原来的透镜绘制。Chrome 在 390 × 844 明暗主题和 1200 × 844 桌面窗口逐档点选并比较截图，验证刷新恢复选项，以及降低透明度和增强对比度的优先级。
+
+The live sample below the selector uses the same tint as the bottom bar and mini-player. Thick uses the full capsule tint with the Web lens, measuring .78 alpha for both surfaces in light mode. The existing lens continues to render refraction. Chrome exercised all four choices and compared screenshots at 390 × 844 in light and dark themes and at 1200 × 844 on desktop. It verified persistence after reload and the Reduce Transparency and Increase Contrast overrides.
+
+Linux x86_64 上 236 项定向 Vitest 用例、两种启用 TypeScript 检查的 bundle 构建、独立及内嵌 Web 打包和 Go 预览构建通过。2088 内嵌 Web bundle 为 `ec80c0d65e6377f02d5d434335b07cb691bccb05870a1cd40011fc626229732e`。Safari、Firefox 和原生设备未跑。
+
+On Linux x86_64, the 236 targeted Vitest cases, both bundle builds with the TypeScript checker enabled, standalone and embedded Web packaging, and the Go preview build passed. The embedded Web bundle on port 2088 is `ec80c0d65e6377f02d5d434335b07cb691bccb05870a1cd40011fc626229732e`. Safari, Firefox, and native devices were not run.
+
+<a id="lynx-capsule-soft-bevel"></a>
+
+## 2026-12-05 · 胶囊边缘光影与主题顺序 / Capsule lighting and theme order
+
+基于 Lynx `aae67c5d` 的未提交工作树，宿主基线为 `4f6a939`。Chrome 121 的条纹对照确认旧预览已绘制 SVG 折射，禁用位移时有 4,445 个像素的 RGB 通道变化至少为 3。纯色首页上旧胶囊下缘以内的 9 行像素测点同为 255。底栏与迷你播放器采用柔化的顶部高光和底部内阴影，外框仍为 0 px。外观设置从上到下先显示主题、内置配色、首页布局，再显示材质等选项。
+
+The Lynx worktree is based on `aae67c5d`, with host baseline `4f6a939`. A striped fixture in Chrome 121 confirmed that the prior preview rendered SVG refraction. Disabling displacement changed at least one RGB channel by 3 or more in 4,445 pixels. On the solid Home background, the nine points sampled immediately inside the lower capsule edge all measured 255. The bottom navigation and mini-player now use a softer top highlight and bottom inset shadow, with a 0 px outer border. Appearance starts with Theme, Built-in colors, and Home playlist layout, followed by Material and the other options.
+
+Linux x86_64 上 213 项定向 Vitest 用例通过，Lynx 和 Web bundle 启用 TypeScript 检查构建通过，独立及内嵌 Web 打包和 Go 预览构建通过。Chrome 121 在 390 × 844 复测了明暗主题下的折射、标签切换动画和迷你播放器，以及浅色模式的降低透明度开关；在 1200 × 820 验证了桌面设置双栏的分区顺序。2088 内嵌 Web bundle 为 `5a6bc747c35ec20c3e45bd997e3bfd05a98d184db8a531877dc89db6c46b757f`。Safari、Firefox 和原生设备未跑。
+
+The 213 targeted Vitest cases passed on Linux x86_64. Both Lynx and Web bundles built with the TypeScript checker enabled, and standalone and embedded Web packaging and the Go preview build passed. Chrome 121 checked refraction, tab motion, and the mini-player in light and dark themes at 390 × 844, checked Reduce Transparency in light mode, and checked section order in the 1200 × 820 settings pane. The embedded Web bundle on port 2088 is `5a6bc747c35ec20c3e45bd997e3bfd05a98d184db8a531877dc89db6c46b757f`. Safari, Firefox, and native devices were not run.
+
+<a id="lynx-web-selection-capsule"></a>
+
+## 2026-12-05 · Web 选区与底部胶囊 / Web selection and floating capsules
+
+基于 Lynx `aae67c5d` 的未提交工作树。Web 应用和启动页统一禁用界面文本选择及浏览器点按高亮，输入框与诊断文本框允许选择。应用内点击会清除遗留选区，浏览器返回沿用同一行为。移除播放器标题和歌手名显式开放的选择。Chrome 121 在配色点选、拖动和 Ctrl+A 检查中未见残留选区，输入缓存路径后可全选并复制。
+
+The Lynx worktree is based on `aae67c5d`. The Web app and startup page now disable interface selection and browser tap highlights at their roots. Editing fields and the startup diagnostics textarea support selection. Clicking inside the app clears a retained page range, as does Browser Back. The player title and artist now follow the shared display-text policy. Chrome 121 showed no retained range on palette clicks, drags, or Ctrl+A. A typed cache path still supported Select All and Copy.
+
+旧版底栏外框宽 1 px，材质层还绘制了下缘内描边。底栏和迷你播放器现由材质层绘制顶部与侧边高光，外壳只保留阴影。Chrome 实测底栏材质和外壳同为 366 × 64 px，外边框为 0。159 项定向测试、TypeScript、两种 bundle 构建、Web 打包和 Go 预览构建通过。2088 内嵌 Web bundle 为 `ca7607ae95f128329cde861f46038b03185891325f07d5ed09856b6cd3cb8b44`。Safari 和原生设备未跑。
+
+The previous nav capsule had a 1 px outer border and an additional bottom inset stroke on its material. The nav and mini-player now use top and side highlights on their material and a shadow on their shell. Chrome measured both the nav material and shell at 366 × 64 px with zero outer border. The 159 focused tests, TypeScript, both bundle builds, Web packaging, and the Go preview build passed. The embedded Web bundle on port 2088 is `ca7607ae95f128329cde861f46038b03185891325f07d5ed09856b6cd3cb8b44`. Safari and native devices were not run.
+
+2088 上复测明暗主题、窄屏和桌面双栏，覆盖登录、首页、曲库分类、歌单详情与表单、全屏播放和歌词、设置子页及退出确认弹窗。新断言在隔离旧实现中分别捕捉到根节点允许选区、配色控件保留范围及两处胶囊外框。
+
+The deployed build passed checks in light and dark themes and in the narrow and desktop layouts. The routes exercised included login, Home, library categories, playlist detail and forms, the full player and lyrics, settings pages, and logout confirmation. The new assertions caught the missing selection policy, retained palette range, and both capsule borders in the isolated old implementation.
+
+<a id="lynx-player-lyric-scroll"></a>
+
+## 2026-12-05 · 播放器歌词滚动与居中 / Player lyric scrolling and centering
+
+基于 Lynx `aae67c5d` 的未提交工作树。在 Chrome 121 中注入 44 行带译文和罗马音的测试歌词，旧窄屏与桌面歌词滚动区的视口和内容同为 3,778 px，滚动偏移始终为 0。播放器按滚动视口和控件高度约束内容区，窄屏滑页使用实测舞台高度并扣除圆点行，歌词页可见后才跟随当前行。移除全屏页的左对齐覆盖。390 × 844 与 1200 × 820 实测歌词视口为 428 px，滚轮和触屏可双向移动歌词，返回当前行有效。740 × 350、130% 字号及 320 × 365 的滚动回退也通过。
+
+The Lynx worktree is based on `aae67c5d`. With 44 synthetic lines containing translations and romanization in Chrome 121, the previous portrait and desktop lyric scroll areas measured 3,778 px for both viewport and content, with a scroll offset of zero. The player now bounds its content using the scroll viewport and measured controls. The portrait swiper uses the measured stage height minus the dots, and automatic following starts once lyrics are visible. The fullscreen left-alignment overrides were removed. At 390 × 844 and 1200 × 820, the lyric viewport measured 428 px. Wheel, touch scrolling in both directions, and returning to the current line worked. The 740 × 350 layout at 130% text and the 320 × 365 fallback passed.
+
+TypeScript、73 项播放器相关测试、两种 bundle 构建、独立及内嵌 Web 打包和预览 Go 构建通过。2088 内嵌 Web bundle 为 `3dbb19fd007f226e745f299538149fa8309ea2a9ba956b4baf18a68975763ad3`。Safari 和原生设备未跑。
+
+TypeScript, 73 focused player tests, both bundle builds, standalone and embedded Web packaging, and the Go preview build passed. The 2088 embedded Web bundle is `3dbb19fd007f226e745f299538149fa8309ea2a9ba956b4baf18a68975763ad3`. Safari and native devices were not run.
+
+<a id="lynx-web-audit-fixes"></a>
+
+## 2026-12-05 · Web 返回选区和横屏播放器 / Web back selection and landscape player
+
+Lynx 未提交工作树基于 `aae67c5d`。Chrome 121 在旧 2088 预览复现缓存管理全选后浏览器返回仍有 `Range`。修复后，在给工作线程发送应用返回事件前清掉旧选区，应用内返回及缓存路径输入框全选也通过。在 740 × 350、130% 字号下，封面和歌词区域从 12 px 增加到 258 px，暂停和继续正常。390 × 844 下封面和歌词可以双向滑动，320 × 365 下可滚动到播放控件。
+
+The local Lynx worktree is based on `aae67c5d`. Chrome 121 reproduced a retained `Range` after Select All on Cache Management and Browser Back on the previous 2088 preview. The fix clears the range before forwarding Back to the worker. In-app Back and Select All within the cache path also passed. At 740 × 350 with 130% text, the artwork and lyrics stage grew from 12 px to 258 px and playback paused and resumed. The player swiped between artwork and lyrics at 390 × 844 and scrolled to the playback controls at 320 × 365.
+
+Linux x86_64 上通过 TypeScript、4,067 项 Vitest 检查、Lynx 和 Web bundle 构建、独立及内嵌 Web 打包和 Go 预览构建。两个新增回归在隔离基线上分别因选区未清除、矮屏布局缺失而失败。2088 的嵌入 Web bundle 为 `d252e56f381d18163296a5ce030b2122d18a108e9410730fb84f24d992214e55`。
+
+TypeScript, 4,067 Vitest checks, the Lynx and Web bundle builds, standalone and embedded Web packaging, and the Go preview build passed on Linux x86_64. The two new regressions failed against the isolated baseline on the retained selection and the missing short layout. The embedded Web bundle on port 2088 is `d252e56f381d18163296a5ce030b2122d18a108e9410730fb84f24d992214e55`.
+
+含最终 Lynx bundle 的调试 APK 已安装到 Android 14 x86_64 模拟器。模拟器两次在启动过程中报告无效的图形缓冲区并退出，原生横屏交互未验收。Safari、iOS、HarmonyOS 和桌面原生宿主未跑。
+
+The debug APK containing the final Lynx bundle installed on an Android 14 x86_64 emulator. The emulator reported an invalid graphics buffer and exited on both startup attempts, so native landscape interaction remains unverified. Safari, iOS, HarmonyOS, and native desktop hosts were not run.
+
+<a id="lynx-web-settings-selection"></a>
+
+## 2026-12-05 · Web 设置页选区残留 / Web settings selection carryover
+
+基于 Lynx `aae67c5d` 的未提交工作树。Chrome 121 在 412 × 844 触屏视口中，从设置进入缓存管理、在页面上全选、返回并重开后仍检测到选区。Web 宿主在点击设置入口、子页返回按钮或应用标签时清除旧选区。2088 已部署更新后的嵌入 HTML（SHA-256 `a8415ad3451f9c6c2271be26050cbebc300cd1c712aa559fe1b9e7572f227571`）。同流程返回及重开时选区均为空，缓存路径输入框仍可全选。Chrome 121 和 Firefox 153.6 的 1440 × 900 双栏切换、119 项相关 Vitest 检查、Web 产物打包和嵌入 Go 构建通过。Safari 和原生设备未跑。
+
+The local worktree is based on Lynx `aae67c5d`. In Chrome 121 at 412 × 844 with touch enabled, selecting all on Cache Management left a range after tapping Back and reopening the page. The Web host now clears that range when a settings entry, a subpage Back button, or an app tab is clicked. The updated embedded HTML is live on port 2088 (SHA-256 `a8415ad3451f9c6c2271be26050cbebc300cd1c712aa559fe1b9e7572f227571`). Repeating the navigation left no range, and the cache path field still supported Select All. Dual-pane navigation at 1440 × 900 passed in Chrome 121 and Firefox 153.6, along with 119 focused Vitest checks, Web packaging, and the embedded Go build. Safari and native devices were not run.
+
+输入测试路径后全选并复制，浏览器剪贴板读回的值与输入一致。 / After selecting and copying a typed test path, the browser clipboard returned the same value.
+
+<a id="lynx-library-search-height"></a>
+
+## 2026-12-05 · 曲库搜索框高度 / Library search field height
+
+基于 Lynx `aae67c5d` 的未提交工作树。Docker Chrome 121 在原 2088 预览量到 21、36、40 px 三种高度。切换到嵌入包 `32242902bfbd5ed624258334341d39cd14bba88e0526d8a619609cac81acf902` 后，在窄屏与宽屏均量到音乐、本地、文件夹、歌手、专辑、标签、歌单和歌单详情的输入框为 40 px。验证了输入、歌曲补全位于输入框下方、双 bundle 构建和 120 项相关回归。原生设备未重跑。
+
+The local worktree is based on Lynx `aae67c5d`. Docker Chrome 121 measured three heights in the old port 2088 preview: 21, 36, and 40 px. Embedded bundle `32242902bfbd5ed624258334341d39cd14bba88e0526d8a619609cac81acf902` now serves 40 px fields in Music, Local, Folders, Artists, Albums, Tags, Playlists, and playlist detail in both layouts. Text entry, suggestions below the search field, both build targets, and 120 focused tests passed. Native devices were not rerun.
+
+<a id="lynx-preview-segmented-selection"></a>
+
+## 2026-12-05 · 2088 首页和分段控件跟进 / Preview home and segmented-control follow-up
+
+Lynx 未提交工作树基于 `aae67c5d`。首页移除单独的顶部播放卡片，常规歌单区仍保留封面和播放按钮。Docker Chrome 121 在旧嵌入包中复现材质与音频质量的选中标签正确更新、滑块宽度为 0 px。新包中两个控件在浅色和深色下均显示一个 115 px 的滑块，点击后与所选项等宽对齐。曲库窄屏切换项原先将强调色同时用于图标和选中底色，现让 SVG 图标与标签共用主题的强调色前景。
+
+The Lynx worktree is based on `aae67c5d`. Home drops the standalone top playback card and keeps artwork and playback actions in the playlist section. Docker Chrome 121 reproduced the selected labels updating while both indicators measured 0 px in the previous embedded build. In the updated build, both indicators measure 115 px in the reproduction viewport and align with the selected item after tapping in light and dark themes. The narrow library switcher now uses the theme's on-accent foreground for both the selected SVG icon and its label. The previous icon stroke matched the selected pill's background.
+
+最终嵌入包 `369887bde9343966fbb23c4e01abba055d82cdcc12ec9faa22da4c55476768ac` 已更新到 2088。Chrome 实测首页歌单封面和播放入口，以及明暗主题下音乐、本地、网络和电台的选中图标。双 bundle 与 167 项相关测试通过。此次未重跑原生宿主。
+
+The final embedded bundle, `369887bde9343966fbb23c4e01abba055d82cdcc12ec9faa22da4c55476768ac`, is running on port 2088. Chrome verified Home's playlist artwork and play action, and the selected icons for Music, Local, Remote, and Radio in both themes. Both bundles built and 167 focused tests passed. Native hosts were not rerun for this follow-up.
+
+<a id="lynx-ui-preview-2088"></a>
+
+## 2026-12-05 · Lynx 界面与 2088 预览 / Lynx interface and port 2088 preview
+
+基线为主仓库 `a02764e2` 与 Lynx `aae67c5d`，验证对象为 Lynx 未提交工作树。已跟踪的 `src` 与 `web` 差异 SHA-256 为 `0d42ab77e5897bd4ce4a840e8db447f46adee98a8880ace256ad72774b643633`，新增 `PageToolbar.css` 的 SHA-256 为 `31387cc331606513dcf47337f1dadec010972b07d72052dd4a42fc98a7eb376b`。嵌入式 Web bundle SHA-256 为 `ae67e994bcf3d98fdd9af6c318b5e521c987788924cf10d410f433fc2439f83b`。
+
+- 首页展示第一张带封面的非空可见歌单，复用现有播放和详情入口。登录、设置、歌单编辑、插件外壳和播放工具共用对齐、文字层级和标题栏尺寸。Web 使用系统无衬线字体。播放器强化封面晕染，在既有最坏背景对比度下限内约束文字颜色。390 px 的 Web 与 Android 对照中，同一封面左边缘从 65 px 移到 49 px。
+- Linux x86_64 上通过 `pnpm exec tsc -b`、双 bundle 构建、独立/嵌入 Web 打包、4,063 项 Vitest、95 项发布回归、Android `assembleDebug testDebugUnitTest` 和 69 项 JVM 测试。Windows x64 与 macOS x64/arm64 的 Go updater 交叉编译通过，冻结依赖隔离环境中的 38 项桌面宿主和打包契约测试通过。
+- Docker Chrome 121 通过明暗主题与窄宽屏渲染、搜索推荐选曲、播放时钟、歌词定位、切歌、队列和歌单描述保存。本地视频成功进入全屏并退出，首页电台分区开关在刷新后保留。字号 130%、增强对比度与降低透明度通过界面操作。检查了 Chromium 实际使用的 SVG backdrop 滤镜。独立 Web 也通过输入服务器地址登录。Android 14 / Mesa 模拟器用 arm64 重签的 Debug APK 验证四个基准页、搜索、播放、滑动歌词、队列、横屏和深色外观。此模拟器的基线和候选均出现过焦点 ANR，保留为环境中的未决项。
+- Go 在临时端口验证登录、13 首曲目、封面与歌词 HTTP 200，以及音频 Range HTTP 206。之后按授权将 2088 从 PDF 工作台切换到 Lynx，在回环与局域网地址复查同一 bundle 和请求。截图对照位于本地 `clients/player-build/preview-2088/comparison/index.html`。iOS 与 HarmonyOS 宿主编译和启动、Windows 与 macOS 完整 GUI 打包和启动、Android 真机和完整逐页交互矩阵均为 Not run。
+
+The local Lynx worktree is based on `aae67c5d`, with backend baseline `a02764e2`. A cover-led playlist entry, shared page chrome, system typography on Web, and a stronger contrast-bounded player backdrop landed together. On 390 px Web and Android captures, the measured stage width moved the left edge of the same cover from 65 px to 49 px. Linux type checking, both bundle targets, standalone and embedded Web packaging, 4,063 Vitest tests, 95 release checks, and Android assembly plus 69 JVM tests passed. An isolated frozen desktop install passed 38 host and packaging checks, and the Windows x64 and macOS x64/arm64 Go updaters cross-compiled. Chrome verified search, audio progress, lyric seeking, track changes, the queue, and playlist edits. Local video entered and exited fullscreen successfully. The Home radio section preference persisted after reload. Standalone Web signed in with an explicit server URL. The Android 14 emulator covered the four reference screens, search, audio playback, swipe lyrics, queue, dark mode, and landscape. Both APKs encountered emulator focus ANRs. The approved switch to port 2088 used the tested Web bundle and the same 13-track demo database. The before-and-after captures are in the local preview directory. iOS and HarmonyOS host builds and launches, Windows and macOS GUI packaging and launches, and the complete Android interaction matrix were not run.
+
 <a id="issue-579-radio-recovery"></a>
 
 ## 2026-12-04 · #579 批量识别与 Web FLV 重连 / Bulk detection and Web FLV recovery

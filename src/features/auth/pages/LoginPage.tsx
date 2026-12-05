@@ -14,6 +14,8 @@ import {
 } from '../../../core/config/app-config.js'
 import { AppCheckbox } from '../../../shared/ui/AppCheckbox.js'
 import { AppSwitch } from '../../../shared/ui/AppSwitch.js'
+import { Icon, ICON_COLORS } from '../../../shared/ui/Icon.js'
+import { getPlatformTarget } from '../../../native/platform-target.js'
 import { getSongloftStorage } from '../../../core/storage/index.js'
 import {
   bundleModeAvailable,
@@ -57,6 +59,8 @@ export function LoginPage() {
   const offlineOwner = useOfflineOwner()
   const showServerFields = !appConfig.isEmbedded
   const localModeAvailable = bundleModeAvailable()
+  const platform = getPlatformTarget()
+  const [logoFailed, setLogoFailed] = useState(false)
 
   // Username starts empty and is written **once**, at the tail of the async
   // prefill below (persisted value, else the dev default). Each distinct `value`
@@ -253,11 +257,19 @@ export function LoginPage() {
         <view className="login__content">
           <view style={{ flex: 1 }} />
           <view className="login__card">
-            <image
-              className="login__logo"
-              src={hostAssetUrl('app_icon.png')}
-              mode="aspectFit"
-            />
+            {logoFailed || platform === 'android' || platform === 'ios' ? (
+              <view className="login__logo login__logo--fallback" accessibility-element={false}>
+                <Icon name="music" size={32} color={ICON_COLORS.primary} />
+              </view>
+            ) : (
+              <image
+                className="login__logo"
+                src={hostAssetUrl('app_icon.png')}
+                mode="aspectFit"
+                accessibility-element={false}
+                binderror={() => setLogoFailed(true)}
+              />
+            )}
             <text className="login__title">{t('auth.title')}</text>
             {!desktopLocalRecovery ? (
               <>

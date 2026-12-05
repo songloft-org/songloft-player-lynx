@@ -27,13 +27,12 @@ const PLAY = css('features/player/widgets/PlayControls.css')
 const PROG = css('features/player/widgets/ProgressBar.css')
 const MINI = css('features/player/widgets/MiniPlayer.css')
 
-test('the full-player cover and meta moved to Apple Music form', () => {
-  expect(ruleFor(FULL, '.full-player__cover')).toMatch(/border-radius:\s*var\(--radius-md\)/)
-  expect(ruleFor(FULL, '.full-player__cover-img')).toMatch(/border-radius:\s*var\(--radius-md\)/)
-  // Title down to title2; artist in secondary-label (not accent — it is not a link).
-  expect(ruleFor(FULL, '.full-player__title')).toMatch(/font-size:\s*var\(--font-title2\)/)
+test('the full-player artwork shares its frame radius and metadata has separate text roles', () => {
+  expect(ruleFor(FULL, '.full-player__cover')).toMatch(/border-radius:\s*var\(--radius-lg\)/)
+  expect(ruleFor(FULL, '.full-player__cover-img')).toMatch(/border-radius:\s*var\(--radius-lg\)/)
+  expect(ruleFor(FULL, '.full-player__title')).toMatch(/font-size:\s*var\(--font-title1\)/)
   const artist = ruleFor(FULL, '.full-player__artist')
-  expect(artist).toMatch(/font-size:\s*var\(--font-title2\)/)
+  expect(artist).toMatch(/font-size:\s*var\(--font-callout\)/)
   expect(artist).toMatch(/font-weight:\s*var\(--weight-regular\)/)
   expect(artist).toMatch(/color:\s*var\(--player-secondary\)/)
   // Album & eyebrow: footnote / caption1, semibold (not bold) eyebrow.

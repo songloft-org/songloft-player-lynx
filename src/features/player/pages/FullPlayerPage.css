@@ -66,6 +66,38 @@
   z-index: 1;
 }
 
+.full-player__scroll {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.full-player__content {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+
+.full-player__details {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.full-player__content--short-wide {
+  flex-direction: row;
+  gap: var(--space-4);
+}
+
+.full-player__content--short-wide .full-player__details {
+  width: 42%;
+  margin-top: auto;
+  margin-bottom: auto;
+}
+
 .full-player--enter {
   animation: fullPlayerEnter var(--duration-normal) var(--ease-out) forwards;
 }
@@ -87,6 +119,9 @@
 .full-player__controls-enter {
   display: flex;
   flex-direction: column;
+  align-self: center;
+  width: 100%;
+  max-width: 560px;
   /* Stagger delay ≈ ⅔ of --duration-slow (350ms * 2 / 3 ≈ 233ms). */
   animation: fullPlayerEnter var(--duration-normal) var(--ease-out) calc(var(--duration-slow) * 2 / 3) both;
 }
@@ -139,6 +174,7 @@
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
+  flex-shrink: 0;
   margin-bottom: var(--space-4);
 }
 
@@ -149,8 +185,7 @@
   width: var(--tap-target);
   height: var(--tap-target);
   border-radius: var(--radius-pill);
-  /* Muse icon buttons are transparent — shadow is only for floating elements. */
-  background-color: transparent;
+  background-color: var(--quaternary-system-fill);
 }
 
 /* Wide-layout header. Narrow layouts show `__album` instead — the song title is
@@ -183,6 +218,7 @@
 /* Stage (cover / lyrics) */
 .full-player__stage {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -225,13 +261,17 @@
 .full-player__cover {
   display: flex;
   overflow: hidden;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background-color: var(--secondary-system-background);
   /* Containing block for the badge: anchor it to the artwork's corner, not the
      page — against the page it floated at the screen's top-right and half off. */
   position: relative;
   /* The cover is the one place a large shadow is earned (DESIGN.md §3.5). */
   box-shadow: var(--shadow-lg);
+}
+
+.full-player__content--short-wide .full-player__cover {
+  flex-shrink: 0;
 }
 
 /*
@@ -256,7 +296,7 @@
  * breakpoint, since Lynx has no `@media`).
  */
 .full-player__cover-img {
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
 }
 
 .full-player__cover-empty {
@@ -305,12 +345,13 @@
   min-width: 0;
   height: 100%;
   padding: var(--space-4);
+  border-left: 1px solid var(--separator);
 }
 
 .full-player__lyrics-page {
   flex: 1;
   height: 100%;
-  padding: var(--space-2) var(--space-4);
+  padding: var(--space-2) 0;
 }
 
 /* Meta */
@@ -318,25 +359,27 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  margin: var(--space-4) 0;
+  flex-shrink: 0;
+  margin: var(--space-3) 0;
 }
 
 .full-player__title {
   color: var(--player-content);
-  font-size: var(--font-title2);
+  font-size: var(--font-title1);
   font-weight: var(--weight-bold);
   text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* Apple Music form: the artist sits one step below the title's size (title2)
- * in regular weight. Rendered in secondary label colour — it is not currently
- * a tappable link, so accent colour would mislead. */
 .full-player__artist {
   color: var(--player-secondary);
-  font-size: var(--font-title2);
+  font-size: var(--font-callout);
   font-weight: var(--weight-regular);
   margin-top: var(--space-1);
   text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Sleep-timer countdown, beside the overflow button that sets it. */

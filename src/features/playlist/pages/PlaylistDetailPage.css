@@ -324,7 +324,7 @@
    The filled Apple search field has no border — the fill IS the field. */
 .playlist-detail__search-input {
   width: 100%;
-  height: var(--control-height-sm);
+  height: var(--library-search-height);
   padding: 0 var(--space-3);
   border-radius: var(--radius-sm);
   background-color: var(--tertiary-system-fill);

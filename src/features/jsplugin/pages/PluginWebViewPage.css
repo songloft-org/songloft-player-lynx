@@ -6,35 +6,6 @@
   background-color: var(--system-background);
 }
 
-.plugin-webview__topbar {
-  display: flex;
-  flex-shrink: 0;
-  flex-direction: row;
-  align-items: center;
-  padding: var(--space-3) var(--space-4);
-  gap: var(--space-3);
-}
-
-.plugin-webview__back {
-  padding: var(--space-1);
-}
-
-/* The pushed page's "open in browser" action — the back button's mirror on
-   the trailing edge. Same hit-slop padding so the two flanks feel symmetric. */
-.plugin-webview__open {
-  padding: var(--space-1);
-}
-
-.plugin-webview__title {
-  flex: 1;
-  font-size: var(--font-title3);
-  font-weight: var(--weight-semibold);
-  color: var(--label);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .plugin-webview__frame {
   flex: 1;
   width: 100%;

@@ -171,9 +171,9 @@ export function LyricAdjustPage() {
 
   return (
     <view className='lyric-adjust'>
-      <view className='lyric-adjust__topbar'>
+      <view className='page-toolbar lyric-adjust__topbar'>
         <view
-          className='lyric-adjust__back'
+          className='page-toolbar__button'
           bindtap={() => requestClose()}
           accessibility-element={true}
           accessibility-label={t('common.back')}
@@ -181,7 +181,7 @@ export function LyricAdjustPage() {
         >
           <Icon name='chevron-down' size={22} color={ICON_COLORS.content} />
         </view>
-        <text className='lyric-adjust__title'>{t('lyricAdjust.title')}</text>
+        <text className='page-toolbar__title' text-maxline='1'>{t('lyricAdjust.title')}</text>
         <view
           className={hasChanges ? 'lyric-adjust__reset' : 'lyric-adjust__reset lyric-adjust__reset--disabled'}
           bindtap={hasChanges ? reset : undefined}

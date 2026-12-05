@@ -6,12 +6,7 @@
   flex: 1;
   flex-direction: column;
   align-items: center;
-  /* Full-bleed Apple login (no card): the form sits directly on the page
-     background and the fields' own tertiary-fill provides the visual structure.
-     Horizontal inset lives here. This used to be padding:0, which let the grey
-     card go full-bleed L/R while the white page showed through T/B — a floating
-     slab; restoring the inset makes the form read as centred content, not a
-     card with mismatched margins. */
+  background-color: var(--system-grouped-background);
   /* Longhands, not the shorthand: `/login` is chrome-less (rootRoute, not
      shellRoute — see router.tsx), so nothing above it applies a safe-area inset
      and the logo would sit under the clock / Dynamic Island. Each edge is the
@@ -23,15 +18,15 @@
 }
 
 .login__card {
-  /* No card chrome — transparent on the page background (Apple login: the form
-     sits on white, the fields' tertiary-fill is the structure). This is now just
-     the max-width column that holds the form; width + horizontal inset come from
-     .login above. */
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
   width: 100%;
   max-width: var(--login-card-width);
+  padding: var(--space-4);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-lg);
+  background-color: var(--secondary-system-grouped-background);
 }
 
 .login__scroll {
@@ -72,14 +67,18 @@
 }
 
 .login__logo {
-  /* 80×80, radius 18: aligned with SplashScreen.css so the brand mark is the
-     same shape at boot and at login. 18px is a one-off brand radius (between
-     --radius-lg 20 and --radius-md 12) shared by exactly these two surfaces. */
-  width: 80px;
-  height: 80px;
-  border-radius: 18px;
+  width: 60px;
+  height: 60px;
+  border-radius: var(--radius-lg);
   align-self: center;
   margin-bottom: var(--space-4);
+}
+
+.login__logo--fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tint-fill);
 }
 
 .login__title {

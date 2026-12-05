@@ -3,12 +3,6 @@ import { resolve } from 'node:path'
 
 import { expect, test } from 'vitest'
 
-/**
- * P7 login/register migration + the later full-bleed white redesign, pinned
- * where they silently regress. The card is now a transparent width-column on
- * the white page (fields' tertiary-fill is the structure) and the inputs are
- * borderless-filled — both regress to a hairline/grey card with no layout break.
- */
 const CSS = readFileSync(
   resolve(process.cwd(), 'src/features/auth/pages/LoginPage.css'),
   'utf8',
@@ -21,19 +15,20 @@ function ruleFor(selector: string): string {
   return m![1]!
 }
 
-test('the brand logo aligns with SplashScreen (80×80, 18px radius)', () => {
+test('the brand and fallback share the same compact square slot', () => {
   const logo = ruleFor('.login__logo')
-  expect(logo).toMatch(/width:\s*80px/)
-  expect(logo).toMatch(/height:\s*80px/)
-  expect(logo).toMatch(/border-radius:\s*18px/)
+  expect(logo).toMatch(/width:\s*60px/)
+  expect(logo).toMatch(/height:\s*60px/)
+  expect(logo).toMatch(/border-radius:\s*var\(--radius-lg\)/)
+  expect(ruleFor('.login__logo--fallback')).toMatch(/background-color:\s*var\(--tint-fill\)/)
 })
 
-test('the card is a transparent width-column on the white page (Apple full-bleed login)', () => {
+test('the form fits narrow screens and uses the grouped theme surface', () => {
   const card = ruleFor('.login__card')
+  expect(card).toMatch(/width:\s*100%/)
   expect(card).toMatch(/max-width:\s*var\(--login-card-width\)/)
-  expect(card, 'no chrome: no grey fill, no radius, no border — fields sit on white').not.toMatch(/background-color/)
-  expect(card).not.toMatch(/border-radius/)
-  expect(card).not.toMatch(/border(?!-radius)/)
+  expect(card).toMatch(/background-color:\s*var\(--secondary-system-grouped-background\)/)
+  expect(ruleFor('.login')).toMatch(/background-color:\s*var\(--system-grouped-background\)/)
 })
 
 test('the inputs are the Apple control height, filled and borderless', () => {

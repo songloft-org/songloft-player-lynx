@@ -54,7 +54,7 @@ export function LibraryViewSwitcher({ displayKeys, selected, onSelect }: Library
                 <Icon
                   name={LIBRARY_VIEW_ICON[key]}
                   size={15}
-                  color={key === selected ? ICON_COLORS.primary : ICON_COLORS.content2}
+                  color={key === selected ? ICON_COLORS.primaryContent : ICON_COLORS.content2}
                 />
                 <text className='library-switcher__pill-text'>{t(LIBRARY_VIEW_LABEL_KEY[key])}</text>
               </view>

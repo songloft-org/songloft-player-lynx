@@ -1,5 +1,7 @@
 import './PageDots.css'
 
+export const PAGE_DOTS_HEIGHT = 16
+
 export interface PageDotsProps {
   count: number
   /** Zero-based index of the visible page. */
@@ -17,7 +19,7 @@ export function PageDots({ count, index }: PageDotsProps) {
   if (count < 2) return null
 
   return (
-    <view className='page-dots' data-testid='page-dots'>
+    <view className='page-dots' style={{ height: `${PAGE_DOTS_HEIGHT}px` }} data-testid='page-dots'>
       {Array.from({ length: count }, (_, i) => (
         <view
           key={String(i)}

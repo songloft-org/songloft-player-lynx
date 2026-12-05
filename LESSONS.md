@@ -1,5 +1,39 @@
 # Lynx 客户端开发经验
 
+### 在纯色和纹理背景上分别验证玻璃材质
+
+- Chrome 121 在条纹背景上禁用 SVG 位移后有 4,445 个像素产生可测变化，纯色首页的胶囊下缘此时几乎看不出层次。条纹对照用于确认折射实际参与绘制，纯色对照用于检查边缘光影。修改滤镜后留出合成时间再截图。Seen 1× (2026-12-05)。 [验证记录](docs/project/progress.md#lynx-capsule-soft-bevel)
+- 同轮调整中，浅色首页底栏的四档填色透明度不同，合成后却全是白色。桌面迷你播放器的位置和材质属性正确，页面背景仍遮住了负层级材质。切换材质后比较实际胶囊内部像素，同时覆盖窄屏和宽屏；宽屏播放器需要自己的堆叠上下文。 [材质验证](docs/project/progress.md#lynx-capsule-thickness)
+- Android Chrome 的增强对比度及无模糊能力路径将四档都绘制成同一颜色。验收同时覆盖正常效果和回退，确认胶囊按档位变色，辅助功能仍控制是否启用透明和折射。 [Android Web 验证](docs/project/progress.md#lynx-android-web-material-fallback)
+
+### Web 文字选择由应用根节点统一控制
+
+- 部分 Lynx 文本默认已禁选，图标、包装层和主动开放选择的标题仍可能进入浏览器选区。将普通界面的选择与点按高亮控制放在 Web 应用根节点，编辑框在 Shadow DOM 内恢复原生选择，点击控件清除遗留范围。验收同时检查普通控件和输入框的全选、复制。Seen 1× (2026-12-05)。 [验证记录](docs/project/progress.md#lynx-web-selection-capsule)
+
+### 嵌套歌词滚动需要有限的舞台和滑页高度
+
+- 44 行歌词在旧 Chrome 121 播放器中同时将滚动视口和内容撑到 3,778 px。给播放器内容有限高度，保留控件所需的短屏滚动范围，把舞台实测高度扣除圆点行后传给 Swiper。验收时同时读取内外滚动区偏移，验证歌词能够独立滚动及返回当前行。Seen 1× (2026-12-05)。 [验证记录](docs/project/progress.md#lynx-player-lyric-scroll)
+
+### 播放器同时验证矮窗口和放大字号
+
+- Chrome 在 740 × 350、130% 字号下把封面和歌词区域压到 12 px，虽然竖屏和默认字号正常。矮的宽屏窗口把歌曲信息和控件放到侧边，纵向空间不足时保留可滚动内容。复验读取实际内容区域的边界，并点暂停、继续和滑动歌词。Seen 1× (2026-12-05)。 [验证记录](docs/project/progress.md#lynx-web-audit-fixes)
+
+### Web 触屏导航可能保留跨 Shadow DOM 选区
+
+- Chrome 121 的触屏视口复现全选后点返回仍保留范围，重开缓存管理时新内容也被高亮。同一个选区报告 `type === 'Range'` 与 `isCollapsed === true`。用 `type` 判断并在应用内导航点击及宿主转发浏览器返回时清除范围。实测两种路径都清除了选区，缓存路径输入框仍可全选。Seen 1× (2026-12-05)。 [验证记录](docs/project/progress.md#lynx-web-audit-fixes)
+
+### 共用搜索框的高度令牌放在公共容器
+
+- 歌曲搜索框与分类搜索框使用同一个类，但高度令牌原先由歌曲视图声明。Chrome 实测歌曲 40 px，文件夹、歌手、专辑和标签均回退到 21 px，歌单使用另一个 36 px 令牌。由曲库容器声明统一高度，浏览器验证读取 shadow root 中实际输入框的边界，并检查歌曲补全位置。Seen 1× (2026-12-05)。 [验证记录](docs/project/progress.md#lynx-library-search-height)
+
+### 分段控件的滑块用内轨和百分比宽度
+
+- Web 预览中材质与音频质量的选中标签已更新，但 Lynx 主线程丢弃了滑块行内的嵌套 `calc()` 宽度，滑块实测为 0 px。用四边内缩的轨道承接普通百分比宽度，并把滑块左边与宽度和实际选中项比较。四选项在复现视口中恢复为 115 px。Seen 1× (2026-12-05)。 [验证记录](docs/project/progress.md#lynx-preview-segmented-selection)
+
+### 播放器滑页使用内容舞台的实测宽度
+
+- 在 390 px 的 Chrome 与 Android 14 基线上，滑页使用整窗宽度，封面左边缘落在 65 px。舞台已经扣除两侧边距，同一张 293 px 封面改用舞台宽度后左边缘是 49 px。窄屏的两个滑页共用这个宽度。断言分别传入 390 px 的根宽和 358 px 的舞台宽，避免等宽夹具掩盖偏移。Seen 1× (2026-12-05)。 [验证记录](docs/project/progress.md#lynx-ui-preview-2088)
+
 ### 内嵌 Web 更新检查可直接读取发布附件
 
 - [songloft-org/songloft#613](https://github.com/songloft-org/songloft/issues/613) 的 v2.13.14 Docker 完整版在 Docker Chromium 中收到模拟 GitHub Releases REST 429，关于页显示限流。内嵌 Web 通过同源接口读取固定通道的发布附件，再校验清单及部署包。回归同时覆盖跨通道和缺少部署包。Seen 1× (2026-12-04)。 [验证记录](docs/project/progress.md#issue-613-web-update)

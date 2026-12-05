@@ -73,16 +73,16 @@ export function AddSongsPage() {
 
   return (
     <view className='add-songs'>
-      <view className='add-songs__topbar'>
+      <view className='page-toolbar'>
         <view
-          className='add-songs__back'
+          className='page-toolbar__button'
           bindtap={() => performRouteBack()}
           accessibility-element={true}
           accessibility-label={t('common.back')}
         >
           <Icon name='chevron-down' size={22} color={ICON_COLORS.content} />
         </view>
-        <text className='add-songs__title'>{t('addSongs.title')}</text>
+        <text className='page-toolbar__title' text-maxline='1'>{t('addSongs.title')}</text>
       </view>
 
       <view className='add-songs__tabs'>

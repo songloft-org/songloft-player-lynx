@@ -97,11 +97,12 @@ export const PLAYER_METRICS: Record<Breakpoint, PlayerMetrics> = {
   },
 }
 
-/** Smallest cover we will ever draw; below this it reads as an icon, not art. */
+/** Preferred cover minimum when its column has enough room. */
 export const MIN_COVER = 140
 
 /** Breathing room above and below the cover, kept out of its budget. */
 const COVER_MARGIN = 16
+const SHORT_WIDE_MAX_HEIGHT = 440
 
 /**
  * Shrink `desired` to what `available` vertical space can actually hold.
@@ -128,12 +129,19 @@ export interface PlayerLayoutInput {
    * progress and both control rows, and only the stage knows how much that is.
    */
   height: number
+  /** The full page height and stage width drive the short wide layout. */
+  viewportHeight?: number
+  stageWidth?: number
   breakpoint: Breakpoint
 }
 
 export interface PlayerLayout extends PlayerMetrics {
   /** Cover and lyrics side by side (>= tablet) rather than two swipeable screens. */
   isSplit: boolean
+  /** Put the track information and controls alongside the stage in a short window. */
+  isShortWide: boolean
+  /** Keep the artwork and lyrics available when the page needs to scroll. */
+  minStageHeight: number
   /** Resolved cover edge length in px, already fitted to the available height. */
   coverSize: number
   /** Flex weight of the cover column when {@link isSplit}. Flutter uses 4 : 5. */
@@ -160,25 +168,37 @@ export interface PlayerLayout extends PlayerMetrics {
 export function resolvePlayerLayout({
   width,
   height,
+  viewportHeight = 0,
+  stageWidth = 0,
   breakpoint,
 }: PlayerLayoutInput): PlayerLayout {
   const measured = width > 0 && height > 0
   const metrics = PLAYER_METRICS[measured ? breakpoint : 'mobile']
+  const isSplit = measured && breakpoint !== 'mobile'
+  const isShortWide = isSplit && viewportHeight > 0 && viewportHeight <= SHORT_WIDE_MAX_HEIGHT
+  const coverFlex = 4
+  const lyricsFlex = 5
 
   const desired = metrics.coverPx ?? Math.round(width * (metrics.coverRatio ?? 0.75))
   // Unmeasured: no height to fit against, and no cover to draw yet either. Report
   // the floor rather than 0 so a consumer that ignores `measured` still renders
   // something with a sane size instead of an invisible box.
-  const coverSize = measured
+  const heightFittedCover = measured
     ? Math.round(fitCover(desired, height, metrics.chromeH))
     : MIN_COVER
+  const coverColumnWidth = Math.floor(stageWidth * coverFlex / (coverFlex + lyricsFlex))
+  const coverSize = isShortWide && coverColumnWidth > metrics.chromeH
+    ? Math.min(heightFittedCover, coverColumnWidth - metrics.chromeH)
+    : heightFittedCover
 
   return {
     ...metrics,
-    isSplit: measured && breakpoint !== 'mobile',
+    isSplit,
+    isShortWide,
+    minStageHeight: MIN_COVER + metrics.chromeH + COVER_MARGIN,
     coverSize,
-    coverFlex: 4,
-    lyricsFlex: 5,
+    coverFlex,
+    lyricsFlex,
     measured,
   }
 }

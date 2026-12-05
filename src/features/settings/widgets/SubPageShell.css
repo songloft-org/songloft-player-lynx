@@ -34,45 +34,9 @@
   background-color: var(--system-grouped-background);
 }
 
-.subpage__topbar {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  min-height: var(--tap-target);
-  padding: var(--space-3) var(--space-4);
-  gap: var(--space-2);
-}
-
-/* 40x40 rather than the 4px padding three pages used: at a 22px glyph that gave a
-   30px touch target, under every platform's minimum. */
-.subpage__back {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--tap-target);
-  height: var(--tap-target);
-  border-radius: var(--radius-pill);
-}
-
-.subpage__title {
-  flex: 1;
-  color: var(--label);
-  font-size: var(--font-headline);
-  font-weight: var(--weight-semibold);
-  /* Titles are short phrases. A wrapped one only ever happens when the topbar
-     row is overfull (something beside the title is taking the width), and a
-     two-line title is never the outcome anyone wanted. */
-  white-space: nowrap;
-}
-
-.subpage__title--with-icon {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .subpage__actions {
   display: flex;
+  flex-shrink: 0;
   flex-direction: row;
   align-items: center;
 }

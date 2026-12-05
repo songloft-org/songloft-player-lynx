@@ -288,7 +288,7 @@
 }
 
 .playlists__search-input {
-  height: var(--control-height-sm);
+  height: var(--library-search-height);
   padding: 0 var(--space-4);
   border-radius: var(--radius-sm);
   background-color: var(--tertiary-system-fill);

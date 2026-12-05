@@ -11,9 +11,7 @@
   flex-direction: row;
   align-items: center;
   justify-content: center;
-  /* Fixed height so the row does not shift as the active pill moves. */
-  height: 10px;
-  padding: var(--space-1) 0;
+  flex-shrink: 0;
 }
 
 .page-dots__dot {

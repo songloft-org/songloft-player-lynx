@@ -42,9 +42,9 @@ function PluginTopbar({ entryPath, title }: { entryPath: string; title: string }
     if (browserUrl) openURL(browserUrl)
   }
   return (
-    <view className='plugin-webview__topbar'>
+    <view className='page-toolbar'>
       <view
-        className='plugin-webview__back'
+        className='page-toolbar__button'
         bindtap={() => performRouteBack()}
         accessibility-element={true}
         accessibility-label={t('common.back')}
@@ -52,9 +52,9 @@ function PluginTopbar({ entryPath, title }: { entryPath: string; title: string }
       >
         <Icon name='chevron-down' size={22} color={ICON_COLORS.content} />
       </view>
-      <text className='plugin-webview__title' data-testid='plugin-webview-title'>{title}</text>
+      <text className='page-toolbar__title' text-maxline='1' data-testid='plugin-webview-title'>{title}</text>
       <view
-        className='plugin-webview__open'
+        className='page-toolbar__button'
         bindtap={openInBrowser}
         accessibility-element={true}
         accessibility-label={t('jsplugin.openInBrowser')}

@@ -22,7 +22,7 @@ import { Icon, ICON_COLORS } from '../../../shared/ui/Icon.js'
 import { usePlayerStore } from '../store/index.js'
 import { LyricsView } from '../widgets/LyricsView.js'
 import { useLyricsScreenAwake } from '../widgets/use-lyrics-screen-awake.js'
-import { PageDots } from '../widgets/PageDots.js'
+import { PAGE_DOTS_HEIGHT, PageDots } from '../widgets/PageDots.js'
 import { PlayControls } from '../widgets/PlayControls.js'
 import { PlayerBackdrop } from '../widgets/PlayerBackdrop.js'
 import { PlayerTopBar } from '../widgets/PlayerTopBar.js'
@@ -177,7 +177,8 @@ export function FullPlayerPage() {
    * paint — so without the one-shot measurement `width` stays 0 forever, the Swiper
    * branch below is never taken, and the lyrics screen is unreachable.
    */
-  const { width, breakpoint, isWide, onLayoutChange } = useBreakpoint(0, '.full-player')
+  const { width, height: viewportHeight, breakpoint, isWide, onLayoutChange } =
+    useBreakpoint(0, '.full-player')
   // `/player` is chrome-less and full-screen → its width *is* the window width,
   // which is the shell width. Publishing it keeps the cache fresh while the
   // shell is unmounted (e.g. a rotation during playback), so the shell that
@@ -195,9 +196,16 @@ export function FullPlayerPage() {
    * shortest. The stage is `overflow: hidden` and `flex: 1`, so its height is settled by
    * its siblings and does not move when the cover inside it resizes.
    */
-  const { height: stageHeight, onLayoutChange: onStageLayout } =
+  const { width: stageWidth, height: stageHeight, onLayoutChange: onStageLayout } =
     useBreakpoint(0, '.full-player__stage')
-  const layout = resolvePlayerLayout({ width, height: stageHeight, breakpoint })
+  const { height: detailsHeight, onLayoutChange: onDetailsLayout } =
+    useBreakpoint(0, '.full-player__details')
+  const layout = resolvePlayerLayout({ width, height: stageHeight, viewportHeight, stageWidth, breakpoint })
+  // Give the stage a bounded height so lyric content cannot size the page.
+  // Let the page scroll when the stage and controls cannot fit together.
+  const contentMinHeight = layout.isShortWide
+    ? Math.max(layout.minStageHeight, detailsHeight)
+    : layout.minStageHeight + detailsHeight
   const [showSleepTimer, setShowSleepTimer] = useState(false)
   useEffect(() => {
     if (
@@ -251,7 +259,8 @@ export function FullPlayerPage() {
     void readAutoEnterLyrics().then(setAutoEnterLyrics)
   }, [])
 
-  const swiperMounted = !isWide && layout.measured
+  const swiperHeight = Math.max(0, stageHeight - PAGE_DOTS_HEIGHT)
+  const swiperMounted = !isWide && layout.measured && stageWidth > 0 && swiperHeight > 0
   const [autoEntered, setAutoEntered] = useState(false)
   useEffect(() => {
     if (!autoEnterLyrics || !swiperMounted || autoEntered) return
@@ -350,77 +359,92 @@ export function FullPlayerPage() {
             timerLabel={timerLabel}
           />
 
-          <view className='full-player__stage full-player__stage--enter' bindlayoutchange={onStageLayout}>
-            {/*
-              * Split (cover beside lyrics) from tablet up; two swiped screens below it.
-              * Both branches are gated on `layout.measured`, and the third one is what
-              * renders until then — the Swiper caches the `itemWidth` it is first handed,
-              * so feeding it a guessed width leaves the page permanently misaligned.
-              */}
-            {layout.isSplit
-              ? (
-                <view className='full-player__stage-row'>
-                  <view
-                    className='full-player__cover-col'
-                    style={{ flexGrow: layout.coverFlex, flexShrink: 1, flexBasis: '0%' }}
-                  >
-                    <CoverArt song={song} size={layout.coverSize} />
-                  </view>
-                  <view
-                    className='full-player__lyrics-pane'
-                    style={{ flexGrow: layout.lyricsFlex, flexShrink: 1, flexBasis: '0%' }}
-                  >
-                    <LyricsView />
-                  </view>
+          <scroll-view className='full-player__scroll' scroll-y enable-nested-scroll={true}>
+            <view
+              className={layout.isShortWide
+                ? 'full-player__content full-player__content--short-wide'
+                : 'full-player__content'}
+              style={{ minHeight: `${contentMinHeight}px` }}
+            >
+              <view
+                className='full-player__stage full-player__stage--enter'
+                style={{ minHeight: `${layout.minStageHeight}px` }}
+                bindlayoutchange={onStageLayout}
+              >
+                {/*
+                  * Split (cover beside lyrics) from tablet up; two swiped screens below it.
+                  * Both branches are gated on `layout.measured`, and the third one is what
+                  * renders until then — the Swiper caches the `itemWidth` it is first handed,
+                  * so feeding it a guessed width leaves the page permanently misaligned.
+                  */}
+                {layout.isSplit
+                  ? (
+                    <view className='full-player__stage-row'>
+                      <view
+                        className='full-player__cover-col'
+                        style={{ flexGrow: layout.coverFlex, flexShrink: 1, flexBasis: '0%' }}
+                      >
+                        <CoverArt song={song} size={layout.coverSize} />
+                      </view>
+                      <view
+                        className='full-player__lyrics-pane'
+                        style={{ flexGrow: layout.lyricsFlex, flexShrink: 1, flexBasis: '0%' }}
+                      >
+                        <LyricsView />
+                      </view>
+                    </view>
+                  )
+                  : swiperMounted
+                    ? (
+                      <>
+                        <Swiper
+                          ref={swiperRef}
+                          data={[0, 1]}
+                          itemWidth={stageWidth}
+                          containerWidth={stageWidth}
+                          itemHeight={swiperHeight}
+                          onChange={setSwiperIndex}
+                          experimentalHorizontalSwipeOnly
+                          consumeSlideEvent={[[-180, -150], [-30, 30], [150, 180]]}
+                        >
+                          {({ index }: { index: number }) => (
+                            <SwiperItem>
+                              {index === 0
+                                ? <CoverArt song={song} size={layout.coverSize} />
+                                : (
+                                  <view className='full-player__lyrics-page'>
+                                    <LyricsView visible={swiperIndex === 1} />
+                                  </view>
+                                )}
+                            </SwiperItem>
+                          )}
+                        </Swiper>
+                        {/* Only meaningful next to a real swiper — the fallback below has
+                            one screen, and the wide layout shows both at once. */}
+                        <PageDots count={2} index={swiperIndex} />
+                      </>
+                    )
+                    : <CoverArt song={song} size={layout.coverSize} />}
+              </view>
+
+              <view className='full-player__details' bindlayoutchange={onDetailsLayout}>
+                <view key={song.id} className='full-player__meta full-player__meta--enter'>
+                  <text className='full-player__title' text-maxline='2'>{song.title}</text>
+                  {song.artist ? <text className='full-player__artist' text-maxline='1'>{song.artist}</text> : null}
                 </view>
-              )
-              : layout.measured
-                ? (
-                  <>
-                    <Swiper
-                      ref={swiperRef}
-                      data={[0, 1]}
-                      itemWidth={width}
-                      containerWidth={width}
-                      itemHeight='auto'
-                      onChange={setSwiperIndex}
-                      experimentalHorizontalSwipeOnly
-                      consumeSlideEvent={[[-180, -150], [-30, 30], [150, 180]]}
-                    >
-                      {({ index }: { index: number }) => (
-                        <SwiperItem>
-                          {index === 0
-                            ? <CoverArt song={song} size={layout.coverSize} />
-                            : (
-                              <view className='full-player__lyrics-page'>
-                                <LyricsView />
-                              </view>
-                            )}
-                        </SwiperItem>
-                      )}
-                    </Swiper>
-                    {/* Only meaningful next to a real swiper — the fallback below has
-                        one screen, and the wide layout shows both at once. */}
-                    <PageDots count={2} index={swiperIndex} />
-                  </>
-                )
-                : <CoverArt song={song} size={layout.coverSize} />}
-          </view>
 
-          <view key={song.id} className='full-player__meta full-player__meta--enter'>
-            <text className='full-player__title' text-selection={true} flatten={false}>{song.title}</text>
-            {song.artist ? <text className='full-player__artist' text-selection={true} flatten={false}>{song.artist}</text> : null}
-          </view>
-
-          <view className='full-player__controls-enter'>
-            <ProgressBar />
-            <PlayControls
-              playBtn={layout.playBtn}
-              playRadius={layout.playRadius}
-              slot={layout.toolSlot}
-              songId={local ? undefined : song.id}
-            />
-          </view>
+                <view className='full-player__controls-enter'>
+                  <ProgressBar />
+                  <PlayControls
+                    playBtn={layout.playBtn}
+                    playRadius={layout.playRadius}
+                    slot={layout.toolSlot}
+                    songId={local ? undefined : song.id}
+                  />
+                </view>
+              </view>
+            </view>
+          </scroll-view>
         </view>
 
       </view>

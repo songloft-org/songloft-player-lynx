@@ -29,7 +29,11 @@ export function resolvePlayerColors(options: {
     ? options.background : light ? '#ffffff' : '#000000'
   // Leave enough of the cover visible at both ends, while the bounds below
   // continue to guarantee readable text even on pure black/white artwork.
-  const fromAlpha = options.opaque ? 1 : light ? 0.70 : 0.76
+  let fromAlpha = options.opaque ? 1 : light ? 0.66 : 0.70
+  const extremeCover = light ? '#000000' : '#ffffff'
+  while (contrastRatio(foreground, mixColor(extremeCover, background, fromAlpha)) < 7) {
+    fromAlpha = Math.min(1, Number((fromAlpha + 0.01).toFixed(2)))
+  }
   const toAlpha = options.opaque ? 1 : 0.82
   const fallbackFrom = options.opaque ? background : mixColor(background, options.accent, 0.08)
   const fallbackTo = options.opaque ? background : mixColor(background, options.accent, 0.03)

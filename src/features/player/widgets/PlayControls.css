@@ -47,6 +47,7 @@
 .player-controls__btn--primary {
   flex-shrink: 0;
   background-color: var(--accent);
+  border: 1px solid var(--material-highlight);
   /* Muse §3.5: the primary play button earns a floating shadow. */
   box-shadow: var(--shadow-md);
 }

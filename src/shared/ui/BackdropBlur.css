@@ -71,8 +71,9 @@
   /* Optical refraction belongs to the backdrop. An independent full-face
      diagonal/ramp paints a grey plate over it instead of bending content. */
   background-image: none;
-  box-shadow: inset 0 1px 0 var(--material-highlight),
+  /* A soft bevel stays visible on flat backgrounds without a second outline. */
+  box-shadow: inset 0 2px 4px var(--material-highlight),
     var(--material-rim-sides),
-    inset 0 -1px 0 var(--separator);
+    inset 0 -2px 5px var(--material-ramp-bottom);
   pointer-events: none;
 }

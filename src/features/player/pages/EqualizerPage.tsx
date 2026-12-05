@@ -77,9 +77,9 @@ export function EqualizerPage() {
 
   return (
     <view className='eq-page'>
-      <view className='eq-page__topbar'>
+      <view className='page-toolbar'>
         <view
-          className='eq-page__back'
+          className='page-toolbar__button'
           bindtap={() => performRouteBack()}
           accessibility-element={true}
           accessibility-label={t('common.back')}
@@ -87,7 +87,7 @@ export function EqualizerPage() {
         >
           <Icon name='chevron-down' size={22} color={ICON_COLORS.content} />
         </view>
-        <text className='eq-page__title'>{t('eq.title')}</text>
+        <text className='page-toolbar__title' text-maxline='1'>{t('eq.title')}</text>
       </view>
 
       {supported ? <scroll-view className='eq-page__content' scroll-y>

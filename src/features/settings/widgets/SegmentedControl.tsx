@@ -28,14 +28,15 @@ export function SegmentedControl<T extends string>({
   const selectedIndex = rawIndex === -1 ? 0 : rawIndex
   return (
     <view className='segmented' data-testid={testId}>
-      {/* Sliding indicator — positioned behind the items (earlier in DOM order). */}
-      <view
-        className='segmented__indicator'
-        style={{
-          width: `calc((100% - 4px) / ${options.length})`,
-          transform: `translateX(${selectedIndex * 100}%)`,
-        }}
-      />
+      <view className='segmented__indicator-track' accessibility-element={false}>
+        <view
+          className='segmented__indicator'
+          style={{
+            width: `${100 / options.length}%`,
+            transform: `translateX(${selectedIndex * 100}%)`,
+          }}
+        />
+      </view>
       {options.map((opt) => {
         const active = opt === selected
         return (

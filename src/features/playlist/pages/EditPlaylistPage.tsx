@@ -96,16 +96,16 @@ export function EditPlaylistPage() {
 
   return (
     <view className='edit-playlist'>
-      <view className='edit-playlist__topbar'>
+      <view className='page-toolbar'>
         <view
-          className='edit-playlist__back'
+          className='page-toolbar__button'
           bindtap={() => performRouteBack()}
           accessibility-element={true}
           accessibility-label={t('common.back')}
         >
           <Icon name='chevron-down' size={22} color={ICON_COLORS.content} />
         </view>
-        <text className='edit-playlist__title'>{pageTitle}</text>
+        <text className='page-toolbar__title' text-maxline='1'>{pageTitle}</text>
       </view>
 
       <scroll-view className='edit-playlist__form' scroll-y>

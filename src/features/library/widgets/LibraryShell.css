@@ -5,6 +5,7 @@
  */
 
 .library-shell {
+  --library-search-height: 40px;
   display: flex;
   flex: 1;
   width: 100%;

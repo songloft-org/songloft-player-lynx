@@ -45,8 +45,8 @@
   right: 0;
   height: calc(64px + var(--safe-top));
   padding-top: var(--safe-top);
-  padding-left: 12px;
-  padding-right: 12px;
+  padding-left: calc(var(--page-gutter) + var(--safe-left));
+  padding-right: calc(var(--page-gutter) + var(--safe-right));
   background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0));
 }
 
@@ -65,8 +65,8 @@
 
 .full-video__title {
   color: #ffffff;
-  font-size: 16px;
-  font-weight: 600;
+  font-size: var(--font-headline);
+  font-weight: var(--weight-semibold);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -76,7 +76,7 @@
 .full-video__subtitle {
   margin-top: var(--space-half);
   color: rgba(255, 255, 255, 0.75);
-  font-size: 12px;
+  font-size: var(--font-caption1);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -87,10 +87,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
-  background-color: rgba(0, 0, 0, 0.35);
-  border-radius: 22px;
+  width: var(--tap-target);
+  height: var(--tap-target);
+  background-color: rgba(0, 0, 0, 0.60);
+  border-radius: var(--radius-pill);
   flex-shrink: 0;
 }
 

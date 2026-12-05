@@ -15,6 +15,10 @@ const LIST = readFileSync(resolve(SRC, 'features/playlist/widgets/PlaylistsView.
   .replace(/\/\*[\s\S]*?\*\//g, '')
 const PICKER = readFileSync(resolve(SRC, 'features/playlist/widgets/AddSongsToPlaylistSheet.css'), 'utf8')
   .replace(/\/\*[\s\S]*?\*\//g, '')
+const LIBRARY = readFileSync(resolve(SRC, 'features/library/pages/LibraryPage.css'), 'utf8')
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+const LIBRARY_SHELL = readFileSync(resolve(SRC, 'features/library/widgets/LibraryShell.css'), 'utf8')
+  .replace(/\/\*[\s\S]*?\*\//g, '')
 
 function ruleFor(css: string, selector: string): string {
   const escaped = selector.replace(/[.+*?^${}()|[\]\\]/g, '\\$&')
@@ -38,13 +42,26 @@ test('detail keeps the wide cover and uses a compact mobile cover with readable 
   expect(compact).toMatch(/height:\s*96px/)
 })
 
-test('the search fields are the Apple control height, filled, and borderless', () => {
+test('library and playlist search fields inherit the same height from the library shell', () => {
+  expect(ruleFor(LIBRARY_SHELL, '.library-shell')).toMatch(/--library-search-height:\s*40px/)
+  expect(ruleFor(LIBRARY, '.library__songs-view')).not.toMatch(/--library-search-height:/)
+  for (const [css, selector] of [
+    [LIBRARY, '.library__search-input'],
+    [DETAIL, '.playlist-detail__search-input'],
+    [LIST, '.playlists__search-input'],
+  ] as const) {
+    expect(ruleFor(css, selector)).toMatch(/height:\s*var\(--library-search-height\)/)
+  }
+  expect(ruleFor(LIBRARY, '.library__suggestions'))
+    .toMatch(/top:\s*calc\([^;]*var\(--library-search-height\)/)
+})
+
+test('the playlist search fields are filled and borderless', () => {
   // A border on a filled Apple search field reads as a double outline; the fill
   // IS the field. Both pages' inputs agree.
   for (const css of [DETAIL, LIST]) {
     const sel = css === DETAIL ? '.playlist-detail__search-input' : '.playlists__search-input'
     const input = ruleFor(css, sel)
-    expect(input, `${sel}: Apple small control height`).toMatch(/height:\s*var\(--control-height-sm\)/)
     expect(input, `${sel}: filled, not bordered`).toMatch(/background-color:\s*var\(--tertiary-system-fill\)/)
     expect(input, `${sel}: no hairline on a filled field`).not.toMatch(/border(?!-radius)/)
   }

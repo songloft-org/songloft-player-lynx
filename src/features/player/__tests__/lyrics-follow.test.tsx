@@ -65,3 +65,16 @@ test('scroll events without a wheel gesture pause follow only after the current 
     invoke.mockRestore()
   }
 })
+
+test('automatic lyric centering waits until the lyric slide is visible', async () => {
+  const invoke = vi.spyOn(nodesRefPrototype(), 'invoke').mockReturnValue({ exec: vi.fn() })
+  const view = render(<LyricsView visible={false} />)
+  try {
+    expect(invoke).not.toHaveBeenCalled()
+    await act(async () => { view.rerender(<LyricsView visible />) })
+    expect(invoke).toHaveBeenCalledWith(expect.objectContaining({ method: 'scrollIntoView' }))
+  } finally {
+    view.unmount()
+    invoke.mockRestore()
+  }
+})

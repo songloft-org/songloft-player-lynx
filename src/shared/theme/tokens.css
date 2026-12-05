@@ -86,6 +86,7 @@
   --space-8: 28px;
   --space-9: 40px;
   --space-10: 48px;
+  --page-gutter: var(--space-4);
 
   /* radii — small 8 / medium 12 / large 20 / xl 28 / pill 999.
      --radius-grouped is Apple's inset-grouped list corner: the settings cards

@@ -77,16 +77,16 @@ export function DlnaPage() {
 
   return (
     <view className='dlna-page'>
-      <view className='dlna-page__topbar'>
+      <view className='page-toolbar'>
         <view
-          className='dlna-page__back'
+          className='page-toolbar__button'
           bindtap={() => performRouteBack()}
           accessibility-element={true}
           accessibility-label={t('common.back')}
         >
           <Icon name='chevron-down' size={22} color={ICON_COLORS.content} />
         </view>
-        <text className='dlna-page__title'>{t('dlna.title')}</text>
+        <text className='page-toolbar__title' text-maxline='1'>{t('dlna.title')}</text>
         <view
           className='dlna-page__refresh'
           bindtap={startScan}

@@ -130,7 +130,7 @@
 .song-row__title {
   color: var(--label);
   font-size: var(--font-body);
-  font-weight: var(--weight-regular);
+  font-weight: var(--weight-medium);
   white-space: nowrap;
 }
 

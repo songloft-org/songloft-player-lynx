@@ -17,16 +17,23 @@
   padding: 2px;
 }
 
-/* Sliding indicator: the raised selected thumb now lives as a single absolute
-   element that slides between segments via transform, animated with the same
-   spring-bounce easing as the bottom-bar flow indicator. reduce-motion zeroes
-   --duration-normal → the slide becomes instant. Width set inline as
-   calc((100% - 4px) / N); 4px accounts for the 2px padding on each side. */
-.segmented__indicator {
+.segmented__indicator-track {
   position: absolute;
   top: 2px;
-  left: 2px;
+  right: 2px;
   bottom: 2px;
+  left: 2px;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* The inset track matches the item row's content box. The thumb can use a
+   plain percentage width, which survives the Web inline style parser. */
+.segmented__indicator {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
   border-radius: calc(var(--radius-sm) - 2px);
   background-color: var(--tertiary-system-background);
   box-shadow: var(--shadow-sm);
@@ -34,6 +41,8 @@
 }
 
 .segmented__item {
+  position: relative;
+  z-index: 1;
   flex: 1;
   display: flex;
   align-items: center;

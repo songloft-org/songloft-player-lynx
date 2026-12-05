@@ -732,6 +732,7 @@
       height: 100%;
       overflow: hidden;
       background: #ffffff;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
       overscroll-behavior: none;
     }
     @media (prefers-color-scheme: dark) {
@@ -748,6 +749,12 @@
       /* Above the host <video> surface (z-index 0, injected by audio-host.js). */
       position: relative;
       z-index: 1;
+    }
+    lynx-view, #startup-fallback {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
     }
     #startup-fallback {
       position: fixed;
@@ -797,7 +804,14 @@
     }
     #startup-copy-status { margin: 0.25rem 0; }
     #startup-copy-status:empty { display: none; }
-    #startup-details { box-sizing: border-box; width: 100%; font: inherit; }
+    #startup-details {
+      box-sizing: border-box;
+      width: 100%;
+      font: inherit;
+      -webkit-user-select: text;
+      user-select: text;
+      -webkit-touch-callout: default;
+    }
   </style>
 </head>
 <body>
@@ -876,6 +890,8 @@
         // WebKit can skip this slotted scroll container during page append and
         // clamp scrollTop to 0. Keep the viewport laid out; rows still virtualize.
         var rules = [
+          // Restore the browser's editing and copy gestures inside the app.
+          'x-input, x-textarea, input, textarea, [contenteditable]:not([contenteditable="false"]) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }',
           'x-list::part(content) { content-visibility: visible !important; }',
           // Lynx maps background-clip on text to an internal solid-color property.
           // Paint the word's inline gradient with the browser's actual text clip.

@@ -134,6 +134,7 @@
   background-image: none;
   border-radius: var(--radius-lg);
   border: 1px solid var(--material-border);
+  border-top-color: var(--material-highlight);
   padding: var(--space-5);
   margin: var(--space-6);
   width: calc(100vw - 64px);

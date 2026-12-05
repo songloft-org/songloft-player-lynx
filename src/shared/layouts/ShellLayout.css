@@ -54,6 +54,7 @@
 }
 
 .shell--wide {
+  --page-gutter: var(--space-5);
   flex-direction: row;
   /* Rail footprint, expanded ↔ collapsed.
      Collapsed is **2 × the nav glyph centre** (16 rail padding + 12 pill
@@ -262,15 +263,9 @@
   flex-direction: row;
   justify-content: space-around;
   align-items: center;
-  /* Fill and inset rims live in the child material layer ABOVE the native blur. */
+  /* The child material paints the rim over the blur. */
   background-color: transparent;
-  border: 1px solid var(--material-border);
   border-radius: var(--radius-pill);
-  /* Liquid-glass edge: the outer drop shadow, then a rim that varies around the
-     perimeter — bright at the top, dimmer down the sides, dark at the bottom.
-     A uniform border cannot read as thickness; a rim that changes with the light
-     direction can, and since every layer is a 1px `inset` no text sits on any of
-     them, so the whole effect is free against the contrast gate. */
   box-shadow: var(--shadow-md);
   /* The shadow is the one property the scroll-edge effect animates (see
      `.shell--scrolled` below), so it carries the transition on the base rule —
@@ -495,13 +490,14 @@
    + activeAccentIconColor in the TS). Wide-only so the bottom-bar capsule keeps
    its tint-fill. */
 .shell--wide .nav-item--active .nav-item__pill {
-  background-color: var(--system-gray5);
+  background-color: var(--tint-fill);
 }
 
 /* Active label carries the accent tint (CSS side; the glyph's tint is
    injected at render time via activeAccentIconColor — see ShellLayout.tsx). */
 .nav-item--active .nav-item__label {
   color: var(--accent);
+  font-weight: var(--weight-semibold);
 }
 
 /* Icon wrapper: the glyph color is injected into the SVG markup at render time

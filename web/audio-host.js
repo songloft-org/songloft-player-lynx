@@ -1254,6 +1254,23 @@
   var sentinelOpInFlight = false
   var backSeq = 0
 
+  function clearPageSelection() {
+    var selection = document.getSelection()
+    // A cross-shadow range can report isCollapsed=true in Chromium.
+    if (selection && selection.type === 'Range') selection.removeAllRanges()
+  }
+
+  window.addEventListener('click', function (event) {
+    var path = event.composedPath()
+    if (!path.includes(lynxView)) return
+    // An existing range can outlive a component update in Chromium. Leave the
+    // browser in charge when the click is selecting or editing field contents.
+    if (path.some(function (node) {
+      return node.matches && node.matches('x-input, x-textarea, input, textarea, [contenteditable]:not([contenteditable="false"])')
+    })) return
+    clearPageSelection()
+  }, true)
+
   function pushSentinel() {
     history.pushState(BACK_SENTINEL, '', location.href)
     sentinelPresent = true
@@ -1290,6 +1307,7 @@
     // A real user press consumed the sentinel.
     sentinelPresent = false
     if (!backConsumable) return
+    clearPageSelection()
     pushSentinel()
     backSeq++
     sendEvent('SongloftNavigation.backPressed', { seq: backSeq })

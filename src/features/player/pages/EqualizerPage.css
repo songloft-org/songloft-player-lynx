@@ -12,23 +12,6 @@
   padding-right: var(--safe-right);
 }
 
-.eq-page__topbar {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  padding: var(--space-3) var(--space-4);
-  gap: var(--space-3);
-}
-
-.eq-page__back { padding: var(--space-1); }
-
-.eq-page__title {
-  flex: 1;
-  font-size: var(--font-title3);
-  font-weight: var(--weight-bold);
-  color: var(--label);
-}
-
 .eq-page__content {
   flex: 1;
   padding: var(--space-4);

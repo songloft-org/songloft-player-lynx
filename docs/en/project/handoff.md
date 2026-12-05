@@ -1,5 +1,15 @@
 # Handoff (2026-10-14)
 
+## 2026-12-05 · Lynx interface preview
+
+The Web capsules retain four distinct tints with Increase Contrast, Reduce Transparency, or unavailable backdrop blur. Screenshot checks ran on an Android emulator. [Verification](../../project/progress.md#lynx-android-web-material-fallback)
+
+The Web bottom bar and mini-player on port 2088 visibly change with all four material settings. The desktop mini-player now paints its glass layers in the correct order. [Verification](../../project/progress.md#lynx-capsule-thickness)
+
+Appearance in the port 2088 preview starts with Theme and Built-in colors. The bottom navigation and mini-player use softer edge lighting. Chrome verified refraction and tab motion. Display text follows the shared no-selection policy, and input fields support selection and copy. [Capsule and appearance verification](../../project/progress.md#lynx-capsule-soft-bevel) · [Selection verification](../../project/progress.md#lynx-web-selection-capsule)
+
+The production Web build and a dedicated demo library are running on port 2088. Home opens directly with the playlist section, Web shows the selected indicators for material and audio quality, and library and playlist search fields use a height of 40 px. The preview directory contains the first round's Web and Android comparisons. An Android 14 emulator covered the main screens, search, playback, lyrics, and the queue. Device and host verification remains open. [Verification](../../project/progress.md#lynx-ui-preview-2088) · [Preview follow-up](../../project/progress.md#lynx-preview-segmented-selection) · [Search field verification](../../project/progress.md#lynx-library-search-height)
+
 ## 2026-12-04 · #579 Radio detection and recovery
 
 Bulk Auto saves modes and results atomically after probing. Overlapping probe batches receive a retryable 503. Lynx Web retries a stalled player script and restores fullscreen video when reconnecting to the same station. [Verification](../../project/progress.md#issue-579-radio-recovery)

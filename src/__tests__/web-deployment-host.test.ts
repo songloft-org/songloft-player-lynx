@@ -31,6 +31,8 @@ test('the deployment starts Lynx without constructable stylesheets', async () =>
     const app = document.querySelector<LynxView>('lynx-view')!
     expect(app.getAttribute('url')).toBe('http://192.168.1.23/songloft/main.lynx.bundle')
     expect(app.shadowRoot?.querySelector('style')?.textContent).toContain('x-list::part(content)')
+    expect(dom.window.getComputedStyle(app).userSelect).toBe('none')
+    expect(app.shadowRoot?.querySelector('style')?.textContent).toMatch(/x-input, x-textarea, input, textarea[^{}]*\{[^{}]*user-select: text/)
   } finally { dom.window.close() }
 })
 
