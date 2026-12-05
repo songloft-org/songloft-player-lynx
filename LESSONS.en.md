@@ -1,5 +1,9 @@
 # Lynx Client Development Lessons
 
+### Keep the segmented thumb and options in one stacking context
+
+- After Lynx `9ef8fe72` fixed the Web thumb width, the control and options still reported sizes on Android 14, but option labels were invisible and taps did not reach them. Set `z-index: 0` on the outer control and tap each choice on the native Android page. Seen 1× (2026-12-05). [Verification](docs/project/progress.md#lynx-android-material-tabs)
+
 ### Preserve browser tab order when leaving a picker
 
 - In Chrome 121, Tab focused the library search field while the picker and its click backdrop stayed open. The Web host now closes the picker through the back stack and leaves both Tab and Shift+Tab focus movement to the browser. Escape still dismisses the picker and restores focus to the trigger. Seen 1× (2026-12-05). [Verification](docs/project/progress.md#lynx-library-picker-and-queue)

@@ -1,5 +1,9 @@
 # 工作交接（2026-10-14）
 
+## 2026-12-05 · Android 材质与底栏切换
+
+Android 14 模拟器已验证材质四档显示、实际切换和重启保留。底栏去掉了 Android 透镜上的重复阴影。原设备的横线仍待真机复测。 [验证记录](progress.md#lynx-android-material-tabs)
+
 ## 2026-12-05 · Lynx 界面改版预览
 
 手机曲库采用分组下拉，外观设置显示系统强制启用的偏好，桌面队列会按可用空间切换侧栏。2088 用于预览。Web 键盘验收覆盖 Tab 离开菜单及 Escape 回到触发按钮。用户的 Android 13 与 Chrome 158 真机待验。 [验证记录](progress.md#lynx-library-picker-and-queue)

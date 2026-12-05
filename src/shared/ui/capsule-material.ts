@@ -1,5 +1,6 @@
 import { useEffect, useState } from '@lynx-js/react'
 
+import { getPlatformTarget } from '../../native/platform-target.js'
 import { isWebPlatform } from '../../native/web-platform.js'
 import { getMaterialVariant, subscribeMaterialVariant, type MaterialVariant } from '../theme/material-model.js'
 import { resolveMaterialTokens } from '../theme/material-tokens.js'
@@ -53,13 +54,16 @@ export function useCapsuleMaterialStyle() {
   const alpha = Number(fill.slice(alphaIndex + 1, -1))
   const protectedTint = surface.opaque || surface.increaseContrast
   const webPalette = protectedTint ? WEB_CAPSULE_SOLID_TINT : WEB_CAPSULE_TINT
-  const tint = isWebPlatform() ? webPalette[variant][surface.theme] : fill.slice('rgba('.length, alphaIndex)
+  const web = isWebPlatform()
+  const tint = web ? webPalette[variant][surface.theme] : fill.slice('rgba('.length, alphaIndex)
   const opacity = protectedTint || surface.liquidGlass
     ? alpha
     : Number(((alpha * referenceAlpha) / 0.85).toFixed(3))
   return {
     backgroundColor: `rgba(${tint}, ${opacity})`,
     backgroundImage: 'none',
-    boxShadow: `inset 0 2px 4px ${tokens['--material-highlight']}, var(--material-rim-sides), inset 0 -2px 5px var(--material-ramp-bottom)`,
+    boxShadow: !web && getPlatformTarget() === 'android'
+      ? `inset 0 1px 0 ${tokens['--material-highlight']}, var(--material-rim-sides), inset 0 -1px 0 var(--separator)`
+      : `inset 0 2px 4px ${tokens['--material-highlight']}, var(--material-rim-sides), inset 0 -2px 5px var(--material-ramp-bottom)`,
   }
 }

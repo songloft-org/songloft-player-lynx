@@ -45,9 +45,8 @@ export function LiquidTabIndicator({ index, count, backdrop, children }: { index
     previous?.jelly?.cancel()
     previous?.light?.cancel()
     motionRef.current = null
-    // A full-bar Android sampler keeps capture coordinates independent of the
-    // moving capsule and excludes itself from the source. Native draws the
-    // same sampled geometry as Element.animate(), without per-frame bridging.
+    // Android reads the painted pill and light in pre-draw. Only the other
+    // optical hosts need the sampled frames or an explicit animation cancel.
     if (dispose) {
       opticalRef.current?.invoke('animateTabLens', { frames: [], count: slots, duration: 0 }).catch(() => {})
       return
@@ -114,7 +113,7 @@ export function LiquidTabIndicator({ index, count, backdrop, children }: { index
           ) : null}
           {appearance.blur && !appearance.increaseContrast ? (
             <view
-              className='nav-indicator__light'
+              className={androidLens ? 'nav-indicator__light nav-indicator__light--android' : 'nav-indicator__light'}
               id={androidLens ? 'songloft-tab-light' : undefined}
               flatten={androidLens ? false : undefined}
               main-thread:ref={lightRef}
@@ -126,7 +125,6 @@ export function LiquidTabIndicator({ index, count, backdrop, children }: { index
       {androidLens ? (
         <blur-view
           className='nav-indicator__optics'
-          main-thread:ref={opticalRef}
           blur-radius='0px'
           enable-auto-blur={false}
           blur-sampling={1}

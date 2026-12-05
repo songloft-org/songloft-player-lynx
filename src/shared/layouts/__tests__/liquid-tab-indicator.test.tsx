@@ -71,6 +71,7 @@ test('capture excludes the optical layer; live accessibility preferences remove 
     const light = selection.querySelector('#songloft-tab-light')!
     expect(light).not.toBeNull()
     expect(light.getAttribute('flatten')).toBe('false')
+    expect(light.classList.contains('nav-indicator__light--android')).toBe(true)
     expect(optics.getAttribute('android-capture-target')).toBe('songloft-tab-backdrop')
     expect(optics.getAttribute('blur-radius')).toBe('0px')
     expect(optics.getAttribute('enable-auto-blur')).toBe('false')

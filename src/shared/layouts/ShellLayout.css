@@ -425,6 +425,12 @@
   opacity: 0;
 }
 
+/* Android reads this view's alpha to drive its shader. The shader paints the
+   moving rim, so the reference view has no shadow to rasterize or composite. */
+.nav-indicator__light--android {
+  box-shadow: none;
+}
+
 .nav-indicator__optics {
   position: absolute;
   top: 0;

@@ -1,5 +1,9 @@
 # Lynx 客户端开发经验
 
+### 分段控件的滑块和选项需要同一个层叠上下文
+
+- Lynx `9ef8fe72` 修复 Web 滑块宽度后，Android 14 中控件和选项仍能量到尺寸，但标签没有绘制，也收不到点按。给外层控件显式设置 `z-index: 0`，再在 Android 原生页面点按每一档。Seen 1× (2026-12-05)。 [验证记录](docs/project/progress.md#lynx-android-material-tabs)
+
 ### 键盘离开下拉菜单时保留浏览器的 Tab 顺序
 
 - Chrome 121 中，Tab 已把焦点移到曲库搜索框，下拉菜单和点击遮罩仍在。由 Web 宿主通过返回栈关闭菜单，同时让浏览器处理 Tab 和 Shift+Tab 的焦点移动。Escape 仍关闭菜单并把焦点交还触发按钮。Seen 1× (2026-12-05)。 [验证记录](docs/project/progress.md#lynx-library-picker-and-queue)

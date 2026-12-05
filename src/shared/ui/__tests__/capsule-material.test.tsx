@@ -161,7 +161,7 @@ test('regular capsule has a single Flutter-reference tint and no independent mov
   const style = (r.container.firstElementChild as unknown as { style: Record<string, string> }).style
   expect(style.backgroundColor).toBe('rgba(255, 255, 255, 0.72)')
   expect(style.backgroundImage).toBe('none')
-  expect(style.boxShadow).toContain('inset 0 -2px 5px var(--material-ramp-bottom)')
+  expect(style.boxShadow).toContain('inset 0 -1px 0 var(--separator)')
   for (const file of ['shared/layouts/ShellLayout.tsx', 'features/player/widgets/MiniPlayer.tsx']) {
     expect(read(file)).not.toContain('glass-sheen-breathe')
   }
@@ -184,6 +184,8 @@ test.each(['light', 'dark'] as const)('Web capsule thickness is visible on a sol
   isWebPlatform.mockReturnValue(true)
   await changeAppTheme(theme, storage)
   const r = render(<Material />)
+  expect((r.container.firstElementChild as unknown as HTMLElement).style.boxShadow)
+    .toContain('inset 0 -2px 5px var(--material-ramp-bottom)')
   const fill = () =>
     (r.container.firstElementChild as unknown as { style: Record<string, string> }).style.backgroundColor
   const backdrop = theme === 'light' ? 255 : 0

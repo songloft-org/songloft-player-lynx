@@ -1,5 +1,21 @@
 # 进展与交接（PROGRESS）
 
+<a id="lynx-android-material-tabs"></a>
+
+## 2026-12-05 · Android 材质分段与底栏切换 / Android material selection and tab transitions
+
+基线为 Lynx `c29d3b23`。Android 14 模拟器复现材质选项空白。控件布局宽 326 px，选中滑块可见，带层级的选项却未正确绘制或命中。`9ef8fe72` 引入带层级的滑块轨道和选项，外层控件现在显式创建层叠上下文。通过实际触摸依次切换材质四档，重启后恢复「厚」。共用控件的音质选择也通过点按验证。
+
+The baseline is Lynx `c29d3b23`. On an Android 14 emulator the material control measured 326 px and drew its thumb, while its options failed to paint or receive taps. Commit `9ef8fe72` introduced the layered track and options. The control now establishes its own stacking context. Touch input selected all four material choices, and Thick persisted across a restart. Touch input also verified the shared audio-quality control.
+
+Android 动画边缘由原生透镜绘制，读取透明度的视图不再绘制第二层阴影，也不再发送原生透镜不使用的关键帧。胶囊固定边缘恢复为 Android 原先的一像素描边。同模拟器的两段浅色录屏中，`dumpsys gfxinfo` 的应用帧耗时中位数由 81 ms 降到 61 ms，软件渲染下仍存在明显掉帧。两段录屏均未复现报告的横线，Android 13 真机仍待验收。
+
+The native Android lens draws the moving rim. The view that drives its alpha no longer paints a second shadow, and the animation no longer sends keyframes to a lens that follows the painted pill in pre-draw. The stationary capsule restores Android's prior one-pixel rim. In two light-mode recordings on the same emulator, `dumpsys gfxinfo` reported a median app frame time of 81 ms on the baseline and 61 ms with the change. Software rendering still dropped frames. The reported line did not reproduce in either recording, and the Android 13 device check remains open.
+
+验证对象为本地源码差异 SHA-256 `e51e54af4e8a2bc98118046d34c5038de7555d59a49140a590d15422df0acdd8`。Android 14 使用 Lynx 4.2.0 Debug 宿主、arm64 转译和 swangle 软件渲染。替换 JS bundle 后重签的候选 APK SHA-256 为 `1f65d4706f60b193e67e7e9f400b959674f9d72de2b9a78b7a444bfa9b9faf42`。Docker Chrome 121 在 390 px 下点按四档，选中项与滑块位置一致，宽度均为 80.5 px。Linux x86_64 上生产双 bundle、`tsc -b`、4,081 项 Vitest 和 95 项发布契约通过。离线 Gradle 缺少 Android Gradle Plugin，联网重试停在依赖解析。设备验收使用已有宿主重新打包。Android 13 真机、iOS 和 HarmonyOS 未运行。
+
+The local source diff has SHA-256 `e51e54af4e8a2bc98118046d34c5038de7555d59a49140a590d15422df0acdd8`. Android 14 ran Lynx 4.2.0 in a Debug host with arm64 translation and swangle software rendering. The re-signed APK with the candidate JS bundle has SHA-256 `1f65d4706f60b193e67e7e9f400b959674f9d72de2b9a78b7a444bfa9b9faf42`. Docker Chrome 121 tapped all four choices at 390 px and measured the thumb aligned with each selected 80.5 px segment. On Linux x86_64 the production Lynx and Web builds, `tsc -b`, 4,081 Vitest checks, and 95 release checks passed. The offline Gradle cache lacked the Android Gradle Plugin and the online retry stalled in dependency resolution. Device checks used the existing host with the rebuilt bundle. Android 13 hardware, iOS, and HarmonyOS were not run.
+
 <a id="lynx-library-picker-and-queue"></a>
 
 ## 2026-12-05 · 手机曲库、系统偏好与桌面队列 / Mobile library, system preferences, and desktop queue

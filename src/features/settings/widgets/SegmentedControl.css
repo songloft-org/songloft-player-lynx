@@ -10,6 +10,9 @@
 
 .segmented {
   position: relative;
+  /* Keep the absolute thumb and tappable items in the same stacking context
+     inside native scroll views. */
+  z-index: 0;
   display: flex;
   flex-direction: row;
   background-color: var(--secondary-system-fill);

@@ -1,5 +1,7 @@
 import '../../../shims/router-env.js'
 import '@testing-library/jest-dom'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, expect, test, vi } from 'vitest'
 import { act, fireEvent, getQueriesForElement, render } from '@lynx-js/react/testing-library'
 
@@ -110,6 +112,13 @@ test('sizes the material indicator to one segment using a percentage width', asy
   const thumb = track?.querySelector<HTMLElement>('.segmented__indicator')
   expect(thumb?.style.width).toBe('25%')
   expect(thumb?.style.transform).toBe('translateX(200%)')
+})
+
+test('keeps the segmented thumb and options in a local stacking context', () => {
+  const css = readFileSync(resolve(__dirname, '../widgets/SegmentedControl.css'), 'utf8')
+  const control = /\.segmented\s*\{([^}]+)\}/.exec(css)?.[1]
+  expect(control).toMatch(/position:\s*relative\s*;/)
+  expect(control).toMatch(/z-index:\s*0\s*;/)
 })
 
 test('hosts the theme-pack card with its catalog entry row', async () => {

@@ -1,5 +1,9 @@
 # Handoff (2026-10-14)
 
+## 2026-12-05 · Android material selection and tab transitions
+
+An Android 14 emulator verified all four material labels, touch selection, and persistence after restart. The Android tab lens now supplies the animated rim without a second shadow. The reported line still needs verification on the original device. [Verification](../../project/progress.md#lynx-android-material-tabs)
+
 ## 2026-12-05 · Lynx interface preview
 
 The Web capsules retain four distinct tints with Increase Contrast, Reduce Transparency, or unavailable backdrop blur. Screenshot checks ran on an Android emulator. [Verification](../../project/progress.md#lynx-android-web-material-fallback)
