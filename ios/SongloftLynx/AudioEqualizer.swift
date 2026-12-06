@@ -90,16 +90,59 @@ final class AudioEqualizer {
         return (Float(left), Float(right))
       }
     }
+
+    struct Dynamics: Decodable, Equatable {
+      let thresholdDb: Float
+      let ratio: Float
+      let attackMs: Float
+      let releaseMs: Float
+      let makeupDb: Float
+
+      var valid: Bool {
+        (-40...0).contains(thresholdDb) && (1...20).contains(ratio) &&
+          (1...200).contains(attackMs) && (20...1000).contains(releaseMs) &&
+          (0...12).contains(makeupDb)
+      }
+    }
+
+    struct Texture: Decodable, Equatable {
+      let drive: Float
+      let mix: Float
+      let noise: Float
+      let highpassHz: Float
+
+      var valid: Bool {
+        (1...4).contains(drive) && (0...1).contains(mix) &&
+          (0...0.05).contains(noise) && (0...8000).contains(highpassHz)
+      }
+    }
+
+    struct Surround: Decodable, Equatable {
+      let delayMs: Float
+      let rearGain: Float
+      let lfeGain: Float
+
+      var valid: Bool {
+        (5...80).contains(delayMs) && (0...0.8).contains(rearGain) && (0...0.5).contains(lfeGain)
+      }
+    }
+
     let side: Float
     let dry: Float
     let taps: [Tap]
     let rotation: Rotation?
+    let dynamics: Dynamics?
+    let texture: Texture?
+    let surround: Surround?
 
     var valid: Bool {
       (1...1.5).contains(side) && (0...1).contains(dry) && taps.count <= 48 &&
         taps.allSatisfy { (1...1000).contains($0.milliseconds) && (-1...1).contains($0.gain) } &&
         (dry + taps.reduce(Float(0)) { $0 + abs($1.gain) }) * side <= 1.00001 &&
-        (rotation == nil || rotation!.valid)
+        (rotation == nil || rotation!.valid) &&
+        (dynamics == nil || dynamics!.valid) &&
+        (texture == nil || texture!.valid) &&
+        (surround == nil || surround!.valid)
     }
   }
 
@@ -183,6 +226,66 @@ final class AudioEqualizer {
     var left: [Float] = []
     var right: [Float] = []
 
+    private struct DynamicsState {
+      var envelope: Float = 0
+
+      mutating func process(_ value: Float, _ config: SpatialProfile.Dynamics, rate: Double) -> Float {
+        let level = abs(value)
+        let seconds = level > envelope ? config.attackMs : config.releaseMs
+        let coefficient = Float(1 - exp(-1 / (Double(seconds) / 1000 * rate)))
+        envelope += coefficient * (level - envelope)
+        let db = 20 * log10(max(envelope, 1e-5))
+        let reduction = max(0, db - config.thresholdDb) * (1 - 1 / config.ratio)
+        return value * pow(10, (config.makeupDb - reduction) / 20)
+      }
+    }
+
+    private struct TextureState {
+      private var seed: UInt64 = 123456789
+      private var hiss: Float = 0
+
+      mutating func process(_ value: Float, _ config: SpatialProfile.Texture) -> Float {
+        seed = seed &* 1664525 &+ 1013904223
+        let noise = Float(seed >> 8) / 16_777_215.0 - 1
+        hiss += (noise - hiss) * 0.18
+        return value * (1 - config.mix) + tanh(value * config.drive) * config.mix + hiss * config.noise
+      }
+
+      mutating func reset() {
+        seed = 123456789
+        hiss = 0
+      }
+    }
+
+    private struct DelayLine {
+      private var buffer: [Float]
+      private var cursor = 0
+
+      init(_ size: Int) { buffer = [Float](repeating: 0, count: max(1, size)) }
+
+      mutating func write(_ value: Float, delayMs: Float, rate: Double) -> Float {
+        let past = buffer[cursor]
+        buffer[cursor] = value
+        cursor = (cursor + 1) % buffer.count
+        guard buffer.count > 1 else { return past }
+        let offset = min(max(Int((Double(delayMs) * rate / 1000).rounded()), 1), buffer.count - 1)
+        return buffer[(cursor - offset + buffer.count) % buffer.count]
+      }
+
+      mutating func reset() {
+        buffer = [Float](repeating: 0, count: buffer.count)
+        cursor = 0
+      }
+    }
+
+    private var dynamicsLeft = DynamicsState()
+    private var dynamicsRight = DynamicsState()
+    private var textureLeft = TextureState()
+    private var textureRight = TextureState()
+    private var surroundLeft = DelayLine(1)
+    private var surroundRight = DelayLine(1)
+    private var lfe: Float = 0
+
     func prepare(_ format: AudioStreamBasicDescription, maxFrames: CMItemCount) {
       unprepare()
       let channelCount = Int(format.mChannelsPerFrame)
@@ -200,7 +303,9 @@ final class AudioEqualizer {
       prepareEqualizer(maxFrames: AVAudioFrameCount(maxFrames))
       // bit 2: reverb (mono), bit 4: width, bit 16: stereo rotation.
       // bit 1: EQ presets, bit 8: custom EQ bands (native accepts arbitrary gains).
-      var spatial = channels == 2 ? 6 | 16 : 2
+      // bit 32: dynamics, bit 64: texture, bit 128: virtual surround (stereo only).
+      var spatial = channels == 2 ? 6 | 16 | 128 : 2
+      spatial |= 32 | 64
       if equalizer != nil { spatial |= 1 | 8 }
       owner?.setTapCapabilities(spatial, context: self)
     }
@@ -218,6 +323,7 @@ final class AudioEqualizer {
       profile = nil
       cursor = 0
       writtenFrames = 0
+      resetDynamics()
     }
 
     private func prepareEqualizer(maxFrames: AVAudioFrameCount) {
@@ -265,9 +371,21 @@ final class AudioEqualizer {
       }
     }
 
+    private func resetDynamics() {
+      dynamicsLeft = DynamicsState()
+      dynamicsRight = DynamicsState()
+      textureLeft.reset()
+      textureRight.reset()
+      let size = max(1, Int(rate / 4))
+      surroundLeft = DelayLine(size)
+      surroundRight = DelayLine(size)
+      lfe = 0
+    }
+
     func resetHistory() {
       writtenFrames = 0
       cursor = 0
+      resetDynamics()
       if let unit = equalizer?.audioUnit { AudioUnitReset(unit, kAudioUnitScope_Global, 0) }
     }
 
@@ -309,6 +427,7 @@ final class AudioEqualizer {
       cursor = 0
       rotationPhase = 0
       rotationStep = rate > 0 ? Double(next?.rotation?.rateHz ?? 0) / rate : 0
+      resetDynamics()
       if let next {
         for i in next.taps.indices {
           offsets[i] = Int((next.taps[i].milliseconds * rate / 1000).rounded())
@@ -328,29 +447,47 @@ final class AudioEqualizer {
       if planar && channels == 2 && second == nil { return }
       let stride = planar ? 1 : channels
       renderEqualizer(first, second, stride: stride, frames: frames)
-      guard let config = profile, channels == 2 || !config.taps.isEmpty else { return }
-      let rotation = channels == 2 ? config.rotation : nil
+      let stereo = channels == 2
+      guard let config = profile, stereo || !config.taps.isEmpty ||
+        config.dynamics != nil || config.texture != nil else { return }
+      let rotation = stereo ? config.rotation : nil
+      let surround = stereo ? config.surround : nil
       for frame in 0..<frames {
         let index = frame * stride
         let l = first[index]
-        let r = channels == 1 ? l : second?[frame] ?? first[index + 1]
+        let r = stereo ? second?[frame] ?? first[index + 1] : l
         let mid = (l + r) * 0.5
         let side = (l - r) * (config.side * 0.5)
-        let processedL = convolve(mid + side, history: &left, config: config)
-        if channels == 2 {
-          let processedR = convolve(mid - side, history: &right, config: config)
-          if let rotation {
-            let (gl, gr) = rotation.gains(rotationPhase)
-            first[index] = processedL * gl
-            let sample = processedR * gr
-            if let second { second[frame] = sample } else { first[index + 1] = sample }
-            rotationPhase = (rotationPhase + rotationStep).truncatingRemainder(dividingBy: 1)
-          } else {
-            first[index] = processedL
-            if let second { second[frame] = processedR } else { first[index + 1] = processedR }
-          }
-        } else {
-          first[index] = processedL
+        var outL = convolve(mid + side, history: &left, config: config)
+        var outR = stereo ? convolve(mid - side, history: &right, config: config) : outL
+
+        if let surround {
+          let centre = (outL + outR) * 0.5
+          let width = (outL - outR) * 0.5
+          lfe += (centre - lfe) * 0.06
+          let rearL = surroundLeft.write(width * surround.rearGain, delayMs: surround.delayMs, rate: rate)
+          let rearR = surroundRight.write(-width * surround.rearGain,
+                                          delayMs: surround.delayMs * 1.27, rate: rate)
+          outL += rearR + lfe * surround.lfeGain
+          outR += rearL + lfe * surround.lfeGain
+        }
+        if let dynamics = config.dynamics {
+          outL = dynamicsLeft.process(outL, dynamics, rate: rate)
+          if stereo { outR = dynamicsRight.process(outR, dynamics, rate: rate) }
+        }
+        if let texture = config.texture {
+          outL = textureLeft.process(outL, texture)
+          if stereo { outR = textureRight.process(outR, texture) }
+        }
+        if let rotation {
+          let (gl, gr) = rotation.gains(rotationPhase)
+          outL *= gl
+          outR *= gr
+          rotationPhase = (rotationPhase + rotationStep).truncatingRemainder(dividingBy: 1)
+        }
+        first[index] = outL
+        if stereo {
+          if let second { second[frame] = outR } else { first[index + 1] = outR }
         }
         cursor = (cursor + 1) % capacity
         writtenFrames = min(writtenFrames + 1, capacity)

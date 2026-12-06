@@ -4,8 +4,10 @@ import {
   EQ_BAND_COUNT, EQ_GAIN_MAX, EQ_GAIN_MIN, EQ_PRESET_NAMES, EQ_PRESETS, type EqPresetName,
 } from '../domain/eq-presets.js'
 import {
-  REVERB_PRESETS, STEREO_WIDTH_PRESETS, rotationValid, spatialProfile,
-  type ReverbPreset, type RotationConfig, type StereoWidthPreset,
+  DYNAMICS_PRESETS, REVERB_PRESETS, STEREO_WIDTH_PRESETS, SURROUND_PRESETS,
+  TEXTURE_PRESETS, rotationValid, spatialProfile,
+  type DynamicsPreset, type ReverbPreset, type RotationConfig,
+  type StereoWidthPreset, type SurroundPreset, type TexturePreset,
 } from '../domain/plugin-spatial-effects.js'
 import { EQ_CENTER_FREQS } from '../../../native/audio-types.js'
 
@@ -21,6 +23,9 @@ interface AudioEffects {
   reverb?: { preset: ReverbPreset }
   stereoWidth?: { preset: StereoWidthPreset }
   rotation?: RotationConfig
+  dynamics?: { preset: DynamicsPreset }
+  texture?: { preset: TexturePreset }
+  surround?: { preset: SurroundPreset }
 }
 
 interface PlaybackSession {
@@ -108,6 +113,9 @@ async function availableEffects(audio: ReturnType<typeof playbackAdapter>) {
     ...(mask & 2 ? { reverb: { presets: [...REVERB_PRESETS] } } : {}),
     ...(mask & 4 ? { stereoWidth: { presets: [...STEREO_WIDTH_PRESETS] } } : {}),
     ...(mask & 16 ? { rotation: { rate: [0.05, 2], depth: [0, 1] } } : {}),
+    ...(mask & 32 ? { dynamics: { presets: [...DYNAMICS_PRESETS] } } : {}),
+    ...(mask & 64 ? { texture: { presets: [...TEXTURE_PRESETS] } } : {}),
+    ...(mask & 128 ? { surround: { presets: [...SURROUND_PRESETS] } } : {}),
   }
 }
 
@@ -139,7 +147,10 @@ function parseEffects(value: unknown): AudioEffects | null {
     }
     const presets: readonly string[] | undefined = key === 'equalizer' ? EQ_PRESET_NAMES
       : key === 'reverb' ? REVERB_PRESETS
-      : key === 'stereoWidth' ? STEREO_WIDTH_PRESETS : undefined
+      : key === 'stereoWidth' ? STEREO_WIDTH_PRESETS
+      : key === 'dynamics' ? DYNAMICS_PRESETS
+      : key === 'texture' ? TEXTURE_PRESETS
+      : key === 'surround' ? SURROUND_PRESETS : undefined
     if (!presets) throw new Error('unsupported audio effect')
     if (key === 'equalizer' && effect && typeof effect === 'object' &&
         Object.keys(effect).length === 1 && Array.isArray((effect as { bands?: unknown }).bands)) {
@@ -217,11 +228,15 @@ function nativeProfile(effects: AudioEffects | null, userEqBands?: readonly numb
   const reverb = effects.reverb?.preset
   const width = effects.stereoWidth?.preset
   const rotation = effects.rotation
+  const dynamics = effects.dynamics?.preset
+  const texture = effects.texture?.preset
+  const surround = effects.surround?.preset
   const gains = customBands ?? (preset ? EQ_PRESETS[preset] : null)
+  const spatialNeeded = Boolean(reverb || width || rotation || dynamics || texture || surround)
   return JSON.stringify({
     gains,
     frequencies: EQ_CENTER_FREQS,
-    spatial: reverb || width || rotation
-      ? spatialProfile(reverb, width, gains ?? userEqBands, rotation) : null,
+    spatial: spatialNeeded
+      ? spatialProfile(reverb, width, gains ?? userEqBands, rotation, dynamics, texture, surround) : null,
   })
 }

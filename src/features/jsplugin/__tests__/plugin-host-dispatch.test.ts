@@ -472,3 +472,52 @@ test('plugin can apply time-varying stereo rotation and it is rejected without t
     vi.unstubAllGlobals()
   }
 })
+
+test('plugin can apply dynamics, texture and virtual surround as one native profile', async () => {
+  let mask = 255
+  const write = vi.fn((_: string, reply: (ok: boolean) => void) => reply(true))
+  vi.stubGlobal('NativeModules', { SongloftAudio: {
+    getPluginAudioEffects: (reply: (m: number) => void) => reply(mask),
+    setPluginAudioEffects: write,
+  } })
+  const ownedCall = (method: string, params?: Record<string, unknown>) =>
+    handlePluginHostCall({ ns: 'player', method, params }, {
+      ...ctx, pluginEntryPath: 'full-dsp', isPluginActive: () => true,
+    })
+  try {
+    await ownedCall('setQueue', { ids: [1, 2] })
+    const { data } = await ownedCall('getAudioEffects')
+    expect(data).toMatchObject({ supported: {
+      dynamics: { presets: ['light', 'medium', 'heavy'] },
+      texture: { presets: ['vinyl', 'tube', 'tape'] },
+      surround: { presets: ['virtual51', 'cinema'] },
+    } })
+    const { playbackId } = data as { playbackId: string }
+    const effects = {
+      dynamics: { preset: 'medium' },
+      texture: { preset: 'vinyl' },
+      surround: { preset: 'virtual51' },
+    }
+    expect(await ownedCall('applyAudioEffects', { playbackId, effects })).toEqual({ ok: true, data: effects })
+    const profile = JSON.parse(write.mock.calls[0][0])
+    expect(profile.spatial.dynamics).toMatchObject({ thresholdDb: -18, ratio: 4 })
+    expect(profile.spatial.texture).toMatchObject({ drive: 1.1, noise: 0.012 })
+    expect(profile.spatial.surround).toMatchObject({ delayMs: 23, rearGain: 0.32 })
+
+    for (const bad of [
+      { dynamics: { preset: 'extreme' } },
+      { texture: { preset: 'cassette' } },
+      { surround: { preset: 'surround71' } },
+    ]) {
+      expect(await ownedCall('applyAudioEffects', { playbackId, effects: bad }))
+        .toMatchObject({ ok: false })
+    }
+    expect(write).toHaveBeenCalledTimes(1)
+
+    mask = 7
+    expect(await ownedCall('applyAudioEffects', { playbackId, effects })).toMatchObject({ ok: false })
+  } finally {
+    usePlayerStore.getState().clearPlaylist()
+    vi.unstubAllGlobals()
+  }
+})

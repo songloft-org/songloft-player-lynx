@@ -296,11 +296,13 @@ object SongloftAudioEngine {
 
     fun pluginAudioEffects(): Int {
         // bit 1: EQ presets; bit 8: custom EQ bands (the native profile has
-        // always accepted arbitrary gains); bit 16: stereo rotation.
+        // always accepted arbitrary gains); bit 16: stereo rotation;
+        // bit 32: dynamics; bit 64: texture; bit 128: virtual surround.
         val eq = if (pluginEqualizerAvailable()) 1 or 8 else 0
+        val mono = 2 or 32 or 64
         return eq or when (spatialProcessor.channels) {
-            1 -> 2
-            2 -> 6 or 16
+            1 -> mono
+            2 -> mono or 4 or 16 or 128
             else -> 0
         }
     }
@@ -310,7 +312,8 @@ object SongloftAudioEngine {
         val equalizer = if (config.isNull("gains")) null else PluginEqualizerProfile.parse(raw)
         val spatial = config.optJSONObject("spatial")?.let(PluginSpatialProfile::parse)
         val channels = spatialProcessor.channels
-        if (spatial != null && (channels == 0 || spatial.side != 1f && channels != 2)) return false
+        if (spatial != null && (channels == 0 || spatial.side != 1f && channels != 2 ||
+            spatial.surround != null && channels != 2)) return false
         if (equalizer != null || pluginEqualizerProfile != null) {
             if (!setPluginEqualizer(equalizer)) return false
         }

@@ -70,6 +70,36 @@ class PluginSpatialProcessorTest {
         assert(runCatching { PluginSpatialProfile.parse(org.json.JSONObject(deep)) }.isFailure)
     }
 
+    @Test
+    fun parsesAndProcessesDynamicsTextureAndSurround() {
+        val raw = """
+            {"side":1.0,"dry":1.0,"taps":[],
+             "dynamics":{"thresholdDb":-18.0,"ratio":4.0,"attackMs":10.0,"releaseMs":160.0,"makeupDb":2.0},
+             "texture":{"drive":1.5,"mix":0.3,"noise":0.01,"highpassHz":1200.0},
+             "surround":{"delayMs":23.0,"rearGain":0.32,"lfeGain":0.18}}
+        """.trimIndent()
+        val profile = PluginSpatialProfile.parse(org.json.JSONObject(raw))
+        assert(profile.dynamics != null && profile.texture != null && profile.surround != null)
+
+        val processor = PluginSpatialProcessor()
+        processor.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        processor.profile = PluginSpatialProfile(
+            1f, 0.25f, emptyList(), null, profile.dynamics, profile.texture, profile.surround,
+        )
+        processor.queueInput(stereoFrames(200, 16000, 16000))
+        val output = processor.output
+        var changed = false
+        while (output.remaining() >= 4) {
+            if (output.short.toInt() != 4000) changed = true
+            output.short
+        }
+        assert(changed) { "full DSP profile should modify the PCM stream" }
+
+        val bad = raw.replace("\"ratio\":4.0", "\"ratio\":99.0")
+        assert(runCatching { PluginSpatialProfile.parse(org.json.JSONObject(bad)) }.isFailure)
+    }
+
     private fun stereoFrame(left: Int, right: Int): ByteBuffer =
         stereoFrames(1, left, right)
 

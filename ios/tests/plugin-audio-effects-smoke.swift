@@ -36,10 +36,21 @@ struct PluginAudioEffectsSmoke {
     try require(equalizer.setPluginAudioEffects(rotating, available: 23), "Rotation profile was rejected")
     let rotated = try await peak(bassTone, through: equalizer)
 
+    let full = """
+      {"gains":null,"spatial":{"side":1.0,"dry":0.22,"taps":[],
+       "dynamics":{"thresholdDb":-18.0,"ratio":4.0,"attackMs":10.0,"releaseMs":160.0,"makeupDb":2.0},
+       "texture":{"drive":1.5,"mix":0.3,"noise":0.01,"highpassHz":1200.0},
+       "surround":{"delayMs":23.0,"rearGain":0.32,"lfeGain":0.18}}}
+      """
+    try require(equalizer.setPluginAudioEffects(full, available: 255), "Full DSP profile was rejected")
+    let fullDsp = try await peak(bassTone, through: equalizer)
+    try require(fullDsp > 0 && fullDsp < 1.2, "Full DSP output was silent or overloaded")
+
     try require(equalizer.setPluginAudioEffects("", available: 0), "Clear failed after the tap was released")
     let restored = try await peak(eqTone, through: equalizer)
     try require(abs(restored - boosted) < 0.002, "Clear did not restore user EQ")
-    print("AVAudioMix peak amplitudes. Flat:", flat, "EQ:", boosted, "combined:", processed, "rotated:", rotated, "restored:", restored)
+    print("AVAudioMix peak amplitudes. Flat:", flat, "EQ:", boosted, "combined:", processed,
+          "rotated:", rotated, "full:", fullDsp, "restored:", restored)
   }
 
   private static func writeTone(to url: URL, frequency: Double, peak: Float) throws {

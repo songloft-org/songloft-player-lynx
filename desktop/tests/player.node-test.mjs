@@ -134,6 +134,39 @@ test('plugin rotation adds a time-varying equal-power pan filter', async (t) => 
   assert.equal(pending, '')
 })
 
+test('plugin dynamics, texture and surround append real audio filters', async (t) => {
+  let pending = ''
+  const player = new DesktopPlayer({
+    native: { player(method, ...args) {
+      if (method === 'status') return { filterReply: 1 }
+      if (method === 'setAudioFilters') { pending = args[0]; return 1 }
+    } },
+    network: { options: { insecureTls: false, proxy: null } },
+  })
+  t.after(() => player.close())
+  const spatial = {
+    side: 1,
+    dry: 0.22,
+    taps: [],
+    dynamics: { thresholdDb: -18, ratio: 4, attackMs: 10, releaseMs: 160, makeupDb: 2 },
+    texture: { drive: 1.1, mix: 0.18, noise: 0.012, highpassHz: 1800 },
+    surround: { delayMs: 23, rearGain: 0.32, lfeGain: 0.18 },
+  }
+  await player.command({ method: 'pluginAudioEffects', value: JSON.stringify({ gains: null, spatial }) })
+  assert.match(pending, /acompressor=threshold=-18dB:ratio=4/)
+  assert.match(pending, /aecho=0\.8:0\.18:18:0\.12/)
+  assert.match(pending, /aecho=0\.8:0\.320:23:0\.224/)
+  assert.match(pending, /pan=stereo\|c0=c0\+0\.180\*c1/)
+  assert.match(pending, /alimiter=limit=0\.95/)
+
+  pending = ''
+  const invalid = { ...spatial, surround: { delayMs: 900, rearGain: 0.32, lfeGain: 0.18 } }
+  await assert.rejects(player.command({
+    method: 'pluginAudioEffects', value: JSON.stringify({ gains: null, spatial: invalid }),
+  }), /Invalid plugin spatial profile/)
+  assert.equal(pending, '')
+})
+
 test('host EQ edits wait for an in-flight plugin filter write', async (t) => {
   let request = 0
   let reply = 0

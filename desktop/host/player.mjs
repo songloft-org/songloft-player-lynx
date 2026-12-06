@@ -146,7 +146,7 @@ export class DesktopPlayer extends EventEmitter {
         this.native.player('set', 'speed', String(finite(value, 0.5, 3)))
         break
       case 'pluginAudioEffectsAvailable':
-        return 31 // EQ(1) + custom bands(8) + reverb(2) + width(4) + rotation(16)
+        return 255 // EQ(1) + bands(8) + reverb(2) + width(4) + rotation(16) + dynamics(32) + texture(64) + surround(128)
       case 'pluginEqualizerAvailable':
         return true
       case 'pluginAudioEffects':
