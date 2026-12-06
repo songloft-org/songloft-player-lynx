@@ -22,12 +22,47 @@ async function host(t, options = {}) {
   const player = {
     state: 'idle', currentTime: 0, duration: 42000,
     on: (name, callback) => mediaCallbacks.set(name, callback),
-    reset: async () => { player.state = 'idle'; mediaCallbacks.get('stateChange')?.('idle') },
-    prepare: async () => { player.state = 'prepared'; mediaCallbacks.get('stateChange')?.('prepared') },
-    play: async () => { calls.media.push(['play']); player.state = 'playing'; mediaCallbacks.get('stateChange')?.('playing') },
-    pause: async () => { calls.media.push(['pause']); player.state = 'paused'; mediaCallbacks.get('stateChange')?.('paused') },
-    stop: async () => { calls.media.push(['stop']); player.state = 'stopped'; mediaCallbacks.get('stateChange')?.('stopped') },
-    seek: time => { calls.media.push(['seek', time]); player.currentTime = time; mediaCallbacks.get('seekDone')?.(time) },
+    reset: async () => {
+      await options.beforeReset?.()
+      player.state = 'idle'
+      player.currentTime = 0
+      mediaCallbacks.get('stateChange')?.('idle')
+    },
+    prepare: async () => {
+      if (options.beforePrepare) await options.beforePrepare(player.url)
+      assert.equal(player.state, 'initialized', 'prepare cancelled by reset')
+      player.state = 'prepared'
+      mediaCallbacks.get('stateChange')?.('prepared')
+    },
+    play: async () => {
+      calls.media.push(['play', player.url])
+      assert.ok(['prepared', 'paused', 'completed'].includes(player.state), `play in ${player.state}`)
+      if (options.beforePlay) await options.beforePlay(player.url)
+      player.state = 'playing'
+      mediaCallbacks.get('stateChange')?.('playing')
+    },
+    pause: async () => {
+      calls.media.push(['pause'])
+      assert.ok(['playing', 'paused'].includes(player.state), `pause in ${player.state}`)
+      player.state = 'paused'
+      mediaCallbacks.get('stateChange')?.('paused')
+    },
+    stop: async () => {
+      calls.media.push(['stop'])
+      if (options.beforeStop) await options.beforeStop()
+      assert.ok(['prepared', 'playing', 'paused', 'completed', 'stopped'].includes(player.state), `stop in ${player.state}`)
+      player.state = 'stopped'
+      mediaCallbacks.get('stateChange')?.('stopped')
+    },
+    seek: time => {
+      calls.media.push(['seek', time, player.url])
+      const finish = () => {
+        player.currentTime = time
+        mediaCallbacks.get('seekDone')?.(time)
+      }
+      if (options.beforeSeekDone) options.beforeSeekDone(time).then(finish)
+      else finish()
+    },
     setSpeed: speed => calls.media.push(['speed', speed]),
     setVolume: volume => calls.media.push(['volume', volume]), release: async () => {},
   }
@@ -37,6 +72,8 @@ async function host(t, options = {}) {
       PlaybackSpeed: { SPEED_FORWARD_0_75_X: .75, SPEED_FORWARD_1_00_X: 1, SPEED_FORWARD_1_25_X: 1.25,
         SPEED_FORWARD_1_75_X: 1.75, SPEED_FORWARD_2_00_X: 2 } },
     LocalAudioSource: class { assign(_player, url) {
+      player.url = url
+      player.state = 'initialized'
       calls.media.push(['load', url]); queueMicrotask(() => mediaCallbacks.get('stateChange')?.('initialized'))
     } close() {} },
     BackgroundTaskManager: class { startBackgroundTask() {} stopBackgroundTask() {} },
@@ -72,6 +109,213 @@ async function track(h, id) {
   await tick()
 }
 
+test('HarmonyOS starts the next source when play arrives before or during reset', async t => {
+  for (const duringReset of [false, true]) {
+    await t.test(duringReset ? 'during reset' : 'immediately after load', async t => {
+      let resetGate, finishReset
+      const h = await host(t, { beforeReset: () => resetGate })
+      await track(h, 1)
+      h.module.play()
+      await tick()
+      h.player.state = 'completed'
+      h.mediaCallbacks.get('stateChange')('completed')
+      assert.ok(h.calls.events.some(e => e.params[0].state === 'completed' && e.params[0].sourceId === '1'))
+
+      resetGate = new Promise(done => { finishReset = done })
+      h.module.load('https://song/2', { sourceId: '2', autoplay: false })
+      if (duringReset) await tick()
+      h.module.play()
+      await tick()
+      finishReset()
+      await tick()
+
+      assert.deepEqual(h.calls.media.filter(([command]) => command === 'play'),
+        [['play', 'https://song/1'], ['play', 'https://song/2']])
+      assert.ok(h.calls.events.some(e => e.params[0].state === 'playing' && e.params[0].sourceId === '2'))
+      assert.ok(h.calls.events.some(e => e.name === 'SongloftAudio.sourceReady' && e.params[0].sourceId === '2'))
+      assert.ok(!h.calls.events.some(e => e.name === 'SongloftAudio.error'))
+    })
+  }
+})
+
+test('HarmonyOS keeps a pause during reset through the new source’s initial seek', async t => {
+  let resetGate, finishReset
+  const h = await host(t, { beforeReset: () => resetGate })
+  await track(h, 1)
+  h.module.play()
+  await tick()
+
+  resetGate = new Promise(done => { finishReset = done })
+  h.module.load('https://song/2', { sourceId: '2', initialPositionMs: 1200, autoplay: true })
+  await tick()
+  h.module.pause()
+  await tick()
+  finishReset()
+  await tick()
+
+  assert.deepEqual(h.calls.media.filter(([command]) => command === 'play' || command === 'pause'),
+    [['play', 'https://song/1']])
+  assert.equal(h.player.state, 'prepared')
+  const ready = h.calls.events.find(e => e.name === 'SongloftAudio.sourceReady' && e.params[0].sourceId === '2')
+  assert.equal(ready?.params[0].positionMs, 1200)
+  h.module.play()
+  await tick()
+  assert.equal(h.player.state, 'playing')
+})
+
+test('HarmonyOS retains play requested before the audio module initializes', async t => {
+  let finishCreation
+  const h = await host(t, { creation: new Promise(done => { finishCreation = done }) })
+  h.module.load('https://song/1', { sourceId: '1', autoplay: false })
+  h.module.play()
+  finishCreation()
+  await tick()
+  assert.deepEqual(h.calls.media.filter(([command]) => command === 'play'), [['play', 'https://song/1']])
+  assert.ok(h.calls.events.some(e => e.params[0].state === 'playing' && e.params[0].sourceId === '1'))
+})
+
+test('HarmonyOS stop invalidates queued load and play commands', async t => {
+  const h = await host(t)
+  await track(h, 1)
+
+  h.module.load('https://song/2', { sourceId: '2', autoplay: false })
+  h.module.play()
+  h.module.stop()
+  await tick()
+
+  assert.deepEqual(h.calls.media.filter(([command]) => command === 'load' || command === 'play'),
+    [['load', 'https://song/1']])
+  assert.equal(h.player.state, 'stopped')
+})
+
+test('HarmonyOS applies a pause made while native play is still starting', async t => {
+  let finishPlay
+  const playGate = new Promise(done => { finishPlay = done })
+  const h = await host(t, { beforePlay: () => playGate })
+  h.module.load('https://song/1', { sourceId: '1', autoplay: false })
+  h.module.play()
+  await tick()
+  assert.equal(h.player.state, 'prepared')
+  assert.deepEqual(h.calls.media.filter(([command]) => command === 'play'), [['play', 'https://song/1']])
+  h.module.pause()
+  await tick()
+  finishPlay()
+  await tick()
+
+  assert.equal(h.player.state, 'paused')
+  assert.equal(h.calls.states.at(-1)?.state, 3)
+  const events = h.calls.events.filter(e => e.params[0].sourceId === '1')
+  assert.ok(!events.some(e => e.name === 'SongloftAudio.error'))
+  const readyIndex = events.findIndex(e => e.name === 'SongloftAudio.sourceReady')
+  const pausedIndex = events.findIndex(e => e.params[0].state === 'paused')
+  assert.ok(pausedIndex >= 0 && readyIndex > pausedIndex)
+})
+
+test('HarmonyOS stop during an in-flight reset publishes idle without stopping an idle player', async t => {
+  let resetGate, finishReset
+  const h = await host(t, { beforeReset: () => resetGate, beforeStop: () => resetGate })
+  await track(h, 1)
+  h.module.play()
+  await tick()
+  assert.equal(h.calls.states.at(-1)?.state, 2)
+  resetGate = new Promise(done => { finishReset = done })
+  h.module.load('https://song/2', { sourceId: '2', autoplay: true })
+  await tick()
+  h.module.stop()
+  await tick()
+  finishReset()
+  await tick()
+
+  assert.equal(h.player.state, 'idle')
+  assert.equal(h.calls.states.at(-1)?.state, 10)
+  assert.ok(h.calls.events.some(e => e.params[0].state === 'idle' && e.params[0].sourceId === '2'))
+  assert.deepEqual(h.calls.media.filter(([command]) => command === 'load'), [['load', 'https://song/1']])
+  assert.ok(!h.calls.media.some(([command]) => command === 'stop'))
+})
+
+test('HarmonyOS stop cancels native preparation before a later source starts', async t => {
+  let finishPrepare
+  const prepareGate = new Promise(done => { finishPrepare = done })
+  const h = await host(t, { beforePrepare: url => url.endsWith('/1') ? prepareGate : Promise.resolve() })
+  h.module.load('https://song/1', { sourceId: '1', autoplay: true })
+  await tick()
+  assert.equal(h.player.state, 'initialized')
+  h.module.stop()
+  await tick()
+  assert.equal(h.player.state, 'idle')
+  finishPrepare()
+  await tick()
+
+  h.module.load('https://song/2', { sourceId: '2', autoplay: true })
+  await tick()
+  assert.deepEqual(h.calls.media.filter(([command]) => command === 'play'), [['play', 'https://song/2']])
+  assert.ok(!h.calls.events.some(e => e.name === 'SongloftAudio.error'))
+})
+
+test('HarmonyOS applies load, seek and play in order across a delayed reset', async t => {
+  let resetGate, finishReset
+  const h = await host(t, { beforeReset: () => resetGate })
+  await track(h, 1)
+  h.module.play()
+  await tick()
+  resetGate = new Promise(done => { finishReset = done })
+  h.module.load('https://song/2', { sourceId: '2', autoplay: false })
+  h.module.seek(12000)
+  h.module.play()
+  await tick()
+  finishReset()
+  await tick()
+
+  assert.deepEqual(h.calls.media.filter(([command]) => command === 'seek' || command === 'play'),
+    [['play', 'https://song/1'], ['seek', 12000, 'https://song/2'], ['play', 'https://song/2']])
+  const ready = h.calls.events.find(e => e.name === 'SongloftAudio.sourceReady' && e.params[0].sourceId === '2')
+  assert.equal(ready?.params[0].positionMs, 12000)
+})
+
+test('HarmonyOS starts at the latest position when another seek arrives during the initial seek', async t => {
+  let finishFirstSeek
+  const firstSeekGate = new Promise(done => { finishFirstSeek = done })
+  const h = await host(t, { beforeSeekDone: time => time === 12000 ? firstSeekGate : Promise.resolve() })
+  h.module.load('https://song/1', { sourceId: '1', initialPositionMs: 12000, autoplay: true })
+  await tick()
+  h.module.seek(23000)
+  h.module.seek(0)
+  await tick()
+  assert.deepEqual(h.calls.media.filter(([command]) => command === 'seek'), [['seek', 12000, 'https://song/1']])
+  finishFirstSeek()
+  await tick()
+
+  assert.deepEqual(h.calls.media.filter(([command]) => command === 'seek' || command === 'play'),
+    [['seek', 12000, 'https://song/1'], ['seek', 0, 'https://song/1'], ['play', 'https://song/1']])
+  const ready = h.calls.events.find(e => e.name === 'SongloftAudio.sourceReady' && e.params[0].sourceId === '1')
+  assert.equal(ready?.params[0].positionMs, 0)
+})
+
+test('HarmonyOS legacy load still starts at its requested position without a tagged event', async t => {
+  const h = await host(t)
+  h.module.load('https://song/1', { initialPositionMs: 12000 })
+  await tick()
+  assert.equal(h.player.state, 'playing')
+  assert.equal(h.player.currentTime, 12000)
+  assert.ok(!h.calls.events.some(e => e.name === 'SongloftAudio.sourceReady'))
+  assert.ok(!h.calls.media.some(([command]) => command === 'speed' || command === 'volume'))
+})
+
+test('HarmonyOS ignores old preparation while a new reset is queued', async t => {
+  const h = await host(t)
+  await track(h, 1)
+  h.calls.events.length = 0
+
+  const loaded = h.engine.load('https://song/2', 0, true, '2')
+  h.mediaCallbacks.get('stateChange')('prepared')
+  await loaded
+  await tick()
+
+  assert.deepEqual(h.calls.media.filter(([command]) => command === 'play'), [['play', 'https://song/2']])
+  const ready = h.calls.events.filter(e => e.name === 'SongloftAudio.sourceReady')
+  assert.deepEqual(ready.map(e => e.params[0].sourceId), ['2'])
+})
+
 test('HarmonyOS real source preserves metadata, toggles lyric slots and clears on switch/stop', async t => {
   const h = await host(t)
   h.module.setQueue([item(1, 'https://song/1'), item(2, 'https://song/2')], 0)
@@ -86,6 +330,7 @@ test('HarmonyOS real source preserves metadata, toggles lyric slots and clears o
   assert.equal(h.calls.metadata.at(-1).title, '歌曲 1'); assert.equal(h.calls.metadata.at(-1).subtitle, '')
   h.module.updateNotificationLyric('旧歌词', true); await track(h, 2)
   assert.equal(h.calls.metadata.at(-1).title, '歌曲 2'); assert.equal(h.calls.metadata.at(-1).subtitle, '')
+  h.module.play(); await tick()
   h.module.updateNotificationLyric('暂停保留', true); h.module.pause(); await tick()
   assert.equal(h.calls.metadata.at(-1).title, '暂停保留'); assert.equal(h.calls.states.at(-1).state, 3)
   h.module.stop(); await tick()

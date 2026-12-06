@@ -1,5 +1,13 @@
 # 工作交接（2026-10-14）
 
+## 2026-12-06 · Lynx #29 鸿蒙播放控制复核
+
+受控回归已覆盖起播中暂停、重置中停止后媒体卡更新、恢复位置和准备取消。HAP 构建由 `main` 的 CI 验证，Pura 70 Pro 真机复测待完成。 [验证记录](progress.md#lynx-29-harmony-transport-followup)
+
+## 2026-12-05 · Lynx #29 鸿蒙自动续播
+
+鸿蒙播放器现在保留换源期间收到的播放和暂停命令。受控回归确认第二首收到 `playing` 和 `sourceReady`。 [验证记录](progress.md#lynx-29-harmony-auto-advance)
+
 ## 2026-12-05 · Android 材质与底栏切换
 
 Android 14 模拟器已验证材质四档显示、实际切换和重启保留。底栏去掉了 Android 透镜上的重复阴影。原设备的横线仍待真机复测。 [验证记录](progress.md#lynx-android-material-tabs)

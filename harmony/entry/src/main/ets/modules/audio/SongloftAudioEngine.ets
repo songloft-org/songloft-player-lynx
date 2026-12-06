@@ -28,15 +28,16 @@ export enum VideoTrackState {
  * Design mirrors Android's SongloftAudioEngine (ExoPlayer wrapper):
  * - One player instance shared across playback and video surface
  * - Events forwarded to registered callbacks
- * - Volume/speed/seek are immediate imperative calls
+ * - Playback commands follow the active source and its preparation state
  */
 export class SongloftAudioEngine {
   private loadGeneration: number = 0
-  private loadSerial: Promise<void> = Promise.resolve()
-  private resetting: boolean = false
+  private assignedGeneration: number = 0
+  private sourceSerial: Promise<void> = Promise.resolve()
   private sourceId: string = ''
-  private initialPositionMs: number = 0
+  private pendingSeekMs: number | null = null
   private desiredPlay: boolean = false
+  private applyingPlaybackIntent: boolean = false
   private sourceReadyPending: boolean = false
   private initialSeekPending: boolean = false
   private volume: number = 1
@@ -49,7 +50,6 @@ export class SongloftAudioEngine {
   private progressTimer: number = -1
   private currentUrl: string = ''
   private localSource: LocalAudioSource = new LocalAudioSource()
-  private prepared: boolean = false
   /** Surface id pushed by the video module; applied in the `initialized` transition. */
   private pendingSurfaceId: string = ''
 
@@ -89,14 +89,14 @@ export class SongloftAudioEngine {
     if (!this.avPlayer) return
 
     this.avPlayer.on('stateChange', (state: string, reason: media.StateChangeReason) => {
-      if (this.resetting) return
+      if (!this.isCurrentSource()) return
       switch (state) {
         case 'idle':
           this.itemReady = false
           this.itemFailed = false
           this.onStateChange('idle')
           break
-        case 'initialized':
+        case 'initialized': {
           // Bind the video surface **before** `prepare()` — AVPlayer does not
           // pick up a surfaceId set after preparation, so a late-attached video
           // screen has to wait for the next `reset() → surfaceId → prepare()`
@@ -104,22 +104,21 @@ export class SongloftAudioEngine {
           if (this.videoOutputAttached && this.pendingSurfaceId.length > 0 && this.avPlayer) {
             this.avPlayer.surfaceId = this.pendingSurfaceId
           }
-          this.avPlayer?.prepare()
+          const generation = this.loadGeneration
+          this.avPlayer?.prepare().catch((err: Error): void => {
+            if (generation === this.loadGeneration) this.onError(-1, err.message)
+          })
           break
+        }
         case 'prepared':
-          this.prepared = true
           this.itemReady = true
           this.onStateChange('ready')
-          if (this.sourceReadyPending) {
-            this.avPlayer?.setVolume(this.volume)
-            this.setSpeed(this.speed)
-            if (this.initialPositionMs > 0) {
-              this.initialSeekPending = true
-              const duration = this.avPlayer?.duration ?? 0
-              this.avPlayer?.seek(duration > 0 ? Math.min(this.initialPositionMs, duration) : this.initialPositionMs)
-            } else {
-              this.finishSourceLoad()
+          if (this.sourceReadyPending && !this.initialSeekPending) {
+            if (this.sourceId.length > 0) {
+              this.avPlayer?.setVolume(this.volume)
+              this.setSpeed(this.speed)
             }
+            this.prepareSourcePosition()
           }
           break
         case 'playing':
@@ -152,24 +151,46 @@ export class SongloftAudioEngine {
     // channel Android reads through `Player.Listener.onVideoSizeChanged` and
     // iOS through KVO on `AVPlayerItem.presentationSize`.
     this.avPlayer.on('videoSizeChange', (width: number, height: number) => {
-      if (width <= 0 || height <= 0) return
+      if (!this.isCurrentSource() || width <= 0 || height <= 0) return
       this.videoWidth = width
       this.videoHeight = height
       this.videoSizeCallback?.(width, height)
     })
 
     this.avPlayer.on('error', (err) => {
-      this.onError(err.code, err.message)
+      if (this.isCurrentSource()) this.onError(err.code, err.message)
     })
 
     this.avPlayer.on('durationUpdate', (duration: number) => {
+      if (!this.isCurrentSource()) return
       this.onProgress(this.avPlayer?.currentTime ?? 0, duration)
     })
 
     this.avPlayer.on('seekDone', (seekTime: number) => {
+      if (!this.isCurrentSource()) return
+      if (this.initialSeekPending && this.pendingSeekMs !== null) {
+        this.prepareSourcePosition()
+        return
+      }
       this.onProgress(seekTime, this.avPlayer?.duration ?? 0)
       if (this.initialSeekPending) this.finishSourceLoad()
     })
+  }
+
+  private isCurrentSource(): boolean {
+    return this.assignedGeneration === this.loadGeneration
+  }
+
+  private prepareSourcePosition(): void {
+    const position = this.pendingSeekMs
+    if (position === null) {
+      this.finishSourceLoad()
+      return
+    }
+    this.pendingSeekMs = null
+    this.initialSeekPending = true
+    const duration = this.avPlayer?.duration ?? 0
+    this.avPlayer?.seek(duration > 0 ? Math.min(position, duration) : position)
   }
 
   private finishSourceLoad(): void {
@@ -178,105 +199,124 @@ export class SongloftAudioEngine {
     this.initialSeekPending = false
     const generation = this.loadGeneration
     const sourceId = this.sourceId
-    const intent = this.desiredPlay ? this.avPlayer?.play() : Promise.resolve()
-    intent?.then(() => {
-      if (generation !== this.loadGeneration) return
+    this.applyPlaybackIntent().then(() => {
+      if (generation !== this.loadGeneration || sourceId.length === 0) return
       this.onSourceReady(sourceId, this.avPlayer?.currentTime ?? 0)
     }).catch((err: Error) => {
       if (generation === this.loadGeneration) this.onError(-1, err.message)
     })
   }
 
-  load(url: string, startMs: number, autoplay: boolean, sourceId: string): Promise<void> {
-    const generation = ++this.loadGeneration
+  private async applyPlaybackIntent(): Promise<void> {
+    const player = this.avPlayer
+    if (!player || !this.isCurrentSource() || this.sourceReadyPending || this.applyingPlaybackIntent) return
+    const generation = this.loadGeneration
+    this.applyingPlaybackIntent = true
+    try {
+      while (generation === this.loadGeneration) {
+        const play = this.desiredPlay
+        const state = player.state
+        if (play && (state === 'prepared' || state === 'paused' || state === 'completed')) {
+          await player.play()
+        } else if (!play && state === 'playing') {
+          await player.pause()
+        } else {
+          return
+        }
+        // AVPlayer validates pause against its state when called. Apply any
+        // newer intent after the pending native transition finishes.
+        if (play === this.desiredPlay) return
+      }
+    } finally {
+      if (generation === this.loadGeneration) this.applyingPlaybackIntent = false
+    }
+  }
+
+  private invalidateSource(): number {
+    ++this.loadGeneration
+    this.applyingPlaybackIntent = false
     this.sourceReadyPending = false
     this.initialSeekPending = false
+    this.pendingSeekMs = null
     this.stopProgressTimer()
-    // Serialize resets, but do not wait for preparation: a new request must
-    // supersede an unreachable source without waiting for its network timeout.
-    this.loadSerial = this.loadSerial.catch(() => {}).then(async () => {
-      if (generation !== this.loadGeneration || !this.avPlayer) return
-      this.resetting = true
-      try {
-        await this.avPlayer.reset()
-      } finally {
-        this.resetting = false
+    return this.loadGeneration
+  }
+
+  load(url: string, startMs: number, autoplay: boolean, sourceId: string): Promise<void> {
+    const generation = this.invalidateSource()
+    // A play or pause command can arrive before the queued reset finishes.
+    this.desiredPlay = autoplay
+    this.sourceReadyPending = true
+    this.pendingSeekMs = startMs > 0 ? startMs : null
+    // Serialize native stop and reset. Preparation stays outside the queue so
+    // a later command can cancel a source while it is opening.
+    this.sourceSerial = this.sourceSerial.catch(() => {}).then(async () => {
+      const player = this.avPlayer
+      if (generation !== this.loadGeneration || !player) return
+      await player.reset()
+      if (generation !== this.loadGeneration) return
+      this.sourceId = sourceId
+      this.assignedGeneration = generation
+      this.itemReady = false
+      this.itemFailed = false
+      this.videoWidth = 0
+      this.videoHeight = 0
+      this.currentUrl = url
+      this.onStateChange('loading')
+      this.localSource.assign(player, url)
+    }).catch((err: Error) => {
+      if (generation === this.loadGeneration) {
+        this.sourceReadyPending = false
+        this.pendingSeekMs = null
+      }
+      throw err
+    })
+    return this.sourceSerial
+  }
+
+  resume(): Promise<void> {
+    this.desiredPlay = true
+    return this.applyPlaybackIntent()
+  }
+
+  pause(): Promise<void> {
+    this.desiredPlay = false
+    return this.applyPlaybackIntent()
+  }
+
+  stop(sourceId: string = this.sourceId): Promise<void> {
+    const generation = this.invalidateSource()
+    this.desiredPlay = false
+    this.sourceSerial = this.sourceSerial.catch(() => {}).then(async () => {
+      const player = this.avPlayer
+      if (generation !== this.loadGeneration || !player) return
+      switch (player.state) {
+        case 'prepared':
+        case 'playing':
+        case 'paused':
+        case 'completed':
+          await player.stop()
+          break
+        case 'initialized':
+        case 'error':
+          await player.reset()
+          break
       }
       if (generation !== this.loadGeneration) return
       this.sourceId = sourceId
-      this.initialPositionMs = Math.max(0, startMs)
-      this.desiredPlay = autoplay
-      this.sourceReadyPending = sourceId.length > 0
-      this.prepared = false
       this.itemReady = false
       this.itemFailed = false
-      this.currentUrl = url
-      this.onStateChange('loading')
-      this.localSource.assign(this.avPlayer, url)
+      this.onStateChange('idle')
     })
-    return this.loadSerial
-  }
-
-  async play(url: string, startMs: number): Promise<void> {
-    if (!this.avPlayer) return
-    ++this.loadGeneration
-    this.sourceId = ''
-    this.sourceReadyPending = false
-    this.initialSeekPending = false
-    this.prepared = false
-    this.itemReady = false
-    this.itemFailed = false
-    this.videoWidth = 0
-    this.videoHeight = 0
-    this.currentUrl = url
-    this.onStateChange('loading')
-
-    await this.avPlayer.reset()
-    this.localSource.assign(this.avPlayer, url)
-
-    // Wait for prepared state, then seek and play
-    const waitForPrepared = (): Promise<void> => {
-      return new Promise((resolve) => {
-        const originalCallback = this.onStateChange
-        this.onStateChange = (state: string) => {
-          originalCallback(state)
-          if (state === 'ready') {
-            this.onStateChange = originalCallback
-            resolve()
-          }
-        }
-      })
-    }
-
-    await waitForPrepared()
-    if (startMs > 0) {
-      this.avPlayer.seek(startMs)
-    }
-    await this.avPlayer.play()
-  }
-
-  async resume(): Promise<void> {
-    this.desiredPlay = true
-    if (this.sourceReadyPending) return
-    await this.avPlayer?.play()
-  }
-
-  async pause(): Promise<void> {
-    this.desiredPlay = false
-    if (this.sourceReadyPending) return
-    await this.avPlayer?.pause()
-  }
-
-  async stop(): Promise<void> {
-    ++this.loadGeneration
-    this.sourceReadyPending = false
-    this.initialSeekPending = false
-    this.stopProgressTimer()
-    await this.avPlayer?.stop()
+    return this.sourceSerial
   }
 
   async seek(positionMs: number): Promise<void> {
-    this.avPlayer?.seek(positionMs)
+    if (this.sourceReadyPending) {
+      this.pendingSeekMs = Math.max(0, positionMs)
+      return
+    }
+    if (this.isCurrentSource()) this.avPlayer?.seek(positionMs)
   }
 
   setVolume(volume: number): void {
@@ -417,7 +457,7 @@ export class SongloftAudioEngine {
   }
 
   private destroy(): void {
-    this.stopProgressTimer()
+    this.invalidateSource()
     const player = this.avPlayer
     this.avPlayer = null
     if (player) void player.release().finally(() => this.localSource.close()).catch(() => {})

@@ -1,5 +1,13 @@
 # Handoff (2026-10-14)
 
+## 2026-12-06 · Lynx #29 HarmonyOS playback control follow-up
+
+Controlled regressions cover pausing during startup, media-card updates after stopping during reset, restoring the playback position, and cancelling preparation. CI on `main` builds the HAP. Verification on the Pura 70 Pro remains pending. [Verification](../../project/progress.md#lynx-29-harmony-transport-followup)
+
+## 2026-12-05 · Lynx #29 HarmonyOS automatic track advance
+
+The HarmonyOS player preserves play and pause commands received during a source change. The controlled regression confirmed that the second track emits `playing` and `sourceReady`. [Verification](../../project/progress.md#lynx-29-harmony-auto-advance)
+
 ## 2026-12-05 · Android material selection and tab transitions
 
 An Android 14 emulator verified all four material labels, touch selection, and persistence after restart. The Android tab lens now supplies the animated rim without a second shadow. The reported line still needs verification on the original device. [Verification](../../project/progress.md#lynx-android-material-tabs)

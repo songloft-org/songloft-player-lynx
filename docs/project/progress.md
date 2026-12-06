@@ -1,5 +1,45 @@
 # 进展与交接（PROGRESS）
 
+<a id="lynx-29-harmony-transport-followup"></a>
+
+## 2026-12-06 · Lynx #29 鸿蒙播放控制复核 / HarmonyOS playback control follow-up
+
+等待中的 AVPlayer 播放或暂停操作完成后再应用最新意图。停止与重置共用队列，重置后发布带当前请求身份的 `idle`，准备被取消后的回调归原音源代次。加载期间的 `seek` 跟随新音源，定位尚未完成时只保留最新位置，包括归零。旧桥接的无身份加载也复用准备流程并继续自动播放。 [AVPlayer 接口](https://github.com/openharmony/docs/blob/master/en/application-dev/reference/apis-media-kit/arkts-apis-media-AVPlayer.md)
+
+Apply the latest intent after a pending AVPlayer play or pause settles. Stop and reset share a queue. After stopping during reset, the host publishes `idle` under the cancelled request's identity and filters callbacks from older generations. Seeks issued during load follow the new source, with the most recent position retained while seeking, including zero. Legacy untagged loads share the preparation flow and still autoplay. [AVPlayer API](https://github.com/openharmony/docs/blob/master/en/application-dev/reference/apis-media-kit/arkts-apis-media-AVPlayer.md)
+
+对上一轮本地修复运行新增用例，起播中暂停、重置中停止、`load → seek → play` 和定位覆盖四项均失败。隔离副本让取消的 `prepare()` 返回拒绝，捕获补丁加入前因未处理的拒绝失败。新版验证旧桥接自动播放与指定起点，并覆盖准备取消后新音源正常起播。`node --test scripts/__tests__/harmony-audio.node-test.mjs` 共 19 项通过。
+
+The four new tests for pause during startup, stop during reset, `load → seek → play`, and a replacement seek failed against the previous local fix. An isolated test also failed with an unhandled rejection when a cancelled `prepare()` rejected before the rejection was handled. The candidate verifies legacy autoplay at the requested position and a new source starting after cancellation. `node --test scripts/__tests__/harmony-audio.node-test.mjs` passed all 19 tests.
+
+验证对象为 `53781e7b92247ec55b39e699c175b68f642504c2` 加本地改动，代码与测试差异 SHA-256 前 12 位为 `7e44e5f1945b`。Linux x86_64 / Node 22.17.1 / pnpm 11.15.1。共享加载入口使旧的描述符契约按调用数量计数失败，改为检查播放和视频两条路径在同一 AVPlayer 上先重置再交接文件描述符。`pnpm exec tsc -b`、Lynx/Web 双产物和 `pnpm test --maxWorkers=5`（4,082 项）通过。最终调整保留了旧桥接对音量和倍速的原有处理，重跑原生契约 324 项与发布工具 108 项。
+
+Verification was against `53781e7b92247ec55b39e699c175b68f642504c2` plus the local changes (source and test diff SHA-256 prefix `7e44e5f1945b`) on Linux x86_64 with Node 22.17.1 and pnpm 11.15.1. Sharing the load path failed the old descriptor contract's call count. The check now verifies that the audio and video paths each reset the same AVPlayer before handing off the descriptor. `pnpm exec tsc -b`, both Lynx/Web builds, and `pnpm test --maxWorkers=5` (4,082 tests) passed. The final adjustment preserved legacy volume and speed handling, followed by a rerun of 324 native-contract tests and 108 release-tool tests.
+
+Not run 为 HarmonyOS HAP 编译、签名和 Pura 70 Pro 真机复测。当前环境没有已安装的鸿蒙 SDK 或设备。
+
+Not run covers HarmonyOS HAP compilation, signing, and the Pura 70 Pro retest. The current environment has no installed HarmonyOS SDK or device.
+
+<a id="lynx-29-harmony-auto-advance"></a>
+
+## 2026-12-05 · Lynx #29 鸿蒙自动续播 / HarmonyOS automatic track advance
+
+用户在 Pura 70 Pro（HarmonyOS 7.0.0.111 SP10）报告 v2.13.15 播完第一首后，顺序和随机模式的第二首都停在 00:00。该版本 `aae67c5d` 与主分支基线 `53781e7b` 的鸿蒙音频引擎和桥接源码一致。桥接收到 `load` 后紧接 `play` 时，异步重置会覆盖播放意图并可能重播上一首。现在从换源请求起保留命令，在新音源准备完成或初始定位完成后应用，同时丢弃已被停止或后续换源取代的命令。 [songloft-org/songloft-player-lynx#29](https://github.com/songloft-org/songloft-player-lynx/issues/29)
+
+The report describes the second track staying at 00:00 in both sequential and shuffle modes on a Pura 70 Pro running HarmonyOS 7.0.0.111 SP10 and client v2.13.15. The HarmonyOS engine and bridge sources match between that release (`aae67c5d`) and baseline `53781e7b`. An asynchronous reset could overwrite play intent after `load` and `play` arrived back to back, and the command could restart the previous track. Playback intent now follows the source request and takes effect once preparation or the initial seek finishes. Stop and superseding source requests invalidate queued commands. [songloft-org/songloft-player-lynx#29](https://github.com/songloft-org/songloft-player-lynx/issues/29)
+
+验证对象为 `53781e7b92247ec55b39e699c175b68f642504c2` 加本地改动，音频源码与测试差异 SHA-256 前 12 位为 `9999b4584c73`。Linux x86_64 / Node 22.17.1 / pnpm 11.15.1 上，`node --test scripts/__tests__/harmony-audio.node-test.mjs` 在旧实现上有 6 项失败，修复后 13 项通过。覆盖重置前和重置中的播放、暂停后正位置就绪、初始化期间的播放命令、停止取消和旧准备回调。隔离副本移除换源代次判断后，旧回调回归因重播上一首失败。
+
+Verification ran on Linux x86_64 with Node 22.17.1 and pnpm 11.15.1 against `53781e7b92247ec55b39e699c175b68f642504c2` plus the local source and test diff (SHA-256 prefix `9999b4584c73`). `node --test scripts/__tests__/harmony-audio.node-test.mjs` fails six reported checks on the baseline and passes all 13 with the fix. The cases cover play before and during reset, readiness at a nonzero seek position after pause, play during initialization, cancellation on stop, and an old preparation callback. Removing the source generation check in isolation makes the old callback restart the previous track.
+
+`pnpm exec tsc -b`、`pnpm run build`（Lynx 和 Web）、`pnpm test --maxWorkers=5`（4,082 项）、`pnpm run test:release`（102 项）通过。隔离安装没有自动执行 `postinstall`，首次发布工具测试因此在 Web 产物兼容性断言失败。显式执行 `pnpm run postinstall` 后重新构建并通过两套测试。
+
+`pnpm exec tsc -b`, `pnpm run build` (Lynx and Web), `pnpm test --maxWorkers=5` (4,082 tests), and `pnpm run test:release` (102 tests) passed. The isolated install skipped `postinstall`, causing a Web output compatibility assertion to fail in the initial release test. Both suites passed after explicitly running `pnpm run postinstall` and rebuilding.
+
+Not run 为 HarmonyOS HAP 编译、签名和 Pura 70 Pro 真机复测。当前环境缺少 HarmonyOS SDK 与设备，SDK 下载未完成。源码回归使用受控 AVPlayer 适配器。
+
+Not run covers HarmonyOS HAP compilation, signing, and a Pura 70 Pro retest. The environment has no installed HarmonyOS SDK or device, and the SDK download did not complete. The source regression uses a controlled AVPlayer adapter.
+
 <a id="lynx-android-tab-compositing"></a>
 
 ## 2026-12-05 · Android 独立版底栏切换 / Android standalone tab transitions

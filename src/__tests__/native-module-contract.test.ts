@@ -2057,12 +2057,24 @@ describe('SongloftSongCache keeps its on-device invariants', () => {
     )
     expect(source).toContain("player.url = 'fd://' + file.fd")
     expect(source).toContain('fileIo.closeSync(file.fd)')
-    expect(
-      hosts.audio.harmony.match(
-        /this\.localSource\.assign\(this\.avPlayer, url\)/g,
+    const sourceChanges = [
+      ...hosts.audio.harmony.matchAll(
+        /^ {2}(?:async )?(load|attachVideoOutput)\([^\n]*\{[\s\S]*?^ {2}\}/gm,
       ),
-    ).toHaveLength(3)
-    expect(hosts.audio.harmony).not.toContain('this.avPlayer.url = url')
+    ]
+    expect(sourceChanges.map(([, method]) => method)).toEqual([
+      'load',
+      'attachVideoOutput',
+    ])
+    for (const [body, method] of sourceChanges) {
+      expect(
+        body,
+        `${method} must reset the same player before assigning a source`,
+      ).toMatch(
+        /await (this\.avPlayer|player)\.reset\(\)[\s\S]*?this\.localSource\.assign\(\1, url\)/,
+      )
+    }
+    expect(hosts.audio.harmony).not.toMatch(/\b(?:player|this\.avPlayer)\.url\s*=/)
     expect(hosts.audio.harmony).toContain(
       'player.release().finally(() => this.localSource.close())',
     )

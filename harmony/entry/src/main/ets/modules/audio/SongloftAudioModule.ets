@@ -54,6 +54,7 @@ export class SongloftAudioModule extends LynxModule {
   private metadataByUrl: Map<string, SessionMetadata> = new Map()
   private currentUrl: string = ''
   private expectedSourceId: string = ''
+  private loadGeneration: number = 0
   private currentState: string = 'idle'
   private lastSessionProgress: number = 0
   private disposed: boolean = false
@@ -131,6 +132,7 @@ export class SongloftAudioModule extends LynxModule {
   }
 
   public load(url: string, opts?: Record<string, Object>): void {
+    const generation = ++this.loadGeneration
     const sourceId = opts?.sourceId as string ?? ''
     const startMs = opts?.initialPositionMs as number ?? 0
     const autoplay = opts?.autoplay as boolean ?? false
@@ -141,13 +143,10 @@ export class SongloftAudioModule extends LynxModule {
     ClientFileLog.write('I', 'audio', `load ${ClientFileLog.truncUrl(url)} startMs=${startMs}`)
     this.backgroundTask.startBackgroundTask()
     this.initialization.then(() => {
-      if (this.disposed || sourceId !== this.expectedSourceId) return
-      if (sourceId.length > 0) {
-        return this.engine?.load(url, startMs, autoplay, sourceId)
-      }
-      return this.engine?.play(url, startMs)
+      if (this.disposed || generation !== this.loadGeneration) return
+      return this.engine?.load(url, startMs, sourceId.length === 0 || autoplay, sourceId)
     }).catch((err: Error) => {
-      if (this.disposed || sourceId !== this.expectedSourceId) return
+      if (this.disposed || generation !== this.loadGeneration) return
       const event: AudioErrorEvent = { code: -1, message: err.message, sourceId: sourceId }
       this.context.sendGlobalEvent('SongloftAudio.error', [event])
     })
@@ -158,21 +157,22 @@ export class SongloftAudioModule extends LynxModule {
   }
 
   public play(): void {
-    this.runEngine(this.engine?.resume())
+    this.runForCurrentSource(() => this.engine?.resume())
   }
 
   public pause(): void {
-    this.runEngine(this.engine?.pause())
+    this.runForCurrentSource(() => this.engine?.pause())
   }
 
   public stop(): void {
-    this.runEngine(this.engine?.stop())
+    ++this.loadGeneration
+    this.runEngine(this.engine?.stop(this.expectedSourceId), this.expectedSourceId)
     this.sessionController.updateLyric(null, true)
     this.backgroundTask.stopBackgroundTask()
   }
 
   public seek(positionMs: number): void {
-    this.runEngine(this.engine?.seek(positionMs))
+    this.runForCurrentSource(() => this.engine?.seek(positionMs))
     this.sessionController.updatePlaybackState(this.currentState, positionMs, this.currentSpeed)
   }
 
@@ -237,10 +237,21 @@ export class SongloftAudioModule extends LynxModule {
     this.sessionController.destroy().catch((): void => {})
   }
 
-  private runEngine(task: Promise<void> | undefined): void {
-    const sourceId = this.engine?.getSourceId() ?? this.expectedSourceId
+  private runForCurrentSource(command: () => Promise<void> | undefined): void {
+    const generation = this.loadGeneration
+    const sourceId = this.expectedSourceId
+    // Use the same initialization promise as load() to preserve bridge command order.
+    const task = this.initialization.then(() => {
+      if (this.disposed || generation !== this.loadGeneration) return
+      return command()
+    })
+    this.runEngine(task, sourceId)
+  }
+
+  private runEngine(task: Promise<void> | undefined, sourceId: string = this.engine?.getSourceId() ?? this.expectedSourceId): void {
+    const generation = this.loadGeneration
     task?.catch((error: Error): void => {
-      if (this.disposed || sourceId !== this.expectedSourceId) return
+      if (this.disposed || generation !== this.loadGeneration || sourceId !== this.expectedSourceId) return
       const event: AudioErrorEvent = { code: -1, message: error.message, sourceId: sourceId }
       this.context.sendGlobalEvent('SongloftAudio.error', [event])
     })
