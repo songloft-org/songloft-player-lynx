@@ -1,5 +1,13 @@
 # Lynx 客户端开发经验
 
+### 重试 dev 发布前核对附件状态
+
+- `43688563` 的 dev 发布在删除旧 APK 时收到 GitHub API HTTP 502，留下草稿。逐个处理附件，在 5xx 后读取草稿状态，复用 SHA-256 一致的已上传附件。公开前核对当前构建的全部附件。故障重放覆盖删除失败、空附件以及已完成操作的响应丢失。Seen 1× (2026-12-06)。 [验证记录](docs/project/progress.md#lynx-dev-release-recovery)
+
+### 在 Lynx 测试的后台线程安装帧回调替身
+
+- `43688563` 的 Web 歌单拖动用例偶发读到 `1 / 130`。`fireEvent` 派发前会恢复后台线程的全局对象，直接替换 `globalThis.requestAnimationFrame` 会被覆盖。替换 `lynxTestingEnv.backgroundThread.globalThis` 上的帧 API，在 `act` 中明确执行回调，并验证松手取消待处理帧。受控推迟帧回调复现了 CI 的同一断言。Seen 1× (2026-12-06)。 [验证记录](docs/project/progress.md#lynx-dev-release-recovery)
+
 ### Android 滚动位置提示要按实际容器验证
 
 - 官方 `<list>` 文档列出 `scroll-bar-enable`，在本项目的 Android Lynx 4.2 宿主上需要自行绘制。曲库歌曲长列表依据 `scroll` 事件的内容和视口尺寸绘制细指示条，停稳隐藏，并通过 `pointer-events: none` 保持行可操作。歌单按歌曲序号快跳继续走独立滑块。Seen 1× (2026-12-06)。 [Lynx 文档](https://lynxjs.org/4.1/api/elements/built-in/list.html#scroll-bar-enable) · [真机对照](docs/project/progress.md#lynx-library-and-player-refinements)

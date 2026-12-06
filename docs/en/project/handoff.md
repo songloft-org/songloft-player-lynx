@@ -1,5 +1,9 @@
 # Handoff (2026-10-14)
 
+## 2026-12-06 · Lynx dev release recovery
+
+The dev publisher retries individual GitHub API operations after 5xx responses and checks attachment SHA-256 digests before exposing the draft. The playlist scrub tests drive the background-thread frame callback directly. Verification against GitHub publication awaits CI on the fix commit. [Verification](../../project/progress.md#lynx-dev-release-recovery)
+
 ## 2026-12-06 · Lynx #29 HarmonyOS playback control follow-up
 
 Controlled regressions cover pausing during startup, media-card updates after stopping during reset, restoring the playback position, and cancelling preparation. CI on `main` builds the HAP. Verification on the Pura 70 Pro remains pending. [Verification](../../project/progress.md#lynx-29-harmony-transport-followup)

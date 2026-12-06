@@ -1,5 +1,13 @@
 # Lynx Client Development Lessons
 
+### Check attachment state before retrying a dev release
+
+- GitHub returned HTTP 502 when the `43688563` dev publisher tried to delete the old APK, leaving a draft. Handle each attachment individually, read the draft after a 5xx response, and reuse uploaded attachments with matching SHA-256 digests. Verify every asset from the current build before publishing. The replay covers failed deletion, empty assets, and lost responses after successful operations. Seen 1× (2026-12-06). [Verification](docs/project/progress.md#lynx-dev-release-recovery)
+
+### Mock frame callbacks on the Lynx test background thread
+
+- The Web playlist scrub test on `43688563` intermittently displayed `1 / 130`. `fireEvent` reinstalls background-thread globals before dispatch, overwriting a stub placed directly on `globalThis.requestAnimationFrame`. Mock the frame APIs on `lynxTestingEnv.backgroundThread.globalThis`, run the callback in `act`, and verify that releasing cancels the pending frame. Holding the frame callback reproduced the CI assertion failure. Seen 1× (2026-12-06). [Verification](docs/project/progress.md#lynx-dev-release-recovery)
+
 ### Verify Android scroll indicators on the actual container
 
 - The official `<list>` reference documents `scroll-bar-enable`. The project's Android Lynx 4.2 host needs a custom indicator. In the library's long song lists, use content and viewport sizes from the scroll event to draw a thin indicator that hides at rest. Keep rows interactive with `pointer-events: none`. Playlist jumps by song index use a dedicated slider. Seen 1× (2026-12-06). [Lynx reference](https://lynxjs.org/4.1/api/elements/built-in/list.html#scroll-bar-enable) · [Device comparison](docs/project/progress.md#lynx-library-and-player-refinements)

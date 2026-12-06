@@ -1,5 +1,21 @@
 # 进展与交接（PROGRESS）
 
+<a id="lynx-dev-release-recovery"></a>
+
+## 2026-12-06 · Lynx dev 发布恢复 / Lynx dev release recovery
+
+基线 `43688563`。CI #238 第一次运行因 Web 歌单拖动用例失败，提示停在 `1 / 130`。第二次运行通过全部构建，`gh release upload --clobber` 删除旧 Android APK 时收到 HTTP 502，dev Release 停在草稿。 [首次测试日志](https://github.com/songloft-org/songloft-player-lynx/actions/runs/47606909052/job/145947492371) · [发布失败日志](https://github.com/songloft-org/songloft-player-lynx/actions/runs/47606909052/job/145954148361)
+
+Baseline `43688563`. The first attempt of CI run #238 failed when the Web playlist scrub hint stayed at `1 / 130`. All builds passed on the second attempt. GitHub returned HTTP 502 while `gh release upload --clobber` was deleting the old Android APK, leaving the dev release as a draft. [First test log](https://github.com/songloft-org/songloft-player-lynx/actions/runs/47606909052/job/145947492371) · [Publish failure log](https://github.com/songloft-org/songloft-player-lynx/actions/runs/47606909052/job/145954148361)
+
+本地重放真实发布步骤，旧版收到注入的 502 后退出并保留草稿，新版第二次上传成功并核对 SHA-256 后发布夹具。发布工具回归覆盖空附件、操作成功后响应丢失、永久错误、重试耗尽和摘要不符。歌单旧用例在受控延迟后台帧时复现 `1 / 130`。修订后的三个用例各执行 50 次，均通过。
+
+Replaying the workflow step locally showed the old version exiting and leaving a draft after an injected 502. The revised step uploaded the attachment on the second attempt, verified its SHA-256, and published the fixture. Release regressions cover empty attachments, lost responses after successful operations, permanent errors, exhausted retries, and digest mismatch. Holding the background frame reproduced `1 / 130` in the old playlist test. Each of the three revised cases passed 50 runs.
+
+在 Linux x86_64、Node 22.17.1、pnpm 11.15.1 验证基线加未提交工作树，工作流、发布脚本及两份测试文件的哈希清单摘要前 12 位为 `7f14e14be72d`。`pnpm run typecheck`、`pnpm run build`（Lynx 和 Web）、`pnpm run test:release`（112 项）、`pnpm test --maxWorkers=5`（386 文件、4,088 项）和 `actionlint` 均通过。Not run：真实 GitHub 发布和平台原生打包。
+
+Verification covered the baseline plus the uncommitted changes on Linux x86_64 with Node 22.17.1 and pnpm 11.15.1. The checksum manifest for the workflow, publish script, and two test files has SHA-256 prefix `7f14e14be72d`. `pnpm run typecheck`, `pnpm run build` (Lynx and Web), `pnpm run test:release` (112 checks), `pnpm test --maxWorkers=5` (4,088 tests across 386 files), and `actionlint` passed. Not run: live GitHub publication and native platform packaging.
+
 <a id="lynx-library-and-player-refinements"></a>
 
 ## 2026-12-06 · 曲库滚动与播放器交互 / Library scrolling and player interactions

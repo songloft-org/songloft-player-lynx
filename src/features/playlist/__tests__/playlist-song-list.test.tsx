@@ -27,6 +27,25 @@ vi.mock('../../../shared/ui/VerticalSlider.js', () => ({
 const { PlaylistSongList } = await import('../widgets/PlaylistSongList.js')
 const songs = Array.from({ length: 130 }, (_, index) => ({ id: index + 1, title: `夜曲 ${index + 1}` } as Song))
 
+function mockSeekFrames() {
+  // fireEvent reinstalls the background-thread globals before dispatching.
+  const background = lynxTestingEnv.backgroundThread.globalThis as unknown as {
+    requestAnimationFrame(callback: (timestamp: number) => void): number
+    cancelAnimationFrame(id: number): void
+  }
+  const request = vi.spyOn(background, 'requestAnimationFrame').mockReturnValue(1)
+  const cancel = vi.spyOn(background, 'cancelAnimationFrame').mockImplementation(() => {})
+  return {
+    request,
+    cancel,
+    restore() {
+      request.mockRestore()
+      cancel.mockRestore()
+      lynxTestingEnv.switchToBackgroundThread()
+    },
+  }
+}
+
 test('native seek waits for visible rows even when the invoke succeeds before the new layout commits', async () => {
   scroll.web = false
   vi.useFakeTimers()
@@ -248,8 +267,7 @@ test('Web waits for committed rows and reads actual row bounds even when the vis
 test('Web coalesces intermediate drag targets, flushes the release, and reads geometry in one call', async () => {
   scroll.web = true
   vi.useFakeTimers()
-  vi.stubGlobal('requestAnimationFrame', (callback: () => void) => setTimeout(callback, 16))
-  vi.stubGlobal('cancelAnimationFrame', clearTimeout)
+  const frames = mockSeekFrames()
   const host = lynx as unknown as { createSelectorQuery: unknown }
   const original = host.createSelectorQuery
   const positions: number[] = []
@@ -275,12 +293,14 @@ test('Web coalesces intermediate drag targets, flushes the release, and reads ge
     const tap = (name: string) => fireEvent.tap(view.container.querySelector(`[data-testid="${name}"]`)!)
     await act(async () => { tap('seek-start'); tap('seek'); tap('seek-other') })
     expect(positions).toEqual([])
-    await act(async () => { await vi.advanceTimersByTimeAsync(16) })
+    expect(frames.request).toHaveBeenCalledTimes(1)
+    await act(async () => { frames.request.mock.calls[0][0](0) })
     expect(positions).toEqual([40])
     await act(async () => { tap('actual-scroll') })
     expect(reads).toEqual([])
     await act(async () => { tap('seek'); tap('seek-end') })
     expect(positions).toEqual([40, 104])
+    expect(frames.cancel).toHaveBeenCalledExactlyOnceWith(1)
     await act(async () => { tap('actual-scroll') })
     expect(reads).toEqual([{ start: 1, count: 130, target: 104 }])
     expect(view.container.querySelector('.playlist-song-list__hint-count')).toHaveTextContent('104 / 130')
@@ -288,16 +308,14 @@ test('Web coalesces intermediate drag targets, flushes the release, and reads ge
     expect(positions).toEqual([40, 104])
   } finally {
     host.createSelectorQuery = original
-    vi.unstubAllGlobals()
+    frames.restore()
     vi.useRealTimers()
   }
 })
 
 test.each([false, true])('scrubbing unloaded rows loads through the final song only on release (Web=%s)', async (web) => {
   scroll.web = web
-  vi.useFakeTimers()
-  vi.stubGlobal('requestAnimationFrame', (callback: () => void) => setTimeout(callback, 16))
-  vi.stubGlobal('cancelAnimationFrame', clearTimeout)
+  const frames = mockSeekFrames()
   const loadThrough = vi.fn()
   const loadMore = vi.fn()
   try {
@@ -306,15 +324,16 @@ test.each([false, true])('scrubbing unloaded rows loads through the final song o
       renderItem={song => <text>{song.title}</text>} onEndReached={loadMore} onLoadThrough={loadThrough} />)
     const tap = (name: string) => fireEvent.tap(view.container.querySelector(`[data-testid="${name}"]`)!)
     await act(async () => { tap('seek-start'); tap('seek') })
-    await act(async () => { await vi.advanceTimersByTimeAsync(20) })
+    expect(frames.request).toHaveBeenCalledTimes(1)
+    await act(async () => { frames.request.mock.calls[0][0](0) })
     expect(loadThrough).not.toHaveBeenCalled()
     expect(loadMore).not.toHaveBeenCalled()
     expect(view.container.querySelector('.playlist-song-list__hint-count')).toHaveTextContent('104 / 130')
-    await act(async () => { tap('seek-other'); tap('seek-end'); await vi.advanceTimersByTimeAsync(16) })
+    await act(async () => { tap('seek-other'); tap('seek-end') })
+    expect(frames.cancel).toHaveBeenCalledExactlyOnceWith(1)
     expect(loadThrough).toHaveBeenCalledExactlyOnceWith(39, expect.any(Function))
     expect(loadMore).not.toHaveBeenCalled()
   } finally {
-    vi.unstubAllGlobals()
-    vi.useRealTimers()
+    frames.restore()
   }
 })

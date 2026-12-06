@@ -1,5 +1,9 @@
 # 工作交接（2026-10-14）
 
+## 2026-12-06 · Lynx dev 发布恢复
+
+dev 发布脚本按操作重试 GitHub API 5xx，并在公开草稿前核对附件 SHA-256。歌单拖动用例直接驱动后台线程的帧回调。真实 GitHub 发布待同一修复提交的 CI 验收。 [验证记录](progress.md#lynx-dev-release-recovery)
+
 ## 2026-12-06 · Lynx #29 鸿蒙播放控制复核
 
 受控回归已覆盖起播中暂停、重置中停止后媒体卡更新、恢复位置和准备取消。HAP 构建由 `main` 的 CI 验证，Pura 70 Pro 真机复测待完成。 [验证记录](progress.md#lynx-29-harmony-transport-followup)

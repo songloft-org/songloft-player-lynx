@@ -844,27 +844,7 @@ jobs:
             # Move only the rolling dev tag. Never force-update a versioned tag.
             git tag --force dev "$GITHUB_SHA"
             git push --force origin refs/tags/dev
-            if gh release view dev --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-              gh release edit dev --repo "$GITHUB_REPOSITORY" --draft=true --title 'Dev build' --notes-file "$NOTES" --prerelease --latest=false
-              gh release upload dev release-files/* --repo "$GITHUB_REPOSITORY" --clobber
-            else
-              gh release create dev release-files/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title 'Dev build' --notes-file "$NOTES" --prerelease --latest=false
-            fi
-            # Desktop installers use fixed names. Remove legacy version/hash names
-            # so the rolling dev release contains one package per target.
-            gh release view dev --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/asset-names.txt"
-            while IFS= read -r name; do
-              case "$name" in
-                songloft-lynx-standard-win32-x64.exe|songloft-lynx-standard-darwin-arm64.zip|songloft-lynx-standard-darwin-x64.zip|songloft-lynx-standard-darwin-arm64.dmg|songloft-lynx-standard-darwin-x64.dmg)
-                  continue ;;
-                desktop-standard-win32-x64.json|desktop-standard-darwin-arm64.json|desktop-standard-darwin-x64.json)
-                  continue ;;
-              esac
-              if [ ! -f "release-files/$name" ]; then
-                gh release delete-asset dev "$name" --repo "$GITHUB_REPOSITORY" --yes
-              fi
-            done < "$RUNNER_TEMP/asset-names.txt"
-            gh release edit dev --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+            node scripts/publish-dev-release.mjs release-files "$NOTES"
           else
             # Existing stable/preview releases are immutable: a rerun fails explicitly.
             if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
