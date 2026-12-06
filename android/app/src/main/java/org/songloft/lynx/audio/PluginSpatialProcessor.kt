@@ -13,8 +13,21 @@ internal class PluginSpatialProfile(
     val side: Float,
     val dry: Float,
     val taps: List<Tap>,
+    val rotation: Rotation? = null,
 ) {
     class Tap(val milliseconds: Double, val gain: Float)
+
+    /** Equal-power stereo pan: sin/cos gains with a per-frame phase advance. */
+    class Rotation(val rateHz: Float, val depth: Float) {
+        fun gains(phase: Double): Pair<Float, Float> {
+            val angle = 2.0 * Math.PI * phase
+            val pan = Math.sin(angle) * depth
+            // Equal-power law: centre keeps ~0.707 per channel, extremes keep one channel.
+            val left = Math.cos((pan + 1.0) * Math.PI / 4.0).toFloat()
+            val right = Math.sin((pan + 1.0) * Math.PI / 4.0).toFloat()
+            return left to right
+        }
+    }
 
     companion object {
         fun parse(json: JSONObject): PluginSpatialProfile {
@@ -30,7 +43,13 @@ internal class PluginSpatialProfile(
                 Tap(time, gain.toFloat())
             }
             require((dry + taps.sumOf { abs(it.gain).toDouble() }) * side <= 1.00001)
-            return PluginSpatialProfile(side.toFloat(), dry.toFloat(), taps)
+            val rotation = json.optJSONObject("rotation")?.let {
+                val rate = it.getDouble("rateHz")
+                val depth = it.getDouble("depth")
+                require(rate in 0.05..2.0 && depth in 0.0..1.0)
+                Rotation(rate.toFloat(), depth.toFloat())
+            }
+            return PluginSpatialProfile(side.toFloat(), dry.toFloat(), taps, rotation)
         }
     }
 }
@@ -46,6 +65,8 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
     private var left = FloatArray(0)
     private var right = FloatArray(0)
     private var cursor = 0
+    private var phase = 0.0
+    private var phaseStep = 0.0
 
     override fun onConfigure(format: AudioFormat): AudioFormat =
         if (format.encoding == C.ENCODING_PCM_16BIT && format.channelCount in 1..2)
@@ -58,6 +79,8 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
         right = FloatArray(if (channels == 2) frames else 0)
         active = null
         cursor = 0
+        phase = 0.0
+        phaseStep = 0.0
     }
 
     override fun onReset() {
@@ -81,14 +104,26 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
                 left.fill(0f)
                 right.fill(0f)
                 cursor = 0
+                phase = 0.0
+                phaseStep = (next.rotation?.rateHz?.toDouble() ?: 0.0) / inputAudioFormat.sampleRate
             }
+            val rotation = if (channels == 2) next.rotation else null
             while (input.remaining() >= channels * Short.SIZE_BYTES) {
                 val l = input.short.toFloat()
                 val r = if (channels == 2) input.short.toFloat() else l
                 val mid = (l + r) * 0.5f
                 val side = (l - r) * (next.side * 0.5f)
-                output.putShort(sample(mid + side, left, next))
-                if (channels == 2) output.putShort(sample(mid - side, right, next))
+                val processedL = sample(mid + side, left, next)
+                val processedR = if (channels == 2) sample(mid - side, right, next) else processedL
+                if (rotation == null) {
+                    output.putShort(processedL)
+                    if (channels == 2) output.putShort(processedR)
+                } else {
+                    val (gl, gr) = rotation.gains(phase)
+                    output.putShort((processedL * gl).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
+                    output.putShort((processedR * gr).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
+                    phase = (phase + phaseStep) % 1.0
+                }
                 cursor = (cursor + 1) % left.size
             }
             output.put(input)

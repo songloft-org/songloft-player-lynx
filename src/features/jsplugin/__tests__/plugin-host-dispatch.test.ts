@@ -386,3 +386,89 @@ test('fullscreen waits for the correlated plugin receipt and preserves the curre
     vi.unstubAllGlobals()
   }
 })
+test('plugin can apply a custom 10-band EQ curve through the native gains channel', async () => {
+  let mask = 9 // equalizer + custom bands
+  const write = vi.fn((_: string, reply: (ok: boolean) => void) => reply(true))
+  vi.stubGlobal('NativeModules', { SongloftAudio: {
+    getPluginAudioEffects: (reply: (m: number) => void) => reply(mask),
+    setPluginAudioEffects: write,
+  } })
+  const ownedCall = (method: string, params?: Record<string, unknown>) =>
+    handlePluginHostCall({ ns: 'player', method, params }, {
+      ...ctx, pluginEntryPath: 'custom-eq', isPluginActive: () => true,
+    })
+  try {
+    await ownedCall('setQueue', { ids: [1, 2] })
+    const { data } = await ownedCall('getAudioEffects')
+    expect(data).toMatchObject({ supported: { equalizer: {
+      presets: expect.arrayContaining(['vocal']),
+      bands: { count: 10, min: -12, max: 12 },
+    } } })
+    const { playbackId } = data as { playbackId: string }
+    const curve = [1, -1, 0.5, 2.5, 3, 2, 0, 0, 0, 0]
+    const effects = { equalizer: { bands: curve } }
+    expect(await ownedCall('applyAudioEffects', { playbackId, effects })).toEqual({ ok: true, data: effects })
+    const profile = JSON.parse(write.mock.calls[0][0])
+    expect(profile.gains).toEqual(curve)
+    expect(profile.spatial).toBe(null)
+    expect(await ownedCall('getAudioEffects')).toMatchObject({ data: { applied: effects } })
+
+    // out-of-range band and wrong length must be rejected before reaching native
+    expect(await ownedCall('applyAudioEffects', {
+      playbackId, effects: { equalizer: { bands: [...curve.slice(0, 9), 99] } },
+    })).toMatchObject({ ok: false })
+    expect(await ownedCall('applyAudioEffects', {
+      playbackId, effects: { equalizer: { bands: curve.slice(0, 9) } },
+    })).toMatchObject({ ok: false })
+    expect(write).toHaveBeenCalledTimes(1)
+
+    // capability can be withheld at runtime
+    mask = 1
+    expect(await ownedCall('applyAudioEffects', { playbackId, effects })).toMatchObject({ ok: false })
+  } finally {
+    usePlayerStore.getState().clearPlaylist()
+    vi.unstubAllGlobals()
+  }
+})
+
+test('plugin can apply time-varying stereo rotation and it is rejected without the capability', async () => {
+  let mask = 23 // equalizer(1) + reverb(2) + width(4) + rotation(16)
+  const write = vi.fn((_: string, reply: (ok: boolean) => void) => reply(true))
+  vi.stubGlobal('NativeModules', { SongloftAudio: {
+    getPluginAudioEffects: (reply: (m: number) => void) => reply(mask),
+    setPluginAudioEffects: write,
+  } })
+  const ownedCall = (method: string, params?: Record<string, unknown>) =>
+    handlePluginHostCall({ ns: 'player', method, params }, {
+      ...ctx, pluginEntryPath: 'rotation', isPluginActive: () => true,
+    })
+  try {
+    await ownedCall('setQueue', { ids: [1, 2] })
+    const { data } = await ownedCall('getAudioEffects')
+    expect(data).toMatchObject({ supported: { rotation: { rate: [0.05, 2], depth: [0, 1] } } })
+    const { playbackId } = data as { playbackId: string }
+    const effects = { rotation: { rateHz: 0.16, depth: 0.9 } }
+    expect(await ownedCall('applyAudioEffects', { playbackId, effects })).toEqual({ ok: true, data: effects })
+    const profile = JSON.parse(write.mock.calls[0][0])
+    expect(profile.spatial.rotation).toEqual({ rateHz: 0.16, depth: 0.9 })
+
+    // invalid rotation configs must be rejected locally
+    for (const bad of [
+      { rateHz: 0, depth: 0.9 }, { rateHz: 3, depth: 0.5 },
+      { rateHz: 0.16, depth: -0.1 }, { rateHz: 0.16, depth: 2 },
+      { rateHz: '0.16', depth: 0.9 },
+    ]) {
+      expect(await ownedCall('applyAudioEffects', { playbackId, effects: { rotation: bad } }))
+        .toMatchObject({ ok: false })
+    }
+    expect(write).toHaveBeenCalledTimes(1)
+
+    mask = 7
+    expect(await ownedCall('applyAudioEffects', { playbackId, effects })).toMatchObject({ ok: false })
+    // Unsupported effects are hidden from readback even while retained internally.
+    expect(await ownedCall('getAudioEffects')).toMatchObject({ data: { applied: null } })
+  } finally {
+    usePlayerStore.getState().clearPlaylist()
+    vi.unstubAllGlobals()
+  }
+})

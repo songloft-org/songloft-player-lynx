@@ -108,6 +108,32 @@ test('plugin effects wait for the filter reply and failed writes preserve the pr
   assert.match(calls.at(-1)[2], /equalizer=.*adelay=528S/)
 })
 
+test('plugin rotation adds a time-varying equal-power pan filter', async (t) => {
+  let pending = ''
+  const player = new DesktopPlayer({
+    native: { player(method, ...args) {
+      if (method === 'status') return { filterReply: 1 }
+      if (method === 'setAudioFilters') { pending = args[0]; return 1 }
+    } },
+    network: { options: { insecureTls: false, proxy: null } },
+  })
+  t.after(() => player.close())
+  const spatial = { side: 1, dry: 1, taps: [], rotation: { rateHz: 0.16, depth: 0.9 } }
+  await player.command({ method: 'pluginAudioEffects', value: JSON.stringify({ gains: null, spatial }) })
+  assert.match(pending, /pan=stereo/)
+  assert.match(pending, /sin\(2\*PI\*0\.16\*t\)/)
+  assert.match(pending, /cos\(\(/)
+  assert.match(pending, /volume=1\]$/)
+
+  // Invalid rotation must be rejected before any filter is written.
+  pending = ''
+  const invalid = { side: 1, dry: 1, taps: [], rotation: { rateHz: 9, depth: 0.9 } }
+  await assert.rejects(player.command({
+    method: 'pluginAudioEffects', value: JSON.stringify({ gains: null, spatial: invalid }),
+  }), /Invalid plugin spatial profile/)
+  assert.equal(pending, '')
+})
+
 test('host EQ edits wait for an in-flight plugin filter write', async (t) => {
   let request = 0
   let reply = 0

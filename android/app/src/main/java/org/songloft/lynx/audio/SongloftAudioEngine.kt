@@ -295,10 +295,12 @@ object SongloftAudioEngine {
     }
 
     fun pluginAudioEffects(): Int {
-        val eq = if (pluginEqualizerAvailable()) 1 else 0
+        // bit 1: EQ presets; bit 8: custom EQ bands (the native profile has
+        // always accepted arbitrary gains); bit 16: stereo rotation.
+        val eq = if (pluginEqualizerAvailable()) 1 or 8 else 0
         return eq or when (spatialProcessor.channels) {
             1 -> 2
-            2 -> 6
+            2 -> 6 or 16
             else -> 0
         }
     }

@@ -73,14 +73,33 @@ final class AudioEqualizer {
       let milliseconds: Double
       let gain: Float
     }
+    struct Rotation: Decodable, Equatable {
+      let rateHz: Float
+      let depth: Float
+
+      var valid: Bool {
+        (0.05...2.0).contains(rateHz) && (0...1).contains(depth)
+      }
+
+      /// Equal-power pan; centre keeps ~0.707 per channel, extremes keep one.
+      func gains(_ phase: Double) -> (Float, Float) {
+        let angle = 2 * Double.pi * phase
+        let pan = sin(angle) * Double(depth)
+        let left = cos((pan + 1) * Double.pi / 4)
+        let right = sin((pan + 1) * Double.pi / 4)
+        return (Float(left), Float(right))
+      }
+    }
     let side: Float
     let dry: Float
     let taps: [Tap]
+    let rotation: Rotation?
 
     var valid: Bool {
       (1...1.5).contains(side) && (0...1).contains(dry) && taps.count <= 48 &&
         taps.allSatisfy { (1...1000).contains($0.milliseconds) && (-1...1).contains($0.gain) } &&
-        (dry + taps.reduce(Float(0)) { $0 + abs($1.gain) }) * side <= 1.00001
+        (dry + taps.reduce(Float(0)) { $0 + abs($1.gain) }) * side <= 1.00001 &&
+        (rotation == nil || rotation!.valid)
     }
   }
 
@@ -157,6 +176,8 @@ final class AudioEqualizer {
     var cursor = 0
     var writtenFrames = 0
     var resetToken = 0
+    var rotationPhase: Double = 0
+    var rotationStep: Double = 0
     var profile: SpatialProfile?
     var offsets = [Int](repeating: 0, count: 48)
     var left: [Float] = []
@@ -177,8 +198,11 @@ final class AudioEqualizer {
       left = [Float](repeating: 0, count: capacity)
       right = channels == 2 ? [Float](repeating: 0, count: capacity) : []
       prepareEqualizer(maxFrames: AVAudioFrameCount(maxFrames))
-      let spatial = channels == 2 ? 6 : 2
-      owner?.setTapCapabilities(spatial | (equalizer != nil ? 1 : 0), context: self)
+      // bit 2: reverb (mono), bit 4: width, bit 16: stereo rotation.
+      // bit 1: EQ presets, bit 8: custom EQ bands (native accepts arbitrary gains).
+      var spatial = channels == 2 ? 6 | 16 : 2
+      if equalizer != nil { spatial |= 1 | 8 }
+      owner?.setTapCapabilities(spatial, context: self)
     }
 
     func unprepare() {
@@ -283,6 +307,8 @@ final class AudioEqualizer {
       profile = next
       writtenFrames = 0
       cursor = 0
+      rotationPhase = 0
+      rotationStep = rate > 0 ? Double(next?.rotation?.rateHz ?? 0) / rate : 0
       if let next {
         for i in next.taps.indices {
           offsets[i] = Int((next.taps[i].milliseconds * rate / 1000).rounded())
@@ -303,16 +329,28 @@ final class AudioEqualizer {
       let stride = planar ? 1 : channels
       renderEqualizer(first, second, stride: stride, frames: frames)
       guard let config = profile, channels == 2 || !config.taps.isEmpty else { return }
+      let rotation = channels == 2 ? config.rotation : nil
       for frame in 0..<frames {
         let index = frame * stride
         let l = first[index]
         let r = channels == 1 ? l : second?[frame] ?? first[index + 1]
         let mid = (l + r) * 0.5
         let side = (l - r) * (config.side * 0.5)
-        first[index] = convolve(mid + side, history: &left, config: config)
+        let processedL = convolve(mid + side, history: &left, config: config)
         if channels == 2 {
-          let sample = convolve(mid - side, history: &right, config: config)
-          if let second { second[frame] = sample } else { first[index + 1] = sample }
+          let processedR = convolve(mid - side, history: &right, config: config)
+          if let rotation {
+            let (gl, gr) = rotation.gains(rotationPhase)
+            first[index] = processedL * gl
+            let sample = processedR * gr
+            if let second { second[frame] = sample } else { first[index + 1] = sample }
+            rotationPhase = (rotationPhase + rotationStep).truncatingRemainder(dividingBy: 1)
+          } else {
+            first[index] = processedL
+            if let second { second[frame] = processedR } else { first[index + 1] = processedR }
+          }
+        } else {
+          first[index] = processedL
         }
         cursor = (cursor + 1) % capacity
         writtenFrames = min(writtenFrames + 1, capacity)

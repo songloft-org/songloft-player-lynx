@@ -6,6 +6,25 @@ export const STEREO_WIDTH_PRESETS = ['subtle', 'wide'] as const
 export type ReverbPreset = typeof REVERB_PRESETS[number]
 export type StereoWidthPreset = typeof STEREO_WIDTH_PRESETS[number]
 
+/** Time-varying stereo pan. `rateHz` is cycles per second, `depth` is amplitude 0..1. */
+export interface RotationConfig {
+  rateHz: number
+  depth: number
+}
+
+export const ROTATION_RATE_MIN = 0.05
+export const ROTATION_RATE_MAX = 2
+export const ROTATION_DEPTH_MAX = 1
+
+export function rotationValid(value: unknown): value is RotationConfig {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const { rateHz, depth } = value as Partial<RotationConfig>
+  return typeof rateHz === 'number' && Number.isFinite(rateHz) &&
+    rateHz >= ROTATION_RATE_MIN && rateHz <= ROTATION_RATE_MAX &&
+    typeof depth === 'number' && Number.isFinite(depth) &&
+    depth >= 0 && depth <= ROTATION_DEPTH_MAX
+}
+
 // The same sparse impulse response is sent to every host. Varying the
 // spacing and signs gives a decaying diffuse tail without feeding audio
 // back into the player or extending the media timeline.
@@ -56,12 +75,17 @@ function equalizerHeadroom(bands: readonly number[]) {
 
 export function spatialProfile(
   reverbPreset?: ReverbPreset, widthPreset?: StereoWidthPreset, equalizerBands: readonly number[] = [],
+  rotation?: RotationConfig,
 ) {
   const side = widthPreset ? sideGain[widthPreset] : 1
   const taps = reverbPreset ? reverb[reverbPreset] : []
   const dry = taps.length === 0 ? 1 : 0.9
   // Reserve peak headroom for the sum of the dry signal and all reflections.
+  // Rotation uses equal-power panning (cos/sin ≤ 1), so it needs no extra gain.
   const peak = dry + taps.reduce((sum, tap) => sum + Math.abs(tap.gain), 0)
   const gain = equalizerHeadroom(equalizerBands) / (peak * side)
-  return { side, dry: dry * gain, taps: taps.map(tap => ({ ...tap, gain: tap.gain * gain })) }
+  return {
+    side, dry: dry * gain, taps: taps.map(tap => ({ ...tap, gain: tap.gain * gain })),
+    ...(rotation ? { rotation: { rateHz: rotation.rateHz, depth: rotation.depth } } : {}),
+  }
 }

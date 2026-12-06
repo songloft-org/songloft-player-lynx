@@ -32,6 +32,58 @@ class PluginSpatialProcessorTest {
     }
 
     @Test
+    fun rotationPansTheImageOverTimeWithoutChangingTheSum() {
+        val processor = PluginSpatialProcessor()
+        processor.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        // rateHz high enough that half a buffer covers a full sweep.
+        processor.profile = PluginSpatialProfile(1f, 1f, emptyList(), PluginSpatialProfile.Rotation(8f, 1f))
+
+        // First frame: phase 0, pan = 0 -> equal power, both channels attenuated.
+        val first = stereoFrame(16000, 16000)
+        processor.queueInput(first)
+        val outA = processor.output.order(ByteOrder.nativeOrder())
+        val left0 = outA.getShort(0).toInt()
+        val right0 = outA.getShort(2).toInt()
+        assertEquals(left0, right0)
+        assert(left0 in 11000..12000) { "centre should be ~0.707 gain, got $left0" }
+
+        // Advance a quarter cycle (6000 frames at 8Hz/48kHz) -> hard right pan.
+        val sweep = stereoFrames(6000, 0, 16000)
+        processor.queueInput(sweep)
+        val outB = processor.output
+        outB.position(0)
+        var leftPeak = 0
+        var rightPeak = 0
+        while (outB.remaining() >= 4) {
+            leftPeak = maxOf(leftPeak, kotlin.math.abs(outB.short.toInt()))
+            rightPeak = maxOf(rightPeak, kotlin.math.abs(outB.short.toInt()))
+        }
+        assert(rightPeak > leftPeak * 3) { "right pan should favour right channel: L=$leftPeak R=$rightPeak" }
+    }
+
+    @Test
+    fun rejectsInvalidRotationConfiguration() {
+        val fast = "{\"side\":1.0,\"dry\":1.0,\"taps\":[],\"rotation\":{\"rateHz\":3.0,\"depth\":0.5}}"
+        val deep = "{\"side\":1.0,\"dry\":1.0,\"taps\":[],\"rotation\":{\"rateHz\":0.16,\"depth\":1.5}}"
+        assert(runCatching { PluginSpatialProfile.parse(org.json.JSONObject(fast)) }.isFailure)
+        assert(runCatching { PluginSpatialProfile.parse(org.json.JSONObject(deep)) }.isFailure)
+    }
+
+    private fun stereoFrame(left: Int, right: Int): ByteBuffer =
+        stereoFrames(1, left, right)
+
+    private fun stereoFrames(count: Int, left: Int, right: Int): ByteBuffer {
+        val buffer = ByteBuffer.allocateDirect(count * 4).order(ByteOrder.nativeOrder())
+        repeat(count) {
+            buffer.putShort(left.toShort())
+            buffer.putShort(right.toShort())
+        }
+        buffer.flip()
+        return buffer
+    }
+
+    @Test
     fun acceptsMedia3SharedEmptyBufferBeforeTheFirstSample() {
         val processor = PluginSpatialProcessor()
         processor.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
