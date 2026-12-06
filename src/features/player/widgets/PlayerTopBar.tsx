@@ -2,12 +2,14 @@ import { useTranslation } from 'react-i18next'
 
 import type { Song } from '../../../models/song.js'
 import { Icon, ICON_COLORS } from '../../../shared/ui/Icon.js'
+import { SongMetadataLink } from '../../library/widgets/SongMetadataLink.js'
 import { PlayerMoreMenu } from './PlayerMoreMenu.js'
 
 export interface PlayerTopBarProps {
   song: Song
   /** Wide layouts show "Now Playing"; narrow ones show the album (see below). */
   isWide: boolean
+  metadataLinks: boolean
   onClose: () => void
   /** Opens the sleep-timer sheet, reached from the overflow menu. */
   onOpenSleepTimer: () => void
@@ -33,6 +35,7 @@ export interface PlayerTopBarProps {
 export function PlayerTopBar({
   song,
   isWide,
+  metadataLinks,
   onClose,
   onOpenSleepTimer,
   timerActive,
@@ -54,7 +57,7 @@ export function PlayerTopBar({
       </view>
 
       {!isWide && album
-        ? <text className='full-player__album'>{album}</text>
+        ? <SongMetadataLink song={song} field='album' className='full-player__album' enabled={metadataLinks} />
         : <text className='full-player__eyebrow'>{t('player.nowPlaying')}</text>}
 
       <view className='full-player__topbar-end'>

@@ -41,6 +41,7 @@ vi.mock('react-i18next', async () =>
 )
 
 vi.mock('@tanstack/react-router', () => ({
+  useRouterState: () => undefined,
   useMatches: ({ select }: { select: (matches: unknown[]) => unknown }) =>
     select([{ pathname: '/', search: {} }]),
   Outlet: () => <view data-testid='shell-outlet' />,

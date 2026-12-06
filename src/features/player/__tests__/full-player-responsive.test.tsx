@@ -305,7 +305,7 @@ describe('the header states what the screen is only where there is room', () => 
   test('wide shows "Now Playing"', async () => {
     const { queryByText } = await renderAt(1200, TALL, 'desktop')
     expect(queryByText('Now Playing')).toBeInTheDocument()
-    expect(queryByText('Mock Album')).not.toBeInTheDocument()
+    expect(queryByText('Mock Album')).toHaveClass('song-metadata-link')
   })
 
   test('narrow shows the album instead', async () => {

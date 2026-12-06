@@ -115,6 +115,7 @@ export const SongListRow = memo(function SongListRow({
       isCurrentSong={isCurrentSong}
       isSelected={isSelected}
       isWide={isSongListWide}
+      metadataLinks={!selectionMode && !onOpenMenu}
       trailing={wideActions}
       subtitleSuffix={subtitleSuffix}
       onMore={selectionMode ? undefined : openMenuAnchored}

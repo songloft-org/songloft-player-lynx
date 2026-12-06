@@ -11,6 +11,7 @@ import type { Song } from '../../../models/song.js'
 // feature (API client included) into the player's graph for one getter.
 import { performRouteBack } from '../../../core/navigation/route-back-action.js'
 import { cachedSongIdentity } from '../domain/offline-cache.js'
+import { SongMetadataLink } from '../../library/widgets/SongMetadataLink.js'
 import { setShellWidth } from '../../../shared/nav/shell-navigation.js'
 import { useBackHandler } from '../../../shared/nav/use-back-handler.js'
 import { readAutoEnterLyrics } from '../../settings/data/settings-prefs.js'
@@ -353,6 +354,7 @@ export function FullPlayerPage() {
           <PlayerTopBar
             song={song}
             isWide={isWide}
+            metadataLinks={!local}
             onClose={closePlayer}
             onOpenSleepTimer={() => setShowSleepTimer(true)}
             timerActive={timerActive}
@@ -430,7 +432,19 @@ export function FullPlayerPage() {
               <view className='full-player__details' bindlayoutchange={onDetailsLayout}>
                 <view key={song.id} className='full-player__meta full-player__meta--enter'>
                   <text className='full-player__title' text-maxline='2'>{song.title}</text>
-                  {song.artist ? <text className='full-player__artist' text-maxline='1'>{song.artist}</text> : null}
+                  {song.artist?.trim() || (isWide && song.album?.trim())
+                    ? <view className='full-player__metadata'>
+                        {song.artist?.trim()
+                          ? <SongMetadataLink song={song} field='artist' className='full-player__artist' enabled={!local} />
+                          : null}
+                        {song.artist?.trim() && isWide && song.album?.trim()
+                          ? <text className='full-player__artist full-player__metadata-separator'> · </text>
+                          : null}
+                        {isWide && song.album?.trim()
+                          ? <SongMetadataLink song={song} field='album' className='full-player__artist' enabled={!local} />
+                          : null}
+                      </view>
+                    : null}
                 </view>
 
                 <view className='full-player__controls-enter'>

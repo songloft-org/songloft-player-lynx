@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore, useState } from '@lynx-js/react'
-import { Navigate, Outlet, useMatches, useNavigate } from '@tanstack/react-router'
+import { Navigate, Outlet, useMatches, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { appConfig, hostAssetUrl } from '../../core/config/app-config.js'
+import type { MetadataRouteState } from '../../core/navigation/route-back-action.js'
 import { getPlatformTarget } from '../../native/platform-target.js'
 import { isWebPlatform } from '../../native/web-platform.js'
 import { getJSPluginApi } from '../../features/jsplugin/api/index.js'
@@ -57,7 +58,13 @@ import './ShellLayout.css'
 export function ShellLayout() {
   // The URL changes before Outlet switches its matched page. Use the committed
   // match for both placement and frame ownership throughout the transition.
-  const location = useMatches({ select: matches => matches[matches.length - 1]! })
+  const { pathname, search } = useMatches({ select: matches => matches[matches.length - 1]! })
+  const backTo = useRouterState({
+    select: ({ resolvedLocation }) => resolvedLocation?.pathname === pathname
+      ? (resolvedLocation.state as MetadataRouteState).metadataBackTo
+      : undefined,
+  })
+  const location = { pathname, search, backTo }
   const playerOpen = location.pathname === '/player' || location.pathname.startsWith('/player/')
   const [hasHtmlTabs, setHasHtmlTabs] = useState(false)
   return (
@@ -165,7 +172,7 @@ function NavigationShell({ location, hidden, onHtmlTabsChange }: {
   // shell re-renders on every navigation, so there is nothing an effect would add.
   if (!hidden) {
     setLastShellLocation(pathname)
-    if (!isPluginPage || search?.from !== 'player') setLastContentLocation({ pathname, search })
+    if (!isPluginPage || search?.from !== 'player') setLastContentLocation(location)
     setNavPaths(navPaths)
     setShellWidth(width)
   }

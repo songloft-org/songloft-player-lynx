@@ -461,10 +461,8 @@ const playlistDetailRoute = createRoute({
 /**
  * `/library/category/$field` — Categories facet drill-in (songs in a dimension
  * value), inside the shell. `value` (the facet value) is required; `cover` is
- * optional. Both are declared OPTIONAL in the return type so the drill-in is the
- * only caller that must supply them — no other `navigate` targets this route, so
- * this keeps `validateSearch` from making unrelated navigations type-invalid
- * (same pattern as `libraryRoute`).
+ * optional. Optional search types let generic navigation and return actions
+ * keep their payloads independent of the category route.
  */
 const categorySongsRoute = createRoute({
   getParentRoute: () => libraryLayoutRoute,

@@ -231,3 +231,35 @@ test('closing returns to the last shell tab rather than always home', async () =
   // `/library` also restores its remembered sub-tab, hence the `search` argument.
   expect(navigate).toHaveBeenCalledWith({ to: '/library', search: {} })
 })
+
+test('the artist and album open their categories and preserve the player origin', async () => {
+  const { setLastContentLocation } = await import('../../../shared/nav/shell-navigation.js')
+  const { usePlayerStore } = await import('../store/player-store.js')
+  const source = { pathname: '/library/folders', search: { path: '/music/rock' } }
+  setLastContentLocation(source)
+  const navigate = installBackRouter('/player')
+  const { getByTestId } = await renderPage()
+  const song = usePlayerStore.getState().currentSong
+  try {
+    for (const [field, value] of [['artist', 'Mock Artist'], ['album', 'Mock Album']]) {
+      const link = getByTestId(`song-metadata-${field}`) as HTMLElement & {
+        eventMap: Record<string, (event: { stopPropagation: () => void }) => Promise<void>>
+      }
+      await act(async () => { await link.eventMap['catchEvent:tap']!({ stopPropagation: vi.fn() }) })
+      const options = navigate.mock.lastCall?.[0]
+      expect(options).toMatchObject({
+        to: '/library/category/$field',
+        params: { field },
+        search: { value },
+      })
+      expect(options.state()).toMatchObject({
+        metadataBackTo: { pathname: '/player', backTo: source },
+      })
+      expect(usePlayerStore.getState().currentSong).toBe(song)
+    }
+  } finally {
+    const { resetBackRouterForTests } = await import('../../../core/navigation/route-back-action.js')
+    resetBackRouterForTests()
+    setLastContentLocation({ pathname: '/', search: {} })
+  }
+})

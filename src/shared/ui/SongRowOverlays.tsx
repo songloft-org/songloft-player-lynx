@@ -77,7 +77,13 @@ export function SongRowOverlays() {
    * and edit — read-only peek before any destructive "edit" muscle memory
    * lands.
    */
-  const items = buildSongMenuItems(t, menuRow, { canWatchVideo: canWatchVideo(menuSong) })
+  const artistChoices = menuRow?.artistChoices
+  const items = artistChoices
+    ? [
+        { key: '', label: t('library.viewArtist'), kind: 'header' as const },
+        ...artistChoices.names.map(name => ({ key: name, label: name })),
+      ]
+    : buildSongMenuItems(t, menuRow, { canWatchVideo: canWatchVideo(menuSong) })
 
   /**
    * Play this song and put its picture on screen, without the trip through the full
@@ -116,6 +122,10 @@ export function SongRowOverlays() {
   }
 
   const onSelect = (key: string) => {
+    if (artistChoices) {
+      artistChoices.onSelect(key)
+      return
+    }
     const song = menuSong
     if (!song) return
     switch (key) {

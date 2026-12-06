@@ -1,0 +1,5 @@
+.song-metadata-link {
+  overflow: hidden;
+  text-decoration: underline;
+  cursor: pointer;
+}

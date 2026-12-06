@@ -28,7 +28,7 @@ export type BackAction =
    * `search` carries an arbitrary source page's query params (e.g. a folder's
    * `?path=`) when returning the full-screen player to where it was opened.
    */
-  | { kind: 'navigate'; to: string; librarySearch?: LibrarySearchLike; plugin?: PluginRouteLocation; search?: Record<string, unknown> }
+  | { kind: 'navigate'; to: string; librarySearch?: LibrarySearchLike; plugin?: PluginRouteLocation; search?: Record<string, unknown>; backTo?: ContentLocation }
   /** At a tab root: show "press again to exit", or exit if already armed. */
   | { kind: 'exit-prompt' }
   /**
@@ -67,6 +67,7 @@ export function pluginRouteLocation(
 }
 
 export interface RouteBackContext {
+  metadataBackTo?: ContentLocation
   videoReturnPlugin?: PluginRouteLocation
   playerReturnPlugin?: PluginRouteLocation
   videoReturnContent?: ContentLocation
@@ -160,6 +161,10 @@ export function resolveRouteBack(
   pathname: string,
   ctx: RouteBackContext,
 ): BackAction {
+  if (ctx.metadataBackTo && (pathname === '/player' || pathname.startsWith(CATEGORY_PREFIX))) {
+    return toContent(ctx.metadataBackTo)
+  }
+
   if (pathname.startsWith('/plugin/') && ctx.pluginPlayerEntry) {
     return { kind: 'navigate', to: '/player' }
   }
@@ -263,7 +268,7 @@ function toLastShell(ctx: RouteBackContext): BackAction {
   return { kind: 'navigate', to: ctx.lastShellLocation }
 }
 
-function toContent({ pathname, search }: ContentLocation): BackAction {
+function toContent({ pathname, search, backTo }: ContentLocation): BackAction {
   const plugin = pluginRouteLocation(pathname, search)
   if (plugin) return { kind: 'navigate', to: '/plugin/$entryPath', plugin }
   if (pathname === '/library') {
@@ -271,9 +276,12 @@ function toContent({ pathname, search }: ContentLocation): BackAction {
       view: typeof search.view === 'string' ? search.view : undefined,
     } }
   }
-  return Object.keys(search).length
-    ? { kind: 'navigate', to: pathname, search }
-    : { kind: 'navigate', to: pathname }
+  return {
+    kind: 'navigate',
+    to: pathname,
+    ...(Object.keys(search).length ? { search } : {}),
+    ...(backTo ? { backTo } : {}),
+  }
 }
 
 /**
@@ -297,8 +305,7 @@ function toPlayerSource(ctx: RouteBackContext): BackAction {
       // Tab roots go through toLastShell so the library's sub-view is restored
       // via the type-checked librarySearch path (not a raw search object).
       && src.pathname !== '/' && src.pathname !== '/library') {
-    const search = src.search && Object.keys(src.search).length ? src.search : undefined
-    return { kind: 'navigate', to: src.pathname, ...(search ? { search } : {}) }
+    return toContent(src)
   }
   return toLastShell(ctx)
 }

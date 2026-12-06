@@ -1,5 +1,17 @@
 # 进展与交接（PROGRESS）
 
+<a id="issue-619-song-metadata-links"></a>
+
+## 2026-12-06 · 歌手与专辑直达入口 / Artist and album links
+
+全屏播放器和曲库歌曲行复用歌手、专辑详情。合唱按服务器保存的参与歌手选择。详情页返回打开它的页面，播放器再关闭时仍可返回原曲库位置。 [songloft-org/songloft#619](https://github.com/songloft-org/songloft/issues/619)
+
+The full player and library rows link to the existing artist and album pages. For duets, listeners choose from the stored artist credits. Back returns to the originating page, and closing the player still returns to the original library view.
+
+Linux x86_64，Node 22.17.1，Lynx 基线 `cce52170`，未提交源码和测试的内容清单摘要为 `6d6c1041854e`。新增回归在旧代码因缺少歌手入口失败。Lynx 和 Web 构建与 TypeScript 检查通过。Vitest 全量通过 4,089 项，最后调整菜单项标识后复跑 207 项。Docker Chrome 121 在 390、1200 px 下用实际后端验证分类结果、合唱选择和退出路径。浏览歌手页期间，同一音频分别从 0.25 秒推进到 1.70 秒、从 0.29 秒推进到 1.69 秒。原生设备与发布包待验。
+
+Verification on Linux x86_64 with Node 22.17.1 used baseline `cce52170` and source and test manifest digest `6d6c1041854e`. The regression failed on the baseline because the artist link was missing. Lynx and Web builds and TypeScript checks passed. The full Vitest suite passed 4,089 tests, and 207 checks passed again after the final menu item identifier adjustment. Docker Chrome 121 at widths of 390 and 1200 px used a live backend to verify category results, duet selection, and back navigation. The same audio advanced from 0.25s to 1.70s at 390 px and from 0.29s to 1.69s at 1200 px while viewing the artist page. Native device and release package checks remain pending.
+
 <a id="lynx-dev-release-recovery"></a>
 
 ## 2026-12-06 · Lynx dev 发布恢复 / Lynx dev release recovery

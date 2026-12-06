@@ -596,7 +596,7 @@ export function mockLynxUiDialog() {
  */
 export function installBackRouter(pathname: string): ReturnType<typeof vi.fn> {
   const navigate = vi.fn()
-  setBackRouter({ state: { location: { pathname } }, navigate } as never)
+  setBackRouter({ state: { location: { pathname, search: {} } }, navigate } as never)
   return navigate
 }
 

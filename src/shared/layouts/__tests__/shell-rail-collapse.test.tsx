@@ -43,6 +43,7 @@ vi.mock('@tanstack/react-router', () => ({
     select([{ pathname: '/', search: {} }]),
   Outlet: () => <view data-testid='shell-outlet' />,
   useNavigate: () => vi.fn(),
+  useRouterState: () => undefined,
 }))
 
 // Wide layout: the shell renders the rail (where the toggle lives).

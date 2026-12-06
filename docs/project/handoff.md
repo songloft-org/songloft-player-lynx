@@ -1,5 +1,9 @@
 # 工作交接（2026-10-14）
 
+## 2026-12-06 · #619 歌手与专辑直达入口
+
+全屏播放器和曲库歌曲行可直达现有歌手、专辑详情。Docker Chrome 验证了合唱选择、返回路径和播放进度，原生设备待验。 [验证记录](progress.md#issue-619-song-metadata-links)
+
 ## 2026-12-06 · Lynx dev 发布恢复
 
 dev 发布脚本按操作重试 GitHub API 5xx，并在公开草稿前核对附件 SHA-256。歌单拖动用例直接驱动后台线程的帧回调。真实 GitHub 发布待同一修复提交的 CI 验收。 [验证记录](progress.md#lynx-dev-release-recovery)

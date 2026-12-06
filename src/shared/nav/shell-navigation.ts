@@ -54,6 +54,7 @@ export function setLastShellLocation(pathname: string): void {
 export interface ContentLocation {
   pathname: string
   search: Record<string, unknown>
+  backTo?: ContentLocation
 }
 
 let lastContentLocation: ContentLocation | null = null

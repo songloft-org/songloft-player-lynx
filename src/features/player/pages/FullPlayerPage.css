@@ -372,14 +372,28 @@
   text-overflow: ellipsis;
 }
 
+.full-player__metadata {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin-top: var(--space-1);
+}
+
 .full-player__artist {
   color: var(--player-secondary);
   font-size: var(--font-callout);
   font-weight: var(--weight-regular);
-  margin-top: var(--space-1);
+  flex-shrink: 1;
+  min-width: 0;
   text-align: center;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.full-player__metadata-separator {
+  flex-shrink: 0;
 }
 
 /* Sleep-timer countdown, beside the overflow button that sets it. */

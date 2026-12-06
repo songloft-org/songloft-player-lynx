@@ -42,7 +42,11 @@ export interface ContentReturnState extends HistoryState {
   cacheTasksReturnContent?: ContentLocation
 }
 
-interface PlayerRouteState extends ContentReturnState {
+export interface MetadataRouteState extends HistoryState {
+  metadataBackTo?: ContentLocation
+}
+
+interface PlayerRouteState extends ContentReturnState, MetadataRouteState {
   playerReturnPlugin?: PluginRouteLocation
   videoReturnPlugin?: PluginRouteLocation
 }
@@ -93,6 +97,7 @@ export function currentBackAction(): BackAction | null {
   const state = location.state as PlayerRouteState | undefined
   return resolveRouteBack(location.pathname, {
     navPaths: getNavPaths(),
+    metadataBackTo: state?.metadataBackTo,
     playerReturnPlugin: state?.playerReturnPlugin,
     videoReturnPlugin: state?.videoReturnPlugin,
     videoReturnContent: state?.videoReturnContent,
@@ -113,6 +118,26 @@ export function currentBackAction(): BackAction | null {
     lastContentLocation: getLastContentLocation() ?? undefined,
     lastLibrarySearch: getLastLibrarySearch(),
   })
+}
+
+/** Capture the player's existing return destination before the shell opens a category. */
+export function songCategoryOrigin(): ContentLocation | undefined {
+  const location = appRouter?.state.location
+  if (!location) return undefined
+  let backTo = (location.state as MetadataRouteState | undefined)?.metadataBackTo
+  if (location.pathname === '/player' && !backTo) {
+    const action = currentBackAction()
+    if (action?.kind === 'navigate') {
+      backTo = action.plugin
+        ? { pathname: `/plugin/${action.plugin.entryPath}`, search: action.plugin.search }
+        : {
+            pathname: action.to,
+            search: action.search ?? { ...action.librarySearch },
+            backTo: action.backTo,
+          }
+    }
+  }
+  return { pathname: location.pathname, search: location.search, backTo }
 }
 
 /**
@@ -147,8 +172,9 @@ function navigateTo(
   // a category's ?value=). TanStack validates search per-route, so the dynamic
   // object is cast at this single boundary; the values come straight from the
   // router's own last location and are re-validated by that route on arrival.
-  if ('search' in action && action.search && Object.keys(action.search).length) {
-    void router.navigate({ to: action.to, search: action.search } as unknown as Parameters<AppRouter['navigate']>[0])
+  if (action.kind === 'navigate' && (action.search || action.backTo)) {
+    const state = action.backTo ? (): MetadataRouteState => ({ metadataBackTo: action.backTo }) : undefined
+    void router.navigate({ to: action.to, search: action.search, state } as unknown as Parameters<AppRouter['navigate']>[0])
     return
   }
   void router.navigate({ to: action.to })

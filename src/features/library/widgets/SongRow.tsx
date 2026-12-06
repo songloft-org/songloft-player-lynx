@@ -7,6 +7,7 @@ import { readSystemInfo } from '../../../native/native-modules.js'
 import { Icon, ICON_COLORS, activeAccentIconColor } from '../../../shared/ui/Icon.js'
 import { ScrollingText } from '../../../shared/ui/ScrollingText.js'
 import { formatDuration } from '../data/format.js'
+import { SongMetadataLink } from './SongMetadataLink.js'
 import './SongRow.css'
 
 export interface SongRowProps {
@@ -31,6 +32,7 @@ export interface SongRowProps {
    * align with the column headers above the list.
    */
   isWide?: boolean
+  metadataLinks?: boolean
   /**
    * Row-tail action area (wide-screen shortcut buttons, injected by
    * `SongListRow`). Rendered between the favorite heart and the more button.
@@ -53,7 +55,7 @@ export interface SongRowProps {
   moreAnchorId?: string
 }
 
-export function SongRow({ song, index, showIndex, titleInitial, onTap, onLongPress, isFavorite, onToggleFavorite, isCurrentSong, isSelected, isWide, trailing, subtitleSuffix, onMore, moreAnchorId }: SongRowProps) {
+export function SongRow({ song, index, showIndex, titleInitial, onTap, onLongPress, isFavorite, onToggleFavorite, isCurrentSong, isSelected, isWide, metadataLinks, trailing, subtitleSuffix, onMore, moreAnchorId }: SongRowProps) {
   const { t } = useTranslation()
   const cover = song.coverUrl ? buildSongThumbnailUrl(song.coverUrl, song.updatedAt, 48, readSystemInfo()?.pixelRatio) : ''
   const subtitle = [song.artist, song.album, subtitleSuffix].filter(Boolean).join(' · ')
@@ -91,8 +93,8 @@ export function SongRow({ song, index, showIndex, titleInitial, onTap, onLongPre
                     : null}
                 </view>
               </view>
-              <text className='song-row__col-artist'>{song.artist || ''}</text>
-              <text className='song-row__col-album'>{song.album || ''}</text>
+              <SongMetadataLink song={song} field='artist' className='song-row__col-artist' enabled={metadataLinks === true} />
+              <SongMetadataLink song={song} field='album' className='song-row__col-album' enabled={metadataLinks === true} />
             </>
           )
           : (
@@ -108,7 +110,18 @@ export function SongRow({ song, index, showIndex, titleInitial, onTap, onLongPre
                   : null}
               </view>
               <view className='song-row__subtitle-row'>
-                {subtitle ? <text className='song-row__subtitle'>{subtitle}</text> : null}
+                {metadataLinks && song.type !== 'radio' && (song.artist?.trim() || song.album?.trim())
+                  ? <view className='song-row__metadata'>
+                      {song.artist?.trim()
+                        ? <SongMetadataLink song={song} field='artist' className='song-row__metadata-value' />
+                        : null}
+                      {song.artist?.trim() && song.album?.trim() ? <text className='song-row__metadata-separator'> · </text> : null}
+                      {song.album?.trim()
+                        ? <SongMetadataLink song={song} field='album' className='song-row__metadata-value' />
+                        : null}
+                      {subtitleSuffix ? <text className='song-row__metadata-value'>{` · ${subtitleSuffix}`}</text> : null}
+                    </view>
+                  : subtitle ? <text className='song-row__subtitle'>{subtitle}</text> : null}
                 <text className='song-row__duration'>{formatDuration(song.duration)}</text>
               </view>
             </view>

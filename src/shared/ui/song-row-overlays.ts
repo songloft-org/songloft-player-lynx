@@ -31,6 +31,7 @@ export interface SongMenuRowContext {
   isWide: boolean
   /** Contextual playlist removal; distinct from deleting the song from the library. */
   onRemoveFromPlaylist?: (song: Song) => void
+  artistChoices?: { names: string[]; onSelect: (name: string) => void }
 }
 
 export interface OpenMenuParams {

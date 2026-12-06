@@ -1,5 +1,9 @@
 # Handoff (2026-10-14)
 
+## 2026-12-06 · #619 Artist and album links
+
+The full player and library song rows link to existing artist and album pages. Docker Chrome verified duet selection, back navigation, and continued playback. Native device verification remains pending. [Verification](../../project/progress.md#issue-619-song-metadata-links)
+
 ## 2026-12-06 · Lynx dev release recovery
 
 The dev publisher retries individual GitHub API operations after 5xx responses and checks attachment SHA-256 digests before exposing the draft. The playlist scrub tests drive the background-thread frame callback directly. Verification against GitHub publication awaits CI on the fix commit. [Verification](../../project/progress.md#lynx-dev-release-recovery)
