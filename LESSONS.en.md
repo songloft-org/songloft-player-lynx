@@ -10,6 +10,8 @@
 
 - Baseline `34ca4217` rewrites SVG content on every selection change. Lynx Android renders it on a background thread and replaces the software drawable. Keep both tints mounted in the bottom bar and switch their opacity. Assert stable SVG nodes and markup across route changes, then inspect the transition frame by frame on a device. Seen 1× (2026-12-05). [Verification](docs/project/progress.md#lynx-android-tab-icon-tint)
 - The same day's standalone Android follow-up still reported the blue line. Verify the commit embedded in the `dev` APK, then check icon tint, moving lens mounting, and stationary bar blur individually. [Follow-up verification](docs/project/progress.md#lynx-android-tab-compositing)
+- The Redmi K40 reporter saw a line that the recording missed. Compare the same device and APK with animations enabled, disabled, then restored. Check repeated presses on the selected tab and switches to other tabs. Record what the reporter saw separately from the screen recording. [Device comparison](docs/project/progress.md#lynx-android-tab-motion-device)
+- The follow-up used a shared Lynx Motion Mini spring across Android devices. Translate the outer indicator horizontally and resize the inner rounded fill through width and height. Keep the bar glass and icons stationary, with both SVG tints mounted. Manual testing on the Redmi K40 passed at 1× animation scale. When changing this animation, verify the installed APK and tap adjacent, nonadjacent, and already selected tabs. Check deformation, settling, and the blue line by eye and supplement it with frame-by-frame review. [Verification](docs/project/progress.md#lynx-android-tab-motion-device)
 
 ### Keep the segmented thumb and options in one stacking context
 

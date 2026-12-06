@@ -13,7 +13,7 @@ const source = readFileSync(resolve(__dirname, '../liquid-tab-motion.ts'), 'utf8
 const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
 const exports: Record<string, unknown> = {}
 runInNewContext(js, { exports })
-const { sampleTabEngagement, sampleTabSpring, TAB_SETTLE_MS, tabJellyScale, tabSpringFrames } = exports as typeof Motion
+const { sampleTabEngagement, sampleTabSpring, TAB_SETTLE_MS, tabFillScale, tabJellyScale, tabSpringFrames } = exports as typeof Motion
 
 const spring: TabSpring = { from: 0, target: 1, velocity: 0, startedAt: 0 }
 
@@ -33,6 +33,15 @@ describe('the liquid tab spring', () => {
     expect(scale.x).toBeLessThan(1)
     expect(scale.y).toBeGreaterThan(1)
     expect(tabJellyScale(0, 3)).toEqual({ x: 1, y: 1 })
+  })
+
+  test('the Android fill visibly deforms during a one-slot hop and stays inside the bar', () => {
+    expect(tabFillScale(0)).toEqual({ x: 1, y: 1 })
+    expect(tabFillScale(2)).toEqual({ x: 0.91, y: 1.08 })
+    const scale = tabFillScale(4)
+    expect(scale.x).toBeCloseTo(0.82)
+    expect(scale.y * 52).toBeLessThan(64)
+    expect(tabFillScale(-12)).toEqual(scale)
   })
 
   test('rapid reversal retains the visible position and velocity instead of teleporting', () => {

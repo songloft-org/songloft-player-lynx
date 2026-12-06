@@ -1,3 +1,4 @@
+import { animate, createMotionValue } from '@lynx-js/motion/mini'
 import { runOnMainThread, useEffect, useMainThreadRef, useMemo, useState, useSyncExternalStore, type ReactNode } from '@lynx-js/react'
 import type { MainThread } from '@lynx-js/types'
 
@@ -5,7 +6,7 @@ import { getPlatformTarget } from '../../native/platform-target.js'
 import { readLynxGlobal } from '../../native/native-modules.js'
 import { getReduceMotion, subscribeReduceMotion } from '../theme/reduce-motion-model.js'
 import { useSurfaceAppearance } from '../theme/surface-appearance.js'
-import { sampleTabEngagement, sampleTabSpring, TAB_SETTLE_MS, tabSpringFrames, type TabSpring } from './liquid-tab-motion.js'
+import { sampleTabEngagement, sampleTabSpring, TAB_SETTLE_MS, tabFillScale, tabSpringFrames, type TabSpring } from './liquid-tab-motion.js'
 
 interface MotionState {
   spring: TabSpring
@@ -21,23 +22,59 @@ export function LiquidTabIndicator({ index, count, backdrop, children }: { index
   const opticalRef = useMainThreadRef<MainThread.Element>(null)
   const lightRef = useMainThreadRef<MainThread.Element>(null)
   const motionRef = useMainThreadRef<MotionState | null>(null)
+  const androidPositionRef = useMainThreadRef<ReturnType<typeof createMotionValue<number>> | null>(null)
   const [initialIndex] = useState(index)
   const reduceMotion = useSyncExternalStore(subscribeReduceMotion, getReduceMotion)
   const appearance = useSurfaceAppearance()
   const platform = getPlatformTarget()
-  // Keep Android tab travel to a rounded fill over the stationary glass.
-  // This avoids the second capture/effect pass during the transition.
-  const edgeLight = platform !== 'android' && appearance.blur && !appearance.increaseContrast
-  const iosLens = appearance.liquidGlass && readLynxGlobal()?.__globalProps?.iosTabGlassSupported === true
-  const webLens = platform === 'web' && readLynxGlobal()?.__globalProps?.webTabGlassSupported === true
+  const globalProps = readLynxGlobal()?.__globalProps
+  const resizeFill = platform === 'android'
+  const edgeLight = !resizeFill && appearance.blur && !appearance.increaseContrast
+  const iosLens = appearance.liquidGlass && globalProps?.iosTabGlassSupported === true
+  const webLens = platform === 'web' && globalProps?.webTabGlassSupported === true
     && appearance.blur && !appearance.increaseContrast
-  const webSceneLens = platform === 'web' && readLynxGlobal()?.__globalProps?.webGlassSceneSupported === true
+  const webSceneLens = platform === 'web' && globalProps?.webGlassSceneSupported === true
     && appearance.blur && !appearance.increaseContrast
-  const harmonyLens = platform === 'harmony' && readLynxGlobal()?.__globalProps?.harmonyTabGlassSupported === true
+  const harmonyLens = platform === 'harmony' && globalProps?.harmonyTabGlassSupported === true
     && appearance.blur && !appearance.increaseContrast
 
-  const update = useMemo(() => runOnMainThread((target: number, slots: number, instant: boolean, dispose = false) => {
+  const update = useMemo(() => runOnMainThread((target: number, slots: number, instant: boolean, resizeFill: boolean, dispose = false) => {
     'main thread'
+    const travel = travelRef.current
+    const jelly = jellyRef.current
+    if (resizeFill) {
+      const previous = androidPositionRef.current
+      if (dispose) {
+        previous?.stop()
+        androidPositionRef.current = null
+        return
+      }
+      if (!travel || !jelly) return
+      const position = previous ?? createMotionValue(target)
+      androidPositionRef.current = position
+      const settle = () => {
+        position.jump(target)
+        travel.setStyleProperty('transform', `translateX(${target * 100}%)`)
+        jelly.setStyleProperties({ width: '100%', height: '100%' })
+      }
+      if (instant || !previous || (position.get() === target && position.getVelocity() === 0)) {
+        position.stop()
+        settle()
+        return
+      }
+      // Use Lynx Motion's numeric spring with the official TabGroup settings.
+      // The fill changes bounds while the navigation controls stay stationary.
+      animate(position, target, {
+        type: 'spring', stiffness: 300, damping: 30, mass: 1,
+        onUpdate: next => {
+          const scale = tabFillScale(position.getVelocity())
+          travel.setStyleProperty('transform', `translateX(${next * 100}%)`)
+          jelly.setStyleProperties({ width: `${scale.x * 100}%`, height: `${scale.y * 100}%` })
+        },
+        onComplete: settle,
+      })
+      return
+    }
     const previous = motionRef.current
     const now = Date.now()
     const pose = previous
@@ -51,8 +88,6 @@ export function LiquidTabIndicator({ index, count, backdrop, children }: { index
       opticalRef.current?.invoke('animateTabLens', { frames: [], count: slots, duration: 0 }).catch(() => {})
       return
     }
-    const travel = travelRef.current
-    const jelly = jellyRef.current
     if (!travel || !jelly) return
     // Store the resting pose below the animation, including unsupported hosts.
     travel.setStyleProperty('transform', `translateX(${target * 100}%)`)
@@ -72,8 +107,8 @@ export function LiquidTabIndicator({ index, count, backdrop, children }: { index
     motionRef.current = { spring, travel: travel.animate(frames.travel, options), jelly: jelly.animate(frames.jelly, options), light: lightRef.current?.animate(frames.light, options) }
   }), [])
 
-  useEffect(() => { update(index, count, reduceMotion, false) }, [index, count, reduceMotion, webLens, webSceneLens, iosLens, harmonyLens, update])
-  useEffect(() => () => { update(0, 1, true, true) }, [update])
+  useEffect(() => { update(index, count, reduceMotion, resizeFill) }, [index, count, reduceMotion, resizeFill, webLens, webSceneLens, iosLens, harmonyLens, update])
+  useEffect(() => () => { update(0, 1, true, resizeFill, true) }, [resizeFill, update])
 
   return (
     <>
@@ -87,9 +122,10 @@ export function LiquidTabIndicator({ index, count, backdrop, children }: { index
         style={{ width: `calc(100% / ${count})`, transform: `translateX(${initialIndex * 100}%)` }}
       >
         <view
-          className={`nav-indicator__pill${iosLens ? ' nav-indicator__pill--ios-glass' : ''}`}
-          main-thread:ref={jellyRef}
+          className={`nav-indicator__pill${resizeFill ? ' nav-indicator__pill--resize-fill' : ''}${iosLens ? ' nav-indicator__pill--ios-glass' : ''}`}
+          main-thread:ref={resizeFill ? undefined : jellyRef}
         >
+          {resizeFill ? <view className='nav-indicator__fill' main-thread:ref={jellyRef} /> : null}
           {iosLens ? (
             <songloft-tab-glass
               className='nav-indicator__glass'

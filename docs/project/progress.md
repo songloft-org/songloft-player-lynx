@@ -1,5 +1,45 @@
 # 进展与交接（PROGRESS）
 
+<a id="lynx-android-tab-motion-device"></a>
+
+## 2026-12-06 · Redmi K40 底栏蓝线真机对照 / Redmi K40 tab transition field test
+
+Redmi K40（M2012K11AC，Android 13 / API 33）上的独立版 dev APK 包内标记为 `f6f69dfe`，构建号 `218678650`，已包含移除移动折射层的提交 `53781e7b`。报告人在手机屏幕上看到手点切换以及 ADB 保持按下 130 ms 再抬起时的蓝线。手点的 759 帧和保持按压的 278 帧 ADB 录屏均未拍到该横线。
+
+The standalone dev APK on the Redmi K40 (M2012K11AC, Android 13 / API 33) reported commit `f6f69dfe` and build `218678650`. It included `53781e7b`, which removed the moving refraction layer. The reporter saw the blue line on the display during hand taps and during a 130 ms ADB press and release. ADB screen recordings of 759 hand-tap frames and 278 held-press frames did not capture the line.
+
+同一台手机上，报告人手点切换在系统动画缩放 `1.0 → 0 → 1.0` 时分别为闪线、无闪线、再次闪线。恢复 `1.0` 后，重复按当前已选 Tab 无闪线，切换到不同 Tab 有闪线。当时的底栏动画同时运行 `translateX` 和 `scaleX/scaleY`，这组对照覆盖整段切换。
+
+On the same phone, the reporter observed the line, its disappearance, and its return while switching tabs by hand with the system animation scale set to `1.0 → 0 → 1.0`. At the restored scale, repeated presses on the selected tab produced no line, while switching tabs did. The original indicator animated `translateX` and `scaleX/scaleY` together. This comparison covered the complete transition.
+
+第一轮对照让 Android 共用纯平移动画。选中胶囊保持固定形状，沿原有弹簧曲线水平移动。系统开启「减少动画」时直接落位。
+
+The first comparison used the same translation-only animation across Android devices. The selected pill kept its shape while the existing spring moved it horizontally. Reduced motion placed it directly in the selected slot.
+
+在基线 `f6f69dfe` 的独立版 Android 宿主上替换本次工作树构建的前端包，以独立包名安装在同一台 Redmi K40，核对设备 APK 哈希与本地一致。系统动画倍率为 `1.0`，报告人手点切换未再看到蓝线。ADB 用普通点击及按住 130 ms 后松开的方式切换，173 帧录屏中可见胶囊在首页、曲库和设置之间平滑滑动，图标处未见该闪线。
+
+The standalone Android host at baseline `f6f69dfe` was repackaged with the frontend bundle built from the working tree and installed under a separate package name on the same Redmi K40. The device APK hash matched the local one. At system animation scale `1.0`, the reporter did not see the line when switching tabs by hand. ADB used taps and 130 ms presses followed by release. Across 173 recorded frames, the pill slid between Home, Library, and Settings, with no visible flash at the icons.
+
+Linux x86_64、Node 22.17.1、pnpm 11.15.1 下通过 `pnpm run typecheck`、`pnpm test --maxWorkers=5`（384 文件，4,082 项）、`pnpm run build`（Lynx/Web）和 `pnpm run test:release`（108 项）。
+
+On Linux x86_64 with Node 22.17.1 and pnpm 11.15.1, `pnpm run typecheck`, `pnpm test --maxWorkers=5` (4,082 tests in 384 files), `pnpm run build` (Lynx and Web), and `pnpm run test:release` (108 checks) all passed.
+
+用户确认平移版没有蓝线后，要求恢复缩放并采用 Lynx 官方示例。Android 使用已有的 `@lynx-js/motion/mini` 数值弹簧和 `TabGroup` 示例的参数。弹簧驱动填充层的位置和宽高，底栏玻璃和图标静止。[Motion Mini 示例](https://lynxjs.org/next/ui/motion-mini#basic-pattern) · [TabGroup](https://lynxjs.org/next/ui/components/tab-group#component-api)
+
+After confirming the translation-only build no longer showed the blue line, the reporter requested the return of squash and stretch using an official Lynx example. Android uses the existing `@lynx-js/motion/mini` numeric spring with the `TabGroup` example's settings. Position drives horizontal travel, and velocity drives the fill's width and height while the bar glass and icons stay stationary. [Motion Mini example](https://lynxjs.org/next/ui/motion-mini#basic-pattern) · [TabGroup](https://lynxjs.org/next/ui/components/tab-group#component-api)
+
+使用基线 `f6f69dfe` 的同一独立测试宿主，确认装入新前端后的 APK 哈希与设备一致。Redmi K40（Android 13，动画倍率 `1.0`）在首页、曲库和设置间执行普通点击和 130 ms 按压后松开。199 帧录屏显示胶囊滑动时收窄、拉高，到位后回到静止尺寸。图标处的录屏画面未见蓝线。
+
+The APK built with the updated frontend and the same standalone test host at baseline `f6f69dfe` matched the installed APK by hash. On the Redmi K40 (Android 13, animation scale `1.0`), ADB switched between Home, Library, and Settings using taps and 130 ms presses followed by release. The 199 recorded frames show the pill narrowing, growing taller, and returning to its resting size. No line was visible at the icons in the recording.
+
+报告人手点确认第一版弹簧形变没有蓝线，反馈相邻 Tab 的缩放不够明显。调大单格切换的形变幅度后更换同一测试包，核对设备 APK 哈希。在相同的 1× 动画设置下，手点首页和曲库的录屏中，填充层从约 230 像素宽收窄到约 189 像素后恢复，图标处的录屏画面未见蓝线。
+
+The reporter confirmed no line when testing the initial spring version by hand, and found the deformation between adjacent tabs hard to see. The next build increased deformation for one-slot transitions. The same test package was updated and its APK hash checked on the device. In the recording of manual Home–Library switches at the same 1× animation scale, the fill narrowed from about 230 pixels to 189 pixels and returned to its resting width. No line was visible at the icons in the recording.
+
+报告人手点确认加强缩放后的效果可接受。最终工作树在 Linux x86_64、Node 22.17.1 和 pnpm 11.15.1 上通过类型检查、Lynx/Web 构建、4,083 项 Vitest 和 108 项发布检查。Vitest 的主线程桩覆盖 Motion Mini 入口。
+
+The reporter confirmed that the stronger deformation looked good on the phone. The final working tree passed type checking, Lynx and Web builds, 4,083 Vitest tests, and 108 release checks on Linux x86_64 with Node 22.17.1 and pnpm 11.15.1. The Vitest main-thread stub covers the Motion Mini entry point.
+
 <a id="lynx-29-harmony-transport-followup"></a>
 
 ## 2026-12-06 · Lynx #29 鸿蒙播放控制复核 / HarmonyOS playback control follow-up

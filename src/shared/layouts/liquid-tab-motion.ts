@@ -40,6 +40,14 @@ export function tabJellyScale(velocity: number, slotCount: number) {
   return { x: 1 - distortion * 0.5, y: 1 + distortion * 0.3 }
 }
 
+export function tabFillScale(velocity: number) {
+  'main thread'
+  // Motion reports slots per second. A one-slot hop reaches full deformation
+  // regardless of how many other destinations the bar contains.
+  const amount = Math.min(Math.abs(velocity) / 4, 1)
+  return { x: 1 - 0.18 * amount, y: 1 + 0.16 * amount }
+}
+
 /** Optical engagement has a continuous attack. Retargeting preserves the
  * visible engagement instead of swapping the selection's visibility. */
 export function sampleTabEngagement(spring: TabSpring, elapsedMs: number) {

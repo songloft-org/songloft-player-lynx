@@ -17,7 +17,7 @@ vi.mock('../../../native/native-modules.js', async original => ({
   readSystemInfo: vi.fn(() => null),
 }))
 
-// Observe commands only; actual Element.animate is exercised on Android/Web.
+// Record the motion sent to the main thread; native transforms are checked on device.
 const { calls } = vi.hoisted(() => ({ calls: [] as unknown[][] }))
 vi.mock('@lynx-js/react', async original => ({
   ...(await original<Record<string, unknown>>()),
@@ -32,25 +32,25 @@ afterEach(() => {
 test('route changes retarget once; unrelated renders do not restart the spring', async () => {
   const host = render(<LiquidTabIndicator index={0} count={3} />)
   await act(async () => {})
-  expect(calls.at(-1)).toEqual([0, 3, false, false])
+  expect(calls.at(-1)).toEqual([0, 3, false, true])
   await act(async () => { host.rerender(<LiquidTabIndicator index={2} count={3} />) })
-  expect(calls.at(-1)).toEqual([2, 3, false, false])
+  expect(calls.at(-1)).toEqual([2, 3, false, true])
   const count = calls.length
   await act(async () => { host.rerender(<LiquidTabIndicator index={2} count={3} />) })
   expect(calls).toHaveLength(count)
   host.unmount()
-  expect(calls.at(-1)).toEqual([0, 1, true, true])
+  expect(calls.at(-1)).toEqual([0, 1, true, true, true])
 })
 
 test('live reduce-motion cancels travel and snaps the lens to the selected slot', async () => {
   render(<LiquidTabIndicator index={1} count={5} />)
   await act(async () => { applySystemAppearance({ theme: null, locale: null, reduceMotion: true }) })
-  expect(calls.at(-1)).toEqual([1, 5, true, false])
+  expect(calls.at(-1)).toEqual([1, 5, true, true])
   await act(async () => { applySystemAppearance({ theme: null, locale: null, reduceMotion: false }) })
-  expect(calls.at(-1)).toEqual([1, 5, false, false])
+  expect(calls.at(-1)).toEqual([1, 5, false, true])
 })
 
-test('Android animates the selection fill without a moving blur or shadow even on a glass-capable host', async () => {
+test('Android resizes the selection fill and keeps the glass stationary', async () => {
   const host = lynx as unknown as { __globalProps: unknown }
   const props = host.__globalProps
   const storage = createMemoryStorage()
@@ -73,10 +73,11 @@ test('Android animates the selection fill without a moving blur or shadow even o
     expect(source.textContent).not.toContain('Tabs')
     expect(source.querySelector('.nav-indicator')).toBeNull()
     const selection = screen.container.querySelector('.nav-indicator__pill')!
-    expect(selection).not.toBeNull()
+    const fill = selection.querySelector('.nav-indicator__fill')!
+    expect(fill).not.toBeNull()
     await act(async () => { screen.rerender(renderTabs(2)) })
-    expect(calls.at(-1)).toEqual([2, 3, false, false])
-    expect(screen.container.querySelector('.nav-indicator__pill')).toBe(selection)
+    expect(calls.at(-1)).toEqual([2, 3, false, true])
+    expect(selection.querySelector('.nav-indicator__fill')).toBe(fill)
     expect(source.querySelector('blur-view')).toBe(backdrop)
     expect(screen.container.querySelectorAll('blur-view')).toHaveLength(1)
     await act(async () => { await changeIncreaseContrast(true, storage) })

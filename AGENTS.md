@@ -74,7 +74,8 @@ src/router.tsx
 - 新增滚动页必须消费 `--nav-inset`；原生 `<list>` 页面用 footer spacer，不依赖 CSS padding。
 - rail 选中态只变色，不改尺寸；底栏图标选中色使用 `activeAccentIconColor()`，SVG 不吃 CSS 级联。
 - Liquid Glass 表面复用 `BackdropBlur` 与材质 token（统一 `--material-*` 前缀）；底栏选中态背景使用 `--tint-fill`，`--material-glow-faint` 仅作光晕装饰；玻璃上的强调/中性状态分别使用 `--tint-fill` / `--quaternary-system-fill`，不得换成不透明 surface。
-- 底栏 `LiquidTabIndicator` 对齐 Flutter 的 350ms snappy spring（bounce .15），主线程关键帧共用位移和速度驱动的压缩/拉伸；连点从当前姿态与速度转向，reduce-motion 订阅实时取消并落位。分段控件仍用 `translateX` + `--ease-spring-bounce` 和归零的 `--duration-*`。宽屏 rail 仅变色，文字/命中区/模糊层永不跟着指示器缩放或位移。Toast 保持实心。
+- Android 底栏 `LiquidTabIndicator` 共用 Lynx Motion Mini 的弹簧。外层用 `translateX` 滑动，内层圆角填色用宽高实现压缩和拉伸。避免嵌套 `scaleX/scaleY`、随动折射和机型分支。改动切换动画后，在真机用 1× 动画倍率手点相邻、跨位和当前 Tab，检查蓝线、形变与回弹。 [底栏真机对照](docs/project/progress.md#lynx-android-tab-motion-device)
+- 其他平台的底栏 `LiquidTabIndicator` 对齐 Flutter 的 350ms snappy spring（bounce .15），用主线程关键帧驱动位移和形变。各端连点从当前姿态和速度转向，reduce-motion 实时取消并落位。分段控件使用 `translateX`、`--ease-spring-bounce` 和可归零的 `--duration-*`。宽屏 rail 仅变色。文字、命中区和模糊层保持静止。Toast 保持实心。
 - 系统主题/语言初值由宿主 globalProps 在首帧前注入，运行中变化走 global event。`sendGlobalEvent(name, params)` 的第二参必须是数组。
 - reduce-motion：宿主经 `systemReduceMotion` 字段推送；iOS 使用 UIAccessibility 通知，Android 监听 `ANIMATOR_DURATION_SCALE`，HarmonyOS API 23+ 读取并监听公开接口，旧 API 保持未知。Web 在主线程读媒体偏好并推送给 Worker；`.reduce-motion` 零化动效 token。订阅随宿主生命周期清理。
 - 玻璃能力由宿主首帧 globalProps 上报（SDK、注册与 OS 门控）；未知能力使用实心材质，iOS 26+ 才选择 glass。`surface-policy.ts` 将系统辅助功能与本机偏好合并，系统开启时不能被应用开关关闭；降低透明度时卸载 blur。Android capture target 必须有稳定 id、`flatten={false}`，并排除玻璃层自身。
