@@ -402,6 +402,7 @@ export function FlatSongsView({
             )
             : (
               <VirtualList<Song>
+                scrollIndicator
                 className='library__list'
                 estimatedItemHeight={64}
                 lowerThreshold={768}

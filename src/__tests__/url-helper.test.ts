@@ -4,6 +4,7 @@ import {
   buildCoverUrl,
   buildResourceUrl,
   buildSongUrl,
+  buildSongThumbnailUrl,
   buildVideoHlsUrl,
   buildVideoUrl,
   type UrlContext,
@@ -92,6 +93,18 @@ describe('UrlHelper', () => {
   test('buildCoverUrl appends _t from a valid updatedAt', () => {
     const url = buildCoverUrl('/api/v1/songs/1/cover', '2026-01-02T03:04:05.000Z', ctx)
     expect(url).toContain(`_t=${Date.parse('2026-01-02T03:04:05.000Z')}`)
+  })
+
+  test('song row thumbnails preserve authentication and cache busting', () => {
+    const url = new URL(buildSongThumbnailUrl('/api/v1/songs/1/cover?v=7', '2026-01-02T03:04:05Z', 48, 2.5, { ...ctx, basePath: '/app' }))
+    expect(url.pathname).toBe('/app/api/v1/songs/1/cover')
+    expect(Object.fromEntries(url.searchParams)).toEqual({ v: '7', access_token: 'tok123', _t: '1767323045000', w: '128' })
+  })
+
+  test('song row thumbnails leave external, offline, and explicitly sized sources on their existing paths', () => {
+    for (const url of ['https://cdn.example/api/v1/songs/1/cover?signed=1', '/api/v1/cache/cover', '/api/v1/songs/1/cover?w=96']) {
+      expect(buildSongThumbnailUrl(url, undefined, 48, 3, ctx)).toBe(buildCoverUrl(url, undefined, ctx))
+    }
   })
 
   test('buildCoverUrl skips _t when updatedAt is missing or unparseable', () => {

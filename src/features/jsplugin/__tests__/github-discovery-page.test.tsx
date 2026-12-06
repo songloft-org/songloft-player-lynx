@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
   discoveryInput: null as null | { token: string; enabled: boolean },
 }))
 vi.mock('react-i18next', async () => (await import('../../../__tests__/_render-mocks.js')).mockReactI18next())
+vi.mock('../../library/widgets/VirtualList.js', async () => (await import('../../../__tests__/_render-mocks.js')).mockVirtualList())
 vi.mock('@lynx-js/lynx-ui-input', () => ({ Input: ({ id, value, type, onInput }: { id?: string; value?: string; type?: string; onInput?: (v: string) => void }) =>
   <view data-testid={id} data-value={value} data-type={type} bindtap={() => onInput?.(h.tokenInput)} /> }))
 vi.mock('../../../native/native-platform.js', () => ({ openURL: h.openURL }))

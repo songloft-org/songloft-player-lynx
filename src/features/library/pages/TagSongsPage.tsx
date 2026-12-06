@@ -148,6 +148,7 @@ export function TagSongsPage() {
               ? <TagState text={t('playlist.emptyPlaylist')} />
               : (
                 <VirtualList<Song>
+                  scrollIndicator
                   className='category-songs__list'
                   items={songs}
                   itemKey={(song) => String(song.id)}

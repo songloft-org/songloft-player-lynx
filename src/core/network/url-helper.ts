@@ -152,6 +152,21 @@ export function buildCoverUrl(
   return result
 }
 
+/** Use the server's cached thumbnail sizes for list artwork. External cover URLs may be signed. */
+export function buildSongThumbnailUrl(
+  coverUrl: string,
+  updatedAt: string | undefined,
+  displayWidth: number,
+  pixelRatio: unknown,
+  ctx: UrlContext = defaultUrlContext(),
+): string {
+  const url = buildCoverUrl(coverUrl, updatedAt, ctx)
+  if (!/^\/api\/v1\/songs\/\d+\/cover(?:\?|$)/.test(coverUrl) || /[?&]w=/.test(coverUrl)) return url
+  const density = typeof pixelRatio === 'number' && Number.isFinite(pixelRatio) ? Math.max(1, pixelRatio) : 1
+  const width = Math.min(256, Math.ceil(displayWidth * density / 32) * 32)
+  return append(url, `w=${width}`)
+}
+
 export function buildLyricUrl(lyricUrl: string, ctx: UrlContext = defaultUrlContext()): string {
   return buildResourceUrl(lyricUrl, ctx)
 }

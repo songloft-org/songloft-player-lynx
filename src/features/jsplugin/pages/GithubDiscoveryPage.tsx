@@ -17,6 +17,7 @@ import { discoveryErrorKey, useDiscoveryHostVersion, useGithubDiscoveryQuery } f
 import { useGithubDiscoveryTokenQuery } from '../data/github-discovery-token-query.js'
 import { GithubDiscoveryTokenDialog } from '../widgets/GithubDiscoveryTokenDialog.js'
 import { GithubDiscoveryIcon } from '../widgets/GithubDiscoveryIcon.js'
+import { PluginResultsList } from '../widgets/PluginResultsList.js'
 import { useGithubProxyQuery, usePluginsQuery } from '../data/jsplugin-query.js'
 import { useInstallFromRegistryMutation } from '../data/jsplugin-mutations.js'
 import { updateRegistryReturnState } from '../data/registry-return-state.js'
@@ -162,7 +163,13 @@ export function GithubDiscoveryPage({ onBack }: { onBack?: () => void }) {
               items={[{ key: 'updated', label: t('githubDiscovery.updated'), selected: sort === 'updated' }, { key: 'stars', label: t('githubDiscovery.stars'), selected: sort === 'stars' }]}
               onSelect={key => { setSort(key === 'stars' ? 'stars' : 'updated'); setSortOpen(false) }} />
           </view>
-          <scroll-view className='plugin-registry__scroll' scroll-orientation='vertical' initial-scroll-offset={initialOffset} bindscroll={onScroll} data-testid='github-discovery-scroll'>
+          <PluginResultsList
+            items={plugins}
+            itemKey={plugin => String(plugin.repository.id)}
+            initialOffset={initialOffset}
+            onScroll={onScroll}
+            testId='github-discovery-scroll'
+            header={credential.isError || (query.isFetching && !query.isFetchingNextPage) || query.isError || rateLimited ? <>
             {credential.isError ? <view className='github-discovery__notice' bindtap={() => { void credential.refetch() }} data-testid='github-token-load-error'><text className='github-discovery__notice-text'>{t('githubDiscovery.tokenLoadFailed')}</text><text className='plugin-registry__retry-text'>{t('common.retry')}</text></view> : null}
             {query.isFetching && !query.isFetchingNextPage ? <text className='github-discovery__status'>{t('jsplugin.loadingList')}</text> : null}
             {query.isError || rateLimited ? (
@@ -174,8 +181,9 @@ export function GithubDiscoveryPage({ onBack }: { onBack?: () => void }) {
                 </view>
               </view>
             ) : null}
-            {plugins.map(plugin => (
-              <view className='github-discovery__card' key={String(plugin.repository.id)} bindtap={() => setDetail(plugin)} data-testid={`github-plugin-${plugin.repository.id}`} accessibility-element={true} accessibility-traits='button' accessibility-label={plugin.manifest.name}>
+            </> : undefined}
+            renderItem={plugin => (
+              <view className='github-discovery__card' bindtap={() => setDetail(plugin)} data-testid={`github-plugin-${plugin.repository.id}`} accessibility-element={true} accessibility-traits='button' accessibility-label={plugin.manifest.name}>
                 <GithubDiscoveryIcon plugin={plugin} proxy={proxy ?? ''} />
                 <view className='github-discovery__card-body'>
                   <text className='plugin-registry__item-name github-discovery__clamped' text-maxline='2'>{plugin.manifest.name}</text>
@@ -186,7 +194,8 @@ export function GithubDiscoveryPage({ onBack }: { onBack?: () => void }) {
                   <text className='plugin-registry__retry-text'>{t('githubDiscovery.details')}</text>
                 </view>
               </view>
-            ))}
+            )}
+            footer={<>
             {!query.isPending && !query.isError && plugins.length === 0 ? <text className='github-discovery__status'>{failed || rateLimited ? t('githubDiscovery.pending') : t('githubDiscovery.empty')}</text> : null}
             {pages.length ? <text className='github-discovery__status'>{t('githubDiscovery.summary', { checked, found: plugins.length, excluded, failed })}</text> : null}
             {pages.some(page => page.incomplete) ? <text className='github-discovery__status'>{t('githubDiscovery.incomplete')}</text> : null}
@@ -196,7 +205,8 @@ export function GithubDiscoveryPage({ onBack }: { onBack?: () => void }) {
               </view>
             ) : null}
             <view className='plugin-registry__nav-inset' />
-          </scroll-view>
+            </>}
+          />
         </view>
         {detail ? (
           <scroll-view className='plugin-registry__scroll' scroll-orientation='vertical' data-testid='github-plugin-detail'>

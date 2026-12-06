@@ -1,6 +1,9 @@
-import { memo, useMemo, type ReactNode } from '@lynx-js/react'
-import type { ScrollEvent } from '@lynx-js/types'
+import { memo, useMemo, useRef, type ReactNode } from '@lynx-js/react'
+import type { NodesRef, ScrollEvent } from '@lynx-js/types'
+import { getPlatformTarget } from '../../../native/platform-target.js'
 import { isWebPlatform } from '../../../native/web-platform.js'
+import { useListScrollIndicator } from './use-list-scroll-indicator.js'
+import './VirtualList.css'
 
 /**
  * Thin wrapper over the native Lynx `<list>` element (virtualized scrolling +
@@ -36,6 +39,11 @@ export interface VirtualListProps<T> {
   estimatedItemHeight?: number
   /** Distance (px) from the end that triggers `onEndReached`. */
   lowerThreshold?: number
+  /** Show a passive position indicator for long vertical lists. */
+  scrollIndicator?: boolean
+  /** Native list offset restored once after the saved rows are laid out. */
+  initialOffset?: number
+  testId?: string
 }
 
 function VirtualListImpl<T>({
@@ -51,7 +59,20 @@ function VirtualListImpl<T>({
   id,
   estimatedItemHeight,
   lowerThreshold = 200,
+  scrollIndicator = false,
+  initialOffset = 0,
+  testId,
 }: VirtualListProps<T>) {
+  const drawIndicator = scrollIndicator && getPlatformTarget() === 'android'
+  const indicator = useListScrollIndicator()
+  const listRef = useRef<NodesRef>(null)
+  const offsetToRestore = useRef(initialOffset)
+  const restoreOffset = () => {
+    if (!items.length || !listRef.current || offsetToRestore.current <= 0) return
+    const offset = offsetToRestore.current
+    offsetToRestore.current = 0
+    listRef.current.invoke({ method: 'scrollBy', params: { offset } }).exec()
+  }
   // Scrollbar/hint updates must not rebuild every loaded song and its effects.
   // Data, row callbacks and size changes still invalidate the row tree.
   const rows = useMemo(
@@ -79,14 +100,22 @@ function VirtualListImpl<T>({
   const web = isWebPlatform()
   const webEdges = web ? { bindscrolltoloweredge: onEndReached, bindscrolltoupperedge: onStartReached } : {}
 
-  return (
+  const handleScroll = drawIndicator ? (event: ScrollEvent) => {
+    indicator.onScroll(event)
+    onScroll?.(event)
+  } : onScroll
+
+  const list = (
     <list
       {...webEdges}
+      ref={listRef}
       id={id}
+      data-testid={testId}
       className={className}
       scroll-y
+      scroll-bar-enable={scrollIndicator && !drawIndicator ? true : undefined}
       lower-threshold={lowerThreshold}
-      scroll-event-throttle={onScroll && !web ? 16 : undefined}
+      scroll-event-throttle={handleScroll && !web ? 16 : undefined}
       lower-threshold-item-count={
         web
           ? Math.max(1, Math.ceil(lowerThreshold / (estimatedItemHeight || 64)))
@@ -98,7 +127,8 @@ function VirtualListImpl<T>({
         ? Math.max(1, Math.ceil(lowerThreshold / (estimatedItemHeight || 64)))
         : undefined}
       bindscrolltoupper={onStartReached}
-      bindscroll={onScroll}
+      bindscroll={handleScroll}
+      bindlayoutcomplete={initialOffset > 0 ? restoreOffset : undefined}
     >
       {header ? (
         <list-item
@@ -122,6 +152,14 @@ function VirtualListImpl<T>({
       ) : null}
     </list>
   )
+  return drawIndicator ? (
+    <view className='virtual-list__frame' bindlayoutchange={indicator.onLayout}>
+      {list}
+      <view className='virtual-list__indicator' accessibility-element={false}>
+        <view className='virtual-list__thumb' main-thread:ref={indicator.thumb} />
+      </view>
+    </view>
+  ) : list
 }
 
 export const VirtualList = memo(VirtualListImpl) as typeof VirtualListImpl

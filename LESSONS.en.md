@@ -1,5 +1,9 @@
 # Lynx Client Development Lessons
 
+### Verify Android scroll indicators on the actual container
+
+- The official `<list>` reference documents `scroll-bar-enable`. The project's Android Lynx 4.2 host needs a custom indicator. In the library's long song lists, use content and viewport sizes from the scroll event to draw a thin indicator that hides at rest. Keep rows interactive with `pointer-events: none`. Playlist jumps by song index use a dedicated slider. Seen 1× (2026-12-06). [Lynx reference](https://lynxjs.org/4.1/api/elements/built-in/list.html#scroll-bar-enable) · [Device comparison](docs/project/progress.md#lynx-library-and-player-refinements)
+
 ### Record HarmonyOS playback intent before resetting the player
 
 - Scope is HarmonyOS `SongloftAudio` at baseline `53781e7b`. Ordinary track switches send `load` followed by `play`. The previous implementation wrote the `autoplay` default after `AVPlayer.reset()` resolved, overwriting play or pause commands that arrived in the meantime.

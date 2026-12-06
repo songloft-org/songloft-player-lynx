@@ -40,6 +40,9 @@ const h = vi.hoisted(() => ({
 vi.mock('react-i18next', async () =>
   (await import('../../../__tests__/_render-mocks.js')).mockReactI18next(),
 )
+vi.mock('../../library/widgets/VirtualList.js', async () =>
+  (await import('../../../__tests__/_render-mocks.js')).mockVirtualList(),
+)
 
 vi.mock('@lynx-js/lynx-ui-input', () => ({
   // A field that answers taps with the scripted onInput values — the shared

@@ -1,8 +1,9 @@
 import type { ReactNode } from '@lynx-js/react'
 import { useTranslation } from 'react-i18next'
 
-import { buildCoverUrl } from '../../../core/network/url-helper.js'
+import { buildSongThumbnailUrl } from '../../../core/network/url-helper.js'
 import type { Song } from '../../../models/song.js'
+import { readSystemInfo } from '../../../native/native-modules.js'
 import { Icon, ICON_COLORS, activeAccentIconColor } from '../../../shared/ui/Icon.js'
 import { ScrollingText } from '../../../shared/ui/ScrollingText.js'
 import { formatDuration } from '../data/format.js'
@@ -54,7 +55,7 @@ export interface SongRowProps {
 
 export function SongRow({ song, index, showIndex, titleInitial, onTap, onLongPress, isFavorite, onToggleFavorite, isCurrentSong, isSelected, isWide, trailing, subtitleSuffix, onMore, moreAnchorId }: SongRowProps) {
   const { t } = useTranslation()
-  const cover = song.coverUrl ? buildCoverUrl(song.coverUrl, song.updatedAt) : ''
+  const cover = song.coverUrl ? buildSongThumbnailUrl(song.coverUrl, song.updatedAt, 48, readSystemInfo()?.pixelRatio) : ''
   const subtitle = [song.artist, song.album, subtitleSuffix].filter(Boolean).join(' · ')
   const radioModeLabel = song.radioMode === 'hls'
     ? 'HLS'

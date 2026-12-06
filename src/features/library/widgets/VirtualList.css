@@ -1,0 +1,28 @@
+.virtual-list__frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.virtual-list__indicator {
+  position: absolute;
+  top: 4px;
+  right: 3px;
+  bottom: 4px;
+  width: 3px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.virtual-list__thumb {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  background-color: var(--secondary-label);
+  border-radius: var(--radius-pill);
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-out);
+  pointer-events: none;
+}

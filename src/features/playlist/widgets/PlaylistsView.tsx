@@ -451,6 +451,7 @@ export function PlaylistsView(
       <scroll-view
         className='playlists__scroll'
         scroll-y
+        scroll-bar-enable={true}
         lower-threshold={200}
         initial-scroll-offset={initialOffset}
         bindscroll={(event) => { onScrollEdge(event); onScrollMemory(event) }}

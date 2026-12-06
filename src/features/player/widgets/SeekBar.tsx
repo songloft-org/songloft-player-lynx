@@ -3,6 +3,7 @@ import type { NodesRef } from '@lynx-js/types'
 
 import { isWebPlatform } from '../../../native/web-platform.js'
 import { pointerXFromEvent, ratioFromX } from '../../../shared/ui/horizontal-slider.js'
+import { hasNativeSliderTouch, useNativeSliderDrag } from '../../../shared/ui/native-slider-drag.js'
 import './SeekBar.css'
 
 function invokeBoundingRect(ref: NodesRef): Promise<{ left: number; width: number }> {
@@ -43,6 +44,17 @@ export function SeekBar({ value, onSeek, onPreview, testId }: SeekBarProps) {
   const mouseDownRef = useRef(false)
   const isWeb = useRef(isWebPlatform())
   const [scrub, setScrub] = useState<number | null>(null)
+  const native = hasNativeSliderTouch()
+  const touch = useNativeSliderDrag({
+    enabled: native,
+    vertical: false,
+    value: scrub ?? value,
+    onPreview,
+    onFinish: ratio => {
+      if (ratio !== null) onSeek(ratio)
+      onPreview?.(null)
+    },
+  })
 
   const applyX = useCallback((x: number) => {
     const ratio = ratioFromX(x, leftRef.current, widthRef.current)
@@ -119,16 +131,15 @@ export function SeekBar({ value, onSeek, onPreview, testId }: SeekBarProps) {
     handleMove(e)
   }, [handleMove])
 
-  const shown = scrub !== null ? scrub : value
-
   return (
     <view
+      {...touch.events}
       ref={wrapRef}
       className='seekbar'
-      catchtouchstart={handleStart}
-      catchtouchmove={handleMove}
-      catchtouchend={handleEnd}
-      catchtouchcancel={handleEnd}
+      catchtouchstart={native ? undefined : handleStart}
+      catchtouchmove={native ? undefined : handleMove}
+      catchtouchend={native ? undefined : handleEnd}
+      catchtouchcancel={native ? undefined : handleEnd}
       catchmousedown={onMouseDown}
       catchmousemove={onMouseMove}
       catchmouseup={handleEnd}
@@ -136,8 +147,8 @@ export function SeekBar({ value, onSeek, onPreview, testId }: SeekBarProps) {
       data-testid={testId}
     >
       <view className='seekbar__track'>
-        <view className='seekbar__fill' style={{ width: `${shown * 100}%` }} />
-        <view className='seekbar__thumb' style={{ left: `${shown * 100}%` }} />
+        <view className='seekbar__fill' main-thread:ref={touch.fill} style={{ width: `${touch.value * 100}%` }} />
+        <view className='seekbar__thumb' main-thread:ref={touch.thumb} style={{ left: `${touch.value * 100}%` }} />
       </view>
     </view>
   )

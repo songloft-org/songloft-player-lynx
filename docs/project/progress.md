@@ -1,5 +1,37 @@
 # 进展与交接（PROGRESS）
 
+<a id="lynx-library-and-player-refinements"></a>
+
+## 2026-12-06 · 曲库滚动与播放器交互 / Library scrolling and player interactions
+
+基线 `e03ce709`。曲库歌曲行对服务器相对封面 URL 请求按设备像素比归档的 `w` 缩略图，复用后端缓存。曲库长列表在 Android 使用淡出的细位置指示条，目录网格和歌单目录使用 scroller 的位置指示条。歌单内仍可用已有滑块按歌曲序号跳转。插件商店的移动端结果采用原生虚拟列表，分页与会话内滚动位置沿用原有规则。
+
+Baseline `e03ce709`. Library song rows request density-bucketed `w` thumbnails for relative server cover URLs, reusing the backend cache. Long Android song lists show a thin fading position indicator. Library grids and the playlist catalog use the scroller indicator. Inside playlists, the existing slider still jumps by song index. Mobile plugin results use native virtualization with the existing paging and session scroll memory.
+
+Android/iOS 的音量控件与 MV 进度条使用主线程手势绘制。拖动预览采样回后台，MV 松手提交定位，音量更新串行并合并等待中的最新值。Redmi K40 最终测试包的曲库滑动录屏共 142 帧，确认细条随滚动变化，停稳截图中消失。音量拖动使媒体音量索引从 40 变为 79，之后恢复到 40。
+
+Android and iOS render volume and video seek feedback from main-thread gestures. Sampled previews go to the background thread. Video seeks commit on release, and volume writes run serially with the latest queued value. On the Redmi K40, a 142-frame library recording on the final test build showed the indicator moving. It disappeared in a screenshot taken at rest. A volume drag changed the media volume index from 40 to 79. The original index of 40 was restored.
+
+最终测试包在 Redmi K40 上把歌单定位到第 610 / 1267 首。真实插件源未加载出可滚动结果，临时真机页面使用同一列表组件，确认从 30 项加载到 60 项，离开详情后回到第 6 项。相同页面上的 MV 进度条从 10% 拖到 71%，松手只提交一次。测试后装回正常测试包，设备 APK 的 SHA-256 前 12 位为 `b44278395f88`。
+
+The final test build jumped to item 610 of 1,267 in a playlist on the Redmi K40. The configured plugin feeds did not produce a scrollable result set. A temporary on-device page using the same list component loaded 60 items from an initial 30 and returned to item 6 after leaving details. The video seek bar on that page moved from 10% to 71% and committed once on release. The normal test build was reinstalled afterward, with a device APK SHA-256 prefix of `b44278395f88`.
+
+同一设备在临时测量包上冷启动三次。Lynx 首帧为 251–287 ms，bundle 解析为 36–41 ms，首页内容绘制比首帧晚 1.73–1.77 秒。此轮保留现有分包方式，测量代码仅用于临时包。
+
+Three cold starts on the same phone with a temporary profiling bundle showed a Lynx first paint of 251–287 ms, bundle parsing of 36–41 ms, and Home content painted 1.73–1.77 seconds after first paint. Bundle packaging stayed as it was. The measurement code was confined to the temporary build.
+
+验证对象为基线 `e03ce709` 加本地源码及测试（变更文件清单与哈希摘要前 12 位为 `6285e772723c`）。Linux x86_64、Node 22.17.1、pnpm 11.15.1 上通过 `pnpm run typecheck`、`pnpm test --maxWorkers=5`（4,087 项，385 文件）、`pnpm run build`（Lynx 和 Web）和 `pnpm run test:release`（108 项）。主仓的 `go test ./internal/handlers -run '^TestDecodeAndResizeCover_' -count=1` 通过。iOS、鸿蒙和真实插件源分页未实测。
+
+Verification covered baseline `e03ce709` plus the local sources and tests (changed-file checksum manifest digest prefix `6285e772723c`). On Linux x86_64 with Node 22.17.1 and pnpm 11.15.1, `pnpm run typecheck`, `pnpm test --maxWorkers=5` (4,087 tests across 385 files), `pnpm run build` (Lynx and Web), and `pnpm run test:release` (108 checks) passed. The parent repository passed `go test ./internal/handlers -run '^TestDecodeAndResizeCover_' -count=1`. Device checks on iOS and HarmonyOS and paging against live plugin feeds were not run.
+
+提交前复核暂停了 25% 的宿主音量写入，再拖到 80% 并立即点静音。原工作树在静音时只记住 25%。修复把静音排在已入队的音量写入之后，回归确认静音记住 80%，中间的 60% 不会额外写入。回归使用受控的音量写入，未在真机重新运行该时序。
+
+During review, a test held a 25% host volume write, then dragged to 80% and immediately tapped mute. The original working tree remembered 25% at mute. The fix queues mute after prior volume writes. The regression confirms that mute remembers 80% and that the intermediate 60% does not generate an extra write. The test controls the volume write timing and was not rerun on a device.
+
+复核后的源码与测试摘要为 `438535f1e2a2`。同一环境重新通过类型检查、Lynx/Web 构建、4,088 项 Vitest（386 文件）和 108 项发布检查。
+
+The reviewed sources and tests have digest prefix `438535f1e2a2`. In the same environment, type checking, both Lynx/Web builds, 4,088 Vitest tests across 386 files, and 108 release checks passed again.
+
 <a id="lynx-android-tab-motion-device"></a>
 
 ## 2026-12-06 · Redmi K40 底栏蓝线真机对照 / Redmi K40 tab transition field test

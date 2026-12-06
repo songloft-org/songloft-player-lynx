@@ -216,19 +216,24 @@ interface VirtualListStubProps {
   footer?: unknown
   header?: unknown
   className?: string
+  testId?: string
+  onEndReached?: () => void
 }
 
 export function mockVirtualList() {
   return {
-    VirtualList: ({ items = [], itemKey, renderItem, footer, header, className }: VirtualListStubProps) => (
-      <view className={className}>
+    VirtualList: ({ items = [], itemKey, renderItem, footer, header, className, testId, onEndReached }: VirtualListStubProps) => {
+      const children = <>
         {header ? <view>{header as never}</view> : null}
         {items.map((item, index) => (
           <view key={itemKey(item, index)}>{renderItem(item, index) as never}</view>
         ))}
         {footer ? <view>{footer as never}</view> : null}
-      </view>
-    ),
+      </>
+      return testId ? (
+        <scroll-view scroll-y className={className} data-testid={testId} bindscrolltolower={onEndReached}>{children}</scroll-view>
+      ) : <view className={className}>{children}</view>
+    },
   }
 }
 

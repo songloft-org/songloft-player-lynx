@@ -23,6 +23,7 @@ import { saveRegistryReturnState, takeRegistryReturnState } from '../data/regist
 import { SubPageShell } from '../../settings/widgets/SubPageShell.js'
 import { RegistryIcon } from '../widgets/RegistryIcon.js'
 import { RegistryManageDialog } from '../widgets/RegistryManageDialog.js'
+import { PluginResultsList } from '../widgets/PluginResultsList.js'
 import './PluginRegistryPage.css'
 
 /** Sentinel for the aggregated "all sources" picker entry. */
@@ -503,17 +504,21 @@ export function PluginRegistryPage({ onBack, onOpenDiscovery }: { onBack?: () =>
                 )
                 : null}
 
-              <scroll-view
-                className='plugin-registry__scroll'
-                scroll-y
-                initial-scroll-offset={initialOffset}
-                bindscroll={onScroll}
-                lower-threshold={200}
-                bindscrolltolower={onEndReached}
-                data-testid='registry-scroll'
-              >
-                {catalogLoading && !loading ? <view className='plugin-registry__footer' data-testid='registry-loading-background'><text className='plugin-registry__footer-text'>{t('jsplugin.loadingList')}</text></view> : null}
-                {loading
+              <PluginResultsList
+                items={loading || error ? [] : plugins}
+                itemKey={rowKeyOf}
+                renderItem={plugin => (
+                  <view className='plugin-registry__list'>
+                    <RegistryRow entry={plugin} installing={installingKey === rowKeyOf(plugin)} onInstall={onInstall} />
+                  </view>
+                )}
+                initialOffset={initialOffset}
+                onScroll={onScroll}
+                onEndReached={onEndReached}
+                testId='registry-scroll'
+                header={catalogLoading || loading || error || !plugins.length ? <>
+                  {catalogLoading && !loading ? <view className='plugin-registry__footer' data-testid='registry-loading-background'><text className='plugin-registry__footer-text'>{t('jsplugin.loadingList')}</text></view> : null}
+                  {loading
                   ? <RegistryState text={t('jsplugin.loadingList')} testId='registry-loading' />
                   : error
                     ? (
@@ -535,27 +540,19 @@ export function PluginRegistryPage({ onBack, onOpenDiscovery }: { onBack?: () =>
                           testId='registry-empty'
                         />
                       )
-                      : (
-                        <view className='plugin-registry__list'>
-                          {plugins.map((plugin) => (
-                            <RegistryRow
-                              key={rowKeyOf(plugin)}
-                              entry={plugin}
-                              installing={installingKey === rowKeyOf(plugin)}
-                              onInstall={onInstall}
-                            />
-                          ))}
-                        </view>
-                      )}
-                {loadingMore
+                      : null}
+                </> : undefined}
+                footer={<>
+                  {loadingMore
                   ? (
                     <view className='plugin-registry__footer'>
                       <text className='plugin-registry__footer-text'>{t('common.loadingMore')}</text>
                     </view>
                   )
                   : null}
-                <view className='plugin-registry__nav-inset' />
-              </scroll-view>
+                  <view className='plugin-registry__nav-inset' />
+                </>}
+              />
             </view>
           )}
     </SubPageShell>

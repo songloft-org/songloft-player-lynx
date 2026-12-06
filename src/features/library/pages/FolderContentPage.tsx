@@ -159,6 +159,7 @@ export function FolderContentPage() {
   const songSection = songs.length > 0
     ? (
       <VirtualList<Song>
+        scrollIndicator
         className='category-songs__list'
         items={songs}
         itemKey={(song) => String(song.id)}

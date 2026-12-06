@@ -94,7 +94,7 @@ export function FolderGridView({ viewMode = 'grid' }: FolderGridViewProps) {
               />
             )
             : (
-              <scroll-view className='library__grid-scroll' scroll-y>
+              <scroll-view className='library__grid-scroll' scroll-y scroll-bar-enable={true}>
                 {folders.length > 0
                   ? (
                     <view className={viewMode === 'list' ? 'library__facet-list' : 'library__grid'}>

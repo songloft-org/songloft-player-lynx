@@ -90,6 +90,7 @@ export function TagGridView({ viewMode = 'grid' }: TagGridViewProps) {
               <scroll-view
                 className='library__grid-scroll'
                 scroll-y
+                scroll-bar-enable={true}
                 lower-threshold={200}
                 initial-scroll-offset={initialOffset}
                 bindscroll={(event) => { onScrollEdge(event); onScrollMemory(event) }}

@@ -214,6 +214,7 @@ export function CategorySongsPage() {
               ? <CategoryState text={t('category.noSongs')} />
               : (
                 <VirtualList<Song>
+                  scrollIndicator
                   className='category-songs__list'
                   estimatedItemHeight={64}
                   lowerThreshold={768}

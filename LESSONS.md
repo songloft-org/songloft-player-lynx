@@ -1,5 +1,9 @@
 # Lynx 客户端开发经验
 
+### Android 滚动位置提示要按实际容器验证
+
+- 官方 `<list>` 文档列出 `scroll-bar-enable`，在本项目的 Android Lynx 4.2 宿主上需要自行绘制。曲库歌曲长列表依据 `scroll` 事件的内容和视口尺寸绘制细指示条，停稳隐藏，并通过 `pointer-events: none` 保持行可操作。歌单按歌曲序号快跳继续走独立滑块。Seen 1× (2026-12-06)。 [Lynx 文档](https://lynxjs.org/4.1/api/elements/built-in/list.html#scroll-bar-enable) · [真机对照](docs/project/progress.md#lynx-library-and-player-refinements)
+
 ### 鸿蒙切歌在重置开始前记录播放意图
 
 - 范围为 HarmonyOS `SongloftAudio`，基线 `53781e7b`。普通切歌先发 `load` 再发 `play`。旧实现等 `AVPlayer.reset()` 完成才写入 `autoplay`，覆盖在此期间到达的播放或暂停命令。

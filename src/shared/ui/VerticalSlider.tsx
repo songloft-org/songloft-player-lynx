@@ -2,6 +2,7 @@ import { useCallback, useRef } from '@lynx-js/react'
 import type { NodesRef } from '@lynx-js/types'
 
 import { isWebPlatform } from '../../native/web-platform.js'
+import { hasNativeSliderTouch, useNativeSliderDrag } from './native-slider-drag.js'
 import { pointerYFromEvent, ratioFromY } from './vertical-slider.js'
 import './VerticalSlider.css'
 
@@ -34,6 +35,8 @@ export interface VerticalSliderProps {
   onChange: (ratio: number) => void
   onDragStart?: () => void
   onDragEnd?: () => void
+  /** UI-thread touch feedback with sampled changes and one final value. */
+  nativeTouch?: boolean
   /**
    * Classes for the four boxes. The stylesheet here only supplies the geometry
    * that makes a vertical slider a vertical slider (which box is positioned
@@ -82,6 +85,7 @@ export function VerticalSlider({
   onChange,
   onDragStart,
   onDragEnd,
+  nativeTouch = false,
   className,
   trackClassName,
   indicatorClassName,
@@ -101,6 +105,14 @@ export function VerticalSlider({
   // Platform is fixed for the session; read once to pick the pointer coordinate
   // field that matches `boundingClientRect`'s space (see `pointerYFromEvent`).
   const isWeb = useRef(isWebPlatform())
+  const native = nativeTouch && !onDragStart && !onDragEnd && hasNativeSliderTouch()
+  const touch = useNativeSliderDrag({
+    enabled: native,
+    vertical: true,
+    value,
+    onPreview: onChange,
+    onFinish: ratio => { if (ratio !== null) onChange(ratio) },
+  })
 
   const applyY = useCallback((y: number) => {
     const ratio = ratioFromY(y, topRef.current, heightRef.current)
@@ -184,13 +196,14 @@ export function VerticalSlider({
 
   return (
     <view
+      {...touch.events}
       ref={wrapRef}
       className={className ? `vslider ${className}` : 'vslider'}
       consume-slide-event={[[-180, 180]]}
-      catchtouchstart={handleStart}
-      catchtouchmove={handleMove}
-      catchtouchend={onPointerUp}
-      catchtouchcancel={onPointerUp}
+      catchtouchstart={native ? undefined : handleStart}
+      catchtouchmove={native ? undefined : handleMove}
+      catchtouchend={native ? undefined : onPointerUp}
+      catchtouchcancel={native ? undefined : onPointerUp}
       catchmousedown={onMouseDown}
       catchmousemove={onMouseMove}
       catchmouseup={onPointerUp}
@@ -202,11 +215,13 @@ export function VerticalSlider({
           className={indicatorClassName
             ? `vslider__indicator ${indicatorClassName}`
             : 'vslider__indicator'}
-          style={{ height: `${value * 100}%` }}
+          main-thread:ref={touch.fill}
+          style={{ height: `${touch.value * 100}%` }}
         />
         <view
           className={thumbClassName ? `vslider__thumb ${thumbClassName}` : 'vslider__thumb'}
-          style={{ bottom: `${value * 100}%` }}
+          main-thread:ref={touch.thumb}
+          style={{ bottom: `${touch.value * 100}%` }}
         />
       </view>
     </view>

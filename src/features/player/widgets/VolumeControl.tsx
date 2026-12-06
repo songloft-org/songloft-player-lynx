@@ -1,3 +1,4 @@
+import { useRef } from '@lynx-js/react'
 import { useTranslation } from 'react-i18next'
 
 import { Icon, ICON_COLORS } from '../../../shared/ui/Icon.js'
@@ -23,14 +24,40 @@ export function VolumeControl() {
   const { t } = useTranslation()
   const volume = usePlayerStore((s) => s.volume)
   const muted = usePlayerStore(isMuted)
+  const pendingVolume = useRef<{ value: number } | null>(null)
+  const writes = useRef(Promise.resolve())
+
+  function enqueue(write: () => Promise<void>) {
+    writes.current = writes.current.then(write).catch(() => {})
+  }
+
+  function changeVolume(ratio: number) {
+    const value = Math.round(ratio * 100)
+    if (pendingVolume.current) {
+      pendingVolume.current.value = value
+      return
+    }
+    const update = { value }
+    pendingVolume.current = update
+    enqueue(async () => {
+      if (pendingVolume.current === update) pendingVolume.current = null
+      const player = usePlayerStore.getState()
+      if (update.value !== player.volume) await player.setVolume(update.value)
+    })
+  }
+
+  function toggleMute() {
+    // Keep the last drag value queued so mute can remember it for unmute.
+    pendingVolume.current = null
+    enqueue(() => usePlayerStore.getState().toggleMute())
+  }
 
   return (
     <view className='player-volume'>
       <VerticalSlider
         value={volume / 100}
-        onChange={(ratio) => {
-          void usePlayerStore.getState().setVolume(ratio * 100)
-        }}
+        nativeTouch
+        onChange={changeVolume}
         className='player-volume__slider'
         trackClassName='player-volume__track'
         indicatorClassName='player-volume__indicator'
@@ -41,7 +68,7 @@ export function VolumeControl() {
           store restores the previous level on the second tap. */}
       <view
         className='player-volume__mute'
-        bindtap={() => usePlayerStore.getState().toggleMute()}
+        bindtap={toggleMute}
         accessibility-element={true}
         accessibility-label={muted ? t('common.unmute') : t('common.mute')}
         data-testid='volume-mute'
