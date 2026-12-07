@@ -171,11 +171,8 @@ class PluginSpatialProcessorTest {
         stereo.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
         stereo.flush()
         stereo.profile = profile
-        stereo.queueInput(stereoFrame(16000, 16000))
-        val stereoOut = stereo.output.order(ByteOrder.nativeOrder())
-        val stereoLeft = stereoOut.getShort(0).toInt()
-        val stereoRight = stereoOut.getShort(2).toInt()
-        assert(stereoLeft < stereoRight) { "stereo must apply rotation: L=$stereoLeft R=$stereoRight" }
+        val (stereoLeft, stereoRight) = rotationPeaks(stereo)
+        assert(stereoRight > stereoLeft * 3) { "stereo must apply rotation: L=$stereoLeft R=$stereoRight" }
 
         val mono = PluginSpatialProcessor()
         mono.configure(AudioFormat(48000, 1, C.ENCODING_PCM_16BIT))
@@ -192,9 +189,29 @@ class PluginSpatialProcessorTest {
         resumed.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
         resumed.flush()
         resumed.profile = profile
-        resumed.queueInput(stereoFrame(16000, 16000))
-        val resumedOut = resumed.output.order(ByteOrder.nativeOrder())
-        assert(resumedOut.getShort(0).toInt() < resumedOut.getShort(2).toInt())
+        val (resumedLeft, resumedRight) = rotationPeaks(resumed)
+        assert(resumedRight > resumedLeft * 3) {
+            "incompatible profile must resume rotation on stereo: L=$resumedLeft R=$resumedRight"
+        }
+    }
+
+    private fun rotationPeaks(processor: PluginSpatialProcessor): Pair<Int, Int> {
+        // Phase 0 is centre by design; sample near the quarter period (1 Hz / 48 kHz).
+        processor.queueInput(stereoFrames(12_000, 16_000, 16_000))
+        val output = processor.output.order(ByteOrder.nativeOrder())
+        var left = 0
+        var right = 0
+        var frame = 0
+        while (output.remaining() >= 4) {
+            val l = kotlin.math.abs(output.short.toInt())
+            val r = kotlin.math.abs(output.short.toInt())
+            if (frame in 11_000..11_999) {
+                left = maxOf(left, l)
+                right = maxOf(right, r)
+            }
+            frame++
+        }
+        return left to right
     }
 
     @Test
@@ -204,9 +221,17 @@ class PluginSpatialProcessorTest {
         processor.flush()
         val tube = PluginSpatialProfile.Texture(3f, 1f, 0f)
         processor.profile = PluginSpatialProfile(1f, 1f, emptyList(), null, null, tube)
+        // drive=3 lifts 0.25FS to ~0.64FS (tanh), still below clipping.
         processor.queueInput(stereoFrame(8192, 8192))
-        val saturated = processor.output.order(ByteOrder.nativeOrder()).getShort(0).toInt()
-        assert(saturated in 1 until 8192) { "tanh must soften 0.25FS input, got $saturated" }
+        val quiet = kotlin.math.abs(processor.output.order(ByteOrder.nativeOrder()).getShort(0).toInt())
+        assert(quiet in 8193 until 32768) { "tube must drive 0.25FS without clipping, got $quiet" }
+        // A louder input must compress: tanh(0.75*3) ~= 0.98, gain per unit falls.
+        processor.queueInput(stereoFrame(24576, 24576))
+        val loud = kotlin.math.abs(processor.output.order(ByteOrder.nativeOrder()).getShort(0).toInt())
+        assert(loud in quiet until 32768) { "tube must stay bounded below full scale, got $loud" }
+        assert(loud / 24576f < quiet / 8192f) {
+            "tube must compress louder input: quiet=$quiet loud=$loud"
+        }
 
         val hiss = PluginSpatialProcessor()
         hiss.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
