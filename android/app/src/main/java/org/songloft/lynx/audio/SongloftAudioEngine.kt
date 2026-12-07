@@ -249,6 +249,64 @@ object SongloftAudioEngine {
     private var eqEnabled = false
     private val eqPendingGains = HashMap<Int, Float>()
 
+    private const val EQ_RAMP_STEP_MS = 15L
+    private const val EQ_RAMP_STEPS = 4
+    private val pendingEqChanges = ArrayDeque<() -> Unit>()
+    private var eqRampRunning = false
+    private var hostEqUpdatePending = false
+
+    private fun drainEqualizerChanges() {
+        while (pendingEqChanges.isNotEmpty()) {
+            runCatching { pendingEqChanges.removeFirst().invoke() }.onFailure { error ->
+                ClientFileLog.write('W', "audio", "equalizer update failed: ${error.message}")
+            }
+        }
+    }
+
+    private fun updateEqualizerWhileQuiet(change: () -> Unit) {
+        pendingEqChanges.addLast(change)
+        if (!eqRampRunning) startEqualizerRamp()
+    }
+
+    // Keep one restore volume for the entire fade. New updates can join at
+    // zero gain or wait for the fade to finish before starting another one.
+    private fun startEqualizerRamp() {
+        val p = player
+        eqRampRunning = true
+        if (p == null || !p.isPlaying) {
+            drainEqualizerChanges()
+            eqRampRunning = false
+            return
+        }
+        val originalVolume = p.volume
+        var step = 0
+        val ramp: Runnable = object : Runnable {
+            private fun finish() {
+                if (player === p) p.volume = originalVolume
+                eqRampRunning = false
+                if (pendingEqChanges.isNotEmpty()) startEqualizerRamp()
+            }
+
+            override fun run() {
+                if (player !== p || !p.isPlaying) {
+                    finish()
+                    return
+                }
+                if (step == EQ_RAMP_STEPS && pendingEqChanges.isNotEmpty()) {
+                    // Leave a handler tick on each side of the change for
+                    // Media3's playback thread to consume the gain updates.
+                    drainEqualizerChanges()
+                } else {
+                    step++
+                    p.volume = originalVolume * kotlin.math.abs(EQ_RAMP_STEPS - step) / EQ_RAMP_STEPS
+                }
+                if (step == EQ_RAMP_STEPS * 2) finish()
+                else mainHandler.postDelayed(this, EQ_RAMP_STEP_MS)
+            }
+        }
+        mainHandler.postDelayed(ramp, EQ_RAMP_STEP_MS)
+    }
+
     private fun attachEqualizer(audioSessionId: Int) {
         if (equalizerSessionId == audioSessionId && equalizer != null) return
         releaseEqualizer()
@@ -276,7 +334,11 @@ object SongloftAudioEngine {
         else equalizer?.let { it.hasControl() && it.numberOfBands > 0 } == true
     }.getOrDefault(false)
 
-    internal fun setPluginEqualizer(profile: PluginEqualizerProfile?): Boolean {
+    internal fun setPluginEqualizer(profile: PluginEqualizerProfile?, complete: (Boolean) -> Unit) {
+        updateEqualizerWhileQuiet { complete(applyPluginEqualizer(profile)) }
+    }
+
+    private fun applyPluginEqualizer(profile: PluginEqualizerProfile?): Boolean {
         val eq = equalizer
         if (eq == null || !pluginEqualizerAvailable()) {
             if (profile != null) return false
@@ -307,27 +369,52 @@ object SongloftAudioEngine {
         }
     }
 
-    fun setPluginAudioEffects(raw: String): Boolean = runCatching {
-        val config = if (raw.isEmpty()) JSONObject() else JSONObject(raw)
-        val equalizer = if (config.isNull("gains")) null else PluginEqualizerProfile.parse(raw)
-        val spatial = config.optJSONObject("spatial")?.let(PluginSpatialProfile::parse)
-        val channels = spatialProcessor.channels
-        if (spatial != null && (channels == 0 || spatial.side != 1f && channels != 2 ||
-            spatial.surround != null && channels != 2)) return false
-        if (equalizer != null || pluginEqualizerProfile != null) {
-            if (!setPluginEqualizer(equalizer)) return false
+    fun setPluginAudioEffects(raw: String, complete: (Boolean) -> Unit) {
+        val (profile, spatial) = runCatching {
+            val config = if (raw.isEmpty()) JSONObject() else JSONObject(raw)
+            val eq = if (config.isNull("gains")) null else PluginEqualizerProfile.parse(raw)
+            eq to config.optJSONObject("spatial")?.let(PluginSpatialProfile::parse)
+        }.getOrElse {
+            complete(false)
+            return
         }
-        spatialProcessor.profile = spatial
-        true
-    }.getOrDefault(false)
+        // Re-check against the *current* output: the query and this write can
+        // straddle a song change from stereo to mono (or vice versa).
+        val channels = spatialProcessor.channels
+        if (spatial != null && !spatial.supportsChannels(channels)) {
+            complete(false)
+            return
+        }
+        val change = {
+            val success = runCatching {
+                val activeChannels = spatialProcessor.channels
+                val spatialAvailable = spatial == null || spatial.supportsChannels(activeChannels)
+                val touchesEqualizer = profile != null || pluginEqualizerProfile != null
+                if (!spatialAvailable || touchesEqualizer && !applyPluginEqualizer(profile)) false
+                else {
+                    spatialProcessor.profile = spatial
+                    true
+                }
+            }.getOrDefault(false)
+            complete(success)
+        }
+        if (profile != null || pluginEqualizerProfile != null || spatial != null ||
+            spatialProcessor.profile != null || eqRampRunning)
+            updateEqualizerWhileQuiet(change)
+        else change()
+    }
 
     private fun applyEqualizerProfile(eq: Equalizer, profile: PluginEqualizerProfile?) {
+        val targetEnabled = profile != null || eqEnabled
+        if (eq.enabled && !targetEnabled)
+            check(eq.setEnabled(false) == AudioEffect.SUCCESS)
         for (index in 0 until eq.numberOfBands.toInt()) {
             val gain = if (profile == null) eqPendingGains[index] ?: 0f
                 else profile.gainAt(eq.getCenterFreq(index.toShort()) / 1000.0)
             applyBandGain(eq, index, gain)
         }
-        check(eq.setEnabled(profile != null || eqEnabled) == AudioEffect.SUCCESS)
+        if (targetEnabled && !eq.enabled)
+            check(eq.setEnabled(true) == AudioEffect.SUCCESS)
     }
 
     private fun applyBandGain(eq: Equalizer, index: Int, gainDb: Float) {
@@ -341,13 +428,21 @@ object SongloftAudioEngine {
 
     fun setEqualizerEnabled(on: Boolean) {
         eqEnabled = on
-        if (pluginEqualizerProfile == null) equalizer?.enabled = on
+        if (equalizer == null || pluginEqualizerProfile != null || hostEqUpdatePending) return
+        hostEqUpdatePending = true
+        updateEqualizerWhileQuiet {
+            hostEqUpdatePending = false
+            if (pluginEqualizerProfile == null) equalizer?.let { applyEqualizerProfile(it, null) }
+        }
     }
 
     fun setEqualizerBand(index: Int, gainDb: Float) {
         eqPendingGains[index] = gainDb
         val eq = equalizer ?: return
-        if (pluginEqualizerProfile == null) applyBandGain(eq, index, gainDb)
+        if (pluginEqualizerProfile != null || hostEqUpdatePending) return
+        // A single band drag is a small coefficient change; wrapping every drag
+        // frame in a 120ms volume ramp would sound worse than the change itself.
+        applyBandGain(eq, index, gainDb)
     }
 
     private fun releaseEqualizer() {
@@ -648,9 +743,13 @@ object SongloftAudioEngine {
      * favorite [sessionCallback] + initial custom layout attached.
      */
     private fun buildMediaSession(context: Context, rawPlayer: ExoPlayer): MediaSession {
-        val forwardingPlayer = RemoteCommandForwardingPlayer(rawPlayer) { command ->
-            sink?.emit(EVENT_REMOTE_COMMAND, mapOf("command" to command))
-        }
+        val forwardingPlayer = RemoteCommandForwardingPlayer(
+            rawPlayer,
+            onRemoteCommand = { command -> sink?.emit(EVENT_REMOTE_COMMAND, mapOf("command" to command)) },
+            onRemoteSeek = { positionMs ->
+                sink?.emit(EVENT_REMOTE_COMMAND, mapOf("command" to "seek", "positionMs" to positionMs.toDouble()))
+            },
+        )
         val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
             ?: Intent(context, org.songloft.lynx.MainActivity::class.java)
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)

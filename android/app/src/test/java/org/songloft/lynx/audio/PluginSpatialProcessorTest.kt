@@ -36,8 +36,9 @@ class PluginSpatialProcessorTest {
         val processor = PluginSpatialProcessor()
         processor.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
         processor.flush()
-        // rateHz high enough that half a buffer covers a full sweep.
-        processor.profile = PluginSpatialProfile(1f, 1f, emptyList(), PluginSpatialProfile.Rotation(8f, 1f))
+        // 1 Hz is inside the production range (0.05-2 Hz). Both channels start
+        // with identical input so a passive stream cannot fake a channel swap.
+        processor.profile = PluginSpatialProfile(1f, 1f, emptyList(), PluginSpatialProfile.Rotation(1f, 1f))
 
         // First frame: phase 0, pan = 0 -> equal power, both channels attenuated.
         val first = stereoFrame(16000, 16000)
@@ -48,16 +49,19 @@ class PluginSpatialProcessorTest {
         assertEquals(left0, right0)
         assert(left0 in 11000..12000) { "centre should be ~0.707 gain, got $left0" }
 
-        // Advance a quarter cycle (6000 frames at 8Hz/48kHz) -> hard right pan.
-        val sweep = stereoFrames(6000, 0, 16000)
+        // A quarter cycle at 1 Hz / 48 kHz is 12000 frames -> hard right pan.
+        val sweep = stereoFrames(12000, 16000, 16000)
         processor.queueInput(sweep)
         val outB = processor.output
         outB.position(0)
         var leftPeak = 0
         var rightPeak = 0
+        var frame = 0
         while (outB.remaining() >= 4) {
-            leftPeak = maxOf(leftPeak, kotlin.math.abs(outB.short.toInt()))
-            rightPeak = maxOf(rightPeak, kotlin.math.abs(outB.short.toInt()))
+            val l = kotlin.math.abs(outB.short.toInt())
+            val r = kotlin.math.abs(outB.short.toInt())
+            if (frame in 11_000..11_999) { leftPeak = maxOf(leftPeak, l); rightPeak = maxOf(rightPeak, r) }
+            frame++
         }
         assert(rightPeak > leftPeak * 3) { "right pan should favour right channel: L=$leftPeak R=$rightPeak" }
     }
@@ -75,7 +79,7 @@ class PluginSpatialProcessorTest {
         val raw = """
             {"side":1.0,"dry":1.0,"taps":[],
              "dynamics":{"thresholdDb":-18.0,"ratio":4.0,"attackMs":10.0,"releaseMs":160.0,"makeupDb":2.0},
-             "texture":{"drive":1.5,"mix":0.3,"noise":0.01,"highpassHz":1200.0},
+             "texture":{"drive":1.5,"mix":0.3,"noise":0.01},
              "surround":{"delayMs":23.0,"rearGain":0.32,"lfeGain":0.18}}
         """.trimIndent()
         val profile = PluginSpatialProfile.parse(org.json.JSONObject(raw))
@@ -98,6 +102,132 @@ class PluginSpatialProcessorTest {
 
         val bad = raw.replace("\"ratio\":4.0", "\"ratio\":99.0")
         assert(runCatching { PluginSpatialProfile.parse(org.json.JSONObject(bad)) }.isFailure)
+    }
+
+
+    @Test
+    fun pcmNormalisationKeepsCompressorAndTextureWithinRange() {
+        val processor = PluginSpatialProcessor()
+        processor.configure(AudioFormat(48000, 1, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        val light = PluginSpatialProfile.Dynamics(-24f, 2f, 20f, 180f, 1f)
+        processor.profile = PluginSpatialProfile(1f, 1f, emptyList(), null, light)
+        processor.queueInput(stereoFrames(16000, 16000, 16000))
+        val out = processor.output
+        var peak = 0
+        while (out.remaining() >= 2) peak = maxOf(peak, kotlin.math.abs(out.short.toInt()))
+        assert(peak in 8000..32767) { "mono light compression must stay in range, got $peak" }
+
+        val stereo = PluginSpatialProcessor()
+        stereo.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
+        stereo.flush()
+        val heavy = PluginSpatialProfile.Dynamics(-14f, 8f, 5f, 120f, 3f)
+        val texture = PluginSpatialProfile.Texture(1.5f, 0.3f, 0.01f)
+        stereo.profile = PluginSpatialProfile(1f, 1f, emptyList(), null, heavy, texture)
+        stereo.queueInput(stereoFrames(16000, 16000, 16000))
+        val stereoOut = stereo.output
+        var stereoPeak = 0
+        while (stereoOut.remaining() >= 4) {
+            stereoPeak = maxOf(stereoPeak, kotlin.math.abs(stereoOut.short.toInt()))
+            stereoOut.short
+        }
+        assert(stereoPeak in 8000..32767) { "stereo heavy DSP must stay in range, got $stereoPeak" }
+
+        val silent = PluginSpatialProcessor()
+        silent.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
+        silent.flush()
+        silent.profile = PluginSpatialProfile(1f, 1f, emptyList(), null, null, texture)
+        silent.queueInput(stereoFrames(16000, 0, 0))
+        val noiseOut = silent.output
+        var noisePeak = 0
+        while (noiseOut.remaining() >= 4) {
+            noisePeak = maxOf(noisePeak, kotlin.math.abs(noiseOut.short.toInt()))
+            noiseOut.short
+        }
+        assert(noisePeak > 0 && noisePeak < 2000) { "vinyl hiss must be bounded on silence, got $noisePeak" }
+    }
+
+    @Test
+    fun writeTimeCapabilityCheckRejectsStereoOnlyEffectsOnMono() {
+        val spatial = PluginSpatialProfile(1f, 1f, emptyList(),
+            PluginSpatialProfile.Rotation(1f, 1f), null, null,
+            PluginSpatialProfile.Surround(23f, 0.32f, 0.18f))
+        val stereo = PluginSpatialProfile(1.5f, 0.4f, emptyList())
+        val mono = PluginSpatialProfile(1f, 1f, emptyList(), null,
+            PluginSpatialProfile.Dynamics(-18f, 4f, 10f, 160f, 2f),
+            PluginSpatialProfile.Texture(1.5f, 0.3f, 0.01f))
+        assert(spatial.supportsChannels(2))
+        assert(!spatial.supportsChannels(1))
+        assert(!spatial.supportsChannels(0))
+        assert(stereo.supportsChannels(2) && !stereo.supportsChannels(1))
+        assert(mono.supportsChannels(1) && mono.supportsChannels(2))
+    }
+
+    @Test
+    fun stereoOnlyProfileIsSkippedOnMonoAndResumesWhenStereoReturns() {
+        val profile = PluginSpatialProfile(1f, 1f, emptyList(),
+            PluginSpatialProfile.Rotation(1f, 1f))
+        val stereo = PluginSpatialProcessor()
+        stereo.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
+        stereo.flush()
+        stereo.profile = profile
+        stereo.queueInput(stereoFrame(16000, 16000))
+        val stereoOut = stereo.output.order(ByteOrder.nativeOrder())
+        val stereoLeft = stereoOut.getShort(0).toInt()
+        val stereoRight = stereoOut.getShort(2).toInt()
+        assert(stereoLeft < stereoRight) { "stereo must apply rotation: L=$stereoLeft R=$stereoRight" }
+
+        val mono = PluginSpatialProcessor()
+        mono.configure(AudioFormat(48000, 1, C.ENCODING_PCM_16BIT))
+        mono.flush()
+        mono.profile = profile
+        mono.queueInput(monoFrames(1, 16000))
+        val monoOut = mono.output.order(ByteOrder.nativeOrder())
+        assert(kotlin.math.abs(monoOut.getShort(0).toInt() - 16000) <= 1) {
+            "incompatible profile must pass mono through unchanged"
+        }
+
+        // The same applied profile keeps working once stereo playback returns.
+        val resumed = PluginSpatialProcessor()
+        resumed.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
+        resumed.flush()
+        resumed.profile = profile
+        resumed.queueInput(stereoFrame(16000, 16000))
+        val resumedOut = resumed.output.order(ByteOrder.nativeOrder())
+        assert(resumedOut.getShort(0).toInt() < resumedOut.getShort(2).toInt())
+    }
+
+    @Test
+    fun tubeTextureSoftSaturatesAndSilentNoiseStaysBounded() {
+        val processor = PluginSpatialProcessor()
+        processor.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        val tube = PluginSpatialProfile.Texture(3f, 1f, 0f)
+        processor.profile = PluginSpatialProfile(1f, 1f, emptyList(), null, null, tube)
+        processor.queueInput(stereoFrame(8192, 8192))
+        val saturated = processor.output.order(ByteOrder.nativeOrder()).getShort(0).toInt()
+        assert(saturated in 1 until 8192) { "tanh must soften 0.25FS input, got $saturated" }
+
+        val hiss = PluginSpatialProcessor()
+        hiss.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
+        hiss.flush()
+        hiss.profile = PluginSpatialProfile(1f, 1f, emptyList(), null, null,
+            PluginSpatialProfile.Texture(1.1f, 0.18f, 0.012f))
+        hiss.queueInput(monoFrames(4800, 0))
+        val hissOut = hiss.output
+        var peak = 0
+        while (hissOut.remaining() >= 4) {
+            peak = maxOf(peak, kotlin.math.abs(hissOut.short.toInt()))
+            hissOut.short
+        }
+        assert(peak > 0 && peak < 2000) { "vinyl hiss must be audible but bounded, got $peak" }
+    }
+
+    private fun monoFrames(count: Int, value: Int): ByteBuffer {
+        val buffer = ByteBuffer.allocateDirect(count * 2).order(ByteOrder.nativeOrder())
+        repeat(count) { buffer.putShort(value.toShort()) }
+        buffer.flip()
+        return buffer
     }
 
     private fun stereoFrame(left: Int, right: Int): ByteBuffer =

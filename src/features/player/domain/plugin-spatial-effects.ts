@@ -30,7 +30,6 @@ export interface TextureConfig {
   drive: number
   mix: number
   noise: number
-  highpassHz: number
 }
 
 export interface SurroundConfig {
@@ -45,6 +44,10 @@ export const ROTATION_DEPTH_MAX = 1
 
 export function rotationValid(value: unknown): value is RotationConfig {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const keys = Object.keys(value)
+  // Extra fields (e.g. `phase`) are silently echoed by the bridge but never
+  // reach the native profile. Reject them so the receipt matches the write.
+  if (keys.some(key => key !== 'rateHz' && key !== 'depth')) return false
   const { rateHz, depth } = value as Partial<RotationConfig>
   return typeof rateHz === 'number' && Number.isFinite(rateHz) &&
     rateHz >= ROTATION_RATE_MIN && rateHz <= ROTATION_RATE_MAX &&
@@ -59,9 +62,9 @@ export const DYNAMICS_CONFIGS: Record<DynamicsPreset, DynamicsConfig> = {
 }
 
 export const TEXTURE_CONFIGS: Record<TexturePreset, TextureConfig> = {
-  vinyl: { drive: 1.1, mix: 0.18, noise: 0.012, highpassHz: 1800 },
-  tube: { drive: 2.2, mix: 0.45, noise: 0, highpassHz: 0 },
-  tape: { drive: 1.6, mix: 0.3, noise: 0.004, highpassHz: 120 },
+  vinyl: { drive: 1.1, mix: 0.18, noise: 0.012 },
+  tube: { drive: 2.2, mix: 0.45, noise: 0 },
+  tape: { drive: 1.6, mix: 0.3, noise: 0.004 },
 }
 
 export const SURROUND_CONFIGS: Record<SurroundPreset, SurroundConfig> = {

@@ -194,6 +194,76 @@ test('spatial presets use the same session as EQ and a failed update preserves t
   }
 })
 
+test('a foreground plugin borrows the host playback to add effects without starting its own queue', async () => {
+  const write = vi.fn((_: string, reply: (ok: boolean) => void) => reply(true))
+  vi.stubGlobal('NativeModules', { SongloftAudio: {
+    getPluginAudioEffects: (reply: (mask: number) => void) => reply(7),
+    setPluginAudioEffects: write,
+  } })
+  const ownedCall = (method: string, params?: Record<string, unknown>) =>
+    handlePluginHostCall({ ns: 'player', method, params }, {
+      ...ctx, pluginEntryPath: 'effect-only', isPluginActive: () => true,
+    })
+  try {
+    // Host starts ordinary playback — no pluginOwner, so no plugin session exists.
+    await call('setQueue', { ids: [1, 2] })
+    expect(usePlayerStore.getState().currentSong?.id).toBe(1)
+    expect(usePlayerStore.getState().isPlaying).toBe(true)
+    await call('pause')
+    expect(await ownedCall('getAudioEffects')).toMatchObject({ data: { playbackId: null } })
+    await call('play')
+
+    // With no session of its own, an active effect-only plugin still gets a
+    // playbackId by borrowing the host's current playback.
+    const { data } = await ownedCall('getAudioEffects')
+    const { playbackId } = data as { playbackId: string | null }
+    expect(playbackId).toBeTruthy()
+    const effects = { reverb: { preset: 'hall' }, stereoWidth: { preset: 'wide' } }
+    expect(await ownedCall('applyAudioEffects', { playbackId, effects })).toEqual({ ok: true, data: effects })
+    expect(JSON.parse(write.mock.calls.at(-1)![0]).spatial).toBeTruthy()
+    await call('next')
+    await call('pause')
+    expect(usePlayerStore.getState().currentSong?.id).toBe(2)
+    expect(await ownedCall('getAudioEffects')).toMatchObject({ data: { playbackId, applied: effects } })
+    await call('play')
+
+    // Clearing restores the host's audio without stopping playback.
+    expect(await ownedCall('clearAudioEffects', { playbackId })).toEqual({ ok: true, data: null })
+    expect(write.mock.calls.at(-1)?.[0]).toBe('')
+    expect(usePlayerStore.getState().currentSong?.id).toBe(2)
+
+    // A different plugin cannot write to the borrowed session (owner-bound).
+    const other = handlePluginHostCall(
+      { ns: 'player', method: 'getAudioEffects' },
+      { ...ctx, pluginEntryPath: 'other-plugin', isPluginActive: () => true },
+    )
+    const otherId = ((await other).data as { playbackId: string | null }).playbackId
+    expect(otherId).toBeNull()
+  } finally {
+    usePlayerStore.getState().clearPlaylist()
+    vi.unstubAllGlobals()
+  }
+})
+
+test('an inactive plugin cannot borrow the host playback', async () => {
+  vi.stubGlobal('NativeModules', { SongloftAudio: {
+    getPluginAudioEffects: (reply: (mask: number) => void) => reply(7),
+    setPluginAudioEffects: vi.fn((_: string, reply: (ok: boolean) => void) => reply(true)),
+  } })
+  const inactiveCall = (method: string, params?: Record<string, unknown>) =>
+    handlePluginHostCall({ ns: 'player', method, params }, {
+      ...ctx, pluginEntryPath: 'bg-plugin', isPluginActive: () => false,
+    })
+  try {
+    await call('setQueue', { ids: [1] })
+    const { data } = await inactiveCall('getAudioEffects')
+    expect((data as { playbackId: string | null }).playbackId).toBeNull()
+  } finally {
+    usePlayerStore.getState().clearPlaylist()
+    vi.unstubAllGlobals()
+  }
+})
+
 test('spatial effects reserve headroom for the EQ that stays active', async () => {
   const write = vi.fn((_: string, reply: (ok: boolean) => void) => reply(true))
   vi.stubGlobal('NativeModules', { SongloftAudio: {
@@ -310,11 +380,20 @@ test('Android effects follow the owning plugin queue, clear without stopping, an
     await usePlayerStore.getState().playSong(song(3))
     expect(setPluginEqualizer.mock.calls.at(-1)?.[0]).toBe('')
     expect(await ownedCall('applyAudioEffects', { playbackId, effects })).toMatchObject({ ok: false })
-    expect(await ownedCall('getAudioEffects')).toMatchObject({ data: { playbackId: null, applied: null } })
+    // The old playbackId is stale, but the host is still playing — an active
+    // effect plugin may borrow a fresh session for the new song.
+    const afterReselect = await ownedCall('getAudioEffects')
+    expect((afterReselect.data as { playbackId: string | null }).playbackId).toEqual(expect.any(String))
+    expect((afterReselect.data as { applied: unknown }).applied).toBeNull()
     await ownedCall('play', { id: 1 })
     await ownedCall('setPlayMode', { mode: 'singlePlay' })
     usePlayerStore.getState()._onCompleted()
-    expect(await ownedCall('getAudioEffects')).toMatchObject({ data: { playbackId: null } })
+    expect(usePlayerStore.getState().currentSong?.id).toBe(1)
+    expect(usePlayerStore.getState().isPlaying).toBe(false)
+    expect((await ownedCall('getAudioEffects')).data).toMatchObject({
+      applied: null,
+      playbackId: null,
+    })
   } finally {
     vi.unstubAllGlobals()
   }
@@ -386,6 +465,42 @@ test('fullscreen waits for the correlated plugin receipt and preserves the curre
     vi.unstubAllGlobals()
   }
 })
+
+test('plugin playback UI opens after the reply, stays on the same queue and rejects an inactive page', async () => {
+  let active = true
+  const openPlayer = vi.fn(async () => {})
+  const host = {
+    ...ctx,
+    pluginEntryPath: 'music',
+    isPluginActive: () => active,
+    preparePluginPlayerUi: () => ({ isCurrent: () => active, openPlayer }),
+  }
+  const invoke = (method: string) => handlePluginHostCall({ ns: 'player', method }, host)
+  const gate = createPluginReplyGate()
+  expect(await handlePluginHostCall({ ns: 'host', method: 'getInfo' }, host))
+    .toMatchObject({ data: { capabilities: ['player', 'player.playerBar', 'player.openPlayer', 'player.openQueue'] } })
+  expect(await invoke('openPlayer')).toMatchObject({ ok: false, error: 'no current song' })
+
+  await call('setQueue', { ids: [1, 2] })
+  gate.stage('queue', await invoke('openQueue'))
+  expect(usePlayerStore.getState().showPlaylistDrawer).toBe(false)
+  gate.confirm('queue')
+  await Promise.resolve()
+  expect(usePlayerStore.getState().showPlaylistDrawer).toBe(true)
+  await (await invoke('openQueue')).afterReply?.()
+  expect(usePlayerStore.getState().showPlaylistDrawer).toBe(true)
+  expect(ids()).toEqual([1, 2])
+
+  const reply = await invoke('openPlayer')
+  expect(openPlayer).not.toHaveBeenCalled()
+  await reply.afterReply?.()
+  expect(openPlayer).toHaveBeenCalledOnce()
+  active = false
+  await reply.afterReply?.()
+  expect(openPlayer).toHaveBeenCalledOnce()
+  expect(await invoke('openQueue')).toMatchObject({ ok: false })
+})
+
 test('plugin can apply a custom 10-band EQ curve through the native gains channel', async () => {
   let mask = 9 // equalizer + custom bands
   const write = vi.fn((_: string, reply: (ok: boolean) => void) => reply(true))
@@ -422,9 +537,11 @@ test('plugin can apply a custom 10-band EQ curve through the native gains channe
     })).toMatchObject({ ok: false })
     expect(write).toHaveBeenCalledTimes(1)
 
-    // capability can be withheld at runtime
+    // capability can be withheld at runtime; a downgrade from custom bands
+    // to presets must also disappear from the acknowledgement.
     mask = 1
     expect(await ownedCall('applyAudioEffects', { playbackId, effects })).toMatchObject({ ok: false })
+    expect(await ownedCall('getAudioEffects')).toMatchObject({ data: { applied: null } })
   } finally {
     usePlayerStore.getState().clearPlaylist()
     vi.unstubAllGlobals()
@@ -448,6 +565,11 @@ test('plugin can apply time-varying stereo rotation and it is rejected without t
     expect(data).toMatchObject({ supported: { rotation: { rate: [0.05, 2], depth: [0, 1] } } })
     const { playbackId } = data as { playbackId: string }
     const effects = { rotation: { rateHz: 0.16, depth: 0.9 } }
+    // The query and write can straddle a stereo -> mono change; the write must
+    // re-check the capability instead of trusting the earlier `supported`.
+    mask = 7
+    expect(await ownedCall('applyAudioEffects', { playbackId, effects })).toMatchObject({ ok: false })
+    mask = 23
     expect(await ownedCall('applyAudioEffects', { playbackId, effects })).toEqual({ ok: true, data: effects })
     const profile = JSON.parse(write.mock.calls[0][0])
     expect(profile.spatial.rotation).toEqual({ rateHz: 0.16, depth: 0.9 })
@@ -457,6 +579,7 @@ test('plugin can apply time-varying stereo rotation and it is rejected without t
       { rateHz: 0, depth: 0.9 }, { rateHz: 3, depth: 0.5 },
       { rateHz: 0.16, depth: -0.1 }, { rateHz: 0.16, depth: 2 },
       { rateHz: '0.16', depth: 0.9 },
+      { rateHz: 1, depth: 0.5, phase: 42 },
     ]) {
       expect(await ownedCall('applyAudioEffects', { playbackId, effects: { rotation: bad } }))
         .toMatchObject({ ok: false })

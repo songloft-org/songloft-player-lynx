@@ -47,7 +47,20 @@ internal class PluginSpatialProfile(
     )
 
     /** Soft saturation with optional low-level texture noise. */
-    class Texture(val drive: Float, val mix: Float, val noise: Float, val highpassHz: Float)
+    class Texture(val drive: Float, val mix: Float, val noise: Float)
+
+    /**
+     * Capabilities of the *current* output. A song change can move playback
+     * from stereo to mono while a profile is still applied; the engine uses
+     * this to reject a write that would silently lose its stereo effects.
+     */
+    fun supportsChannels(channels: Int): Boolean {
+        if (channels <= 0) return false
+        if (side != 1f && channels != 2) return false
+        if (rotation != null && channels != 2) return false
+        if (surround != null && channels != 2) return false
+        return true
+    }
 
     /** Decorrelated rear channels plus a low-passed LFE sum, folded to stereo. */
     class Surround(val delayMs: Float, val rearGain: Float, val lfeGain: Float)
@@ -86,9 +99,8 @@ internal class PluginSpatialProfile(
                 val drive = it.getDouble("drive")
                 val mix = it.getDouble("mix")
                 val noise = it.getDouble("noise")
-                val highpass = it.getDouble("highpassHz")
-                require(drive in 1.0..4.0 && mix in 0.0..1.0 && noise in 0.0..0.05 && highpass in 0.0..8000.0)
-                Texture(drive.toFloat(), mix.toFloat(), noise.toFloat(), highpass.toFloat())
+                require(drive in 1.0..4.0 && mix in 0.0..1.0 && noise in 0.0..0.05)
+                Texture(drive.toFloat(), mix.toFloat(), noise.toFloat())
             }
             val surround = json.optJSONObject("surround")?.let {
                 val delay = it.getDouble("delayMs")
@@ -110,6 +122,7 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
 
     private var active: PluginSpatialProfile? = null
     private var offsets = IntArray(0)
+    private var surroundOffsets = IntArray(2)
     private var left = FloatArray(0)
     private var right = FloatArray(0)
     private var cursor = 0
@@ -126,16 +139,32 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
 
     private class DynamicsState {
         var envelope = 0f
+        private var attackMs = -1f
+        private var releaseMs = -1f
+        private var sampleRate = 0
+        private var attackCoefficient = 0f
+        private var releaseCoefficient = 0f
 
-        fun process(value: Float, config: PluginSpatialProfile.Dynamics, sampleRate: Int): Float {
+        fun process(value: Float, config: PluginSpatialProfile.Dynamics, rate: Int): Float {
+            // The exponential only depends on the profile and the output rate,
+            // so compute it once instead of once per sample.
+            if (rate != sampleRate || config.attackMs != attackMs || config.releaseMs != releaseMs) {
+                sampleRate = rate
+                attackMs = config.attackMs
+                releaseMs = config.releaseMs
+                attackCoefficient = coefficient(config.attackMs, rate)
+                releaseCoefficient = coefficient(config.releaseMs, rate)
+            }
             val level = abs(value)
-            val seconds = if (level > envelope) config.attackMs else config.releaseMs
-            val coefficient = 1 - exp(-1.0 / (seconds.toDouble() / 1000.0 * sampleRate))
-            envelope += coefficient.toFloat() * (level - envelope)
+            val coefficient = if (level > envelope) attackCoefficient else releaseCoefficient
+            envelope += coefficient * (level - envelope)
             val db = 20 * log10(max(envelope, 1e-5f).toDouble()).toFloat()
             val reduction = max(0f, db - config.thresholdDb) * (1 - 1 / config.ratio)
             return value * 10f.pow((config.makeupDb - reduction) / 20f)
         }
+
+        private fun coefficient(milliseconds: Float, rate: Int): Float =
+            (1 - exp(-1.0 / (milliseconds.toDouble() / 1000.0 * rate))).toFloat()
 
         private fun Float.pow(exponent: Float): Float = Math.pow(this.toDouble(), exponent.toDouble()).toFloat()
     }
@@ -145,8 +174,10 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
         private var hiss = 0f
 
         fun process(value: Float, config: PluginSpatialProfile.Texture): Float {
+            // Values are normalised to full-scale 1.0. The classic 24-bit
+            // LCG delivers a signed -1..1 sample after subtracting the midpoint.
             seed = floorMod(seed * 1664525L + 1013904223L, 4294967296L)
-            val noise = (seed ushr 8).toInt().toFloat() / 8388607f - 1f
+            val noise = (seed ushr 8).toInt().toFloat() / 8388608f - 1f
             hiss += (noise - hiss) * 0.18f
             val wet = tanh(value * config.drive)
             return value * (1 - config.mix) + wet * config.mix + hiss * config.noise
@@ -160,16 +191,17 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
 
     private class DelayLine(size: Int) {
         private val buffer = FloatArray(size)
+        val size: Int get() = buffer.size
         private var cursor = 0
 
-        fun write(value: Float, delayMs: Float, sampleRate: Int): Float {
+        fun write(value: Float, offset: Int): Float {
             val past = buffer[cursor]
             buffer[cursor] = value
             cursor = (cursor + 1) % buffer.size
             if (buffer.size < 2) return past
-            val offset = (delayMs * sampleRate / 1000).roundToInt().coerceIn(1, buffer.lastIndex)
-            return if (offset <= cursor) buffer[cursor - offset]
-            else buffer[buffer.size + cursor - offset]
+            val safe = offset.coerceIn(1, buffer.lastIndex)
+            return if (safe <= cursor) buffer[cursor - safe]
+            else buffer[buffer.size + cursor - safe]
         }
 
         fun clear() {
@@ -185,8 +217,13 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
     override fun onFlush() {
         channels = if (outputAudioFormat == AudioFormat.NOT_SET) 0 else outputAudioFormat.channelCount
         val frames = if (channels == 0) 0 else inputAudioFormat.sampleRate + 1
-        left = FloatArray(frames)
-        right = FloatArray(if (channels == 2) frames else 0)
+        // Reuse the delay history when the format did not change: a seek or a
+        // profile switch must not allocate a second-sized buffer each time.
+        if (left.size != frames) left = FloatArray(frames)
+        val rightFrames = if (channels == 2) frames else 0
+        if (right.size != rightFrames) right = FloatArray(rightFrames)
+        left.fill(0f)
+        right.fill(0f)
         active = null
         cursor = 0
         phase = 0.0
@@ -207,8 +244,13 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
         textureLeft.reset()
         textureRight.reset()
         val size = if (channels == 0) 1 else max(1, inputAudioFormat.sampleRate / 4)
-        surroundLeft = DelayLine(size)
-        surroundRight = DelayLine(size)
+        if (surroundLeft.size == size && surroundRight.size == size) {
+            surroundLeft.clear()
+            surroundRight.clear()
+        } else {
+            surroundLeft = DelayLine(size)
+            surroundRight = DelayLine(size)
+        }
         lfe = 0f
     }
 
@@ -226,6 +268,10 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
             if (next !== active) {
                 active = next
                 offsets = next.taps.map { (it.milliseconds * inputAudioFormat.sampleRate / 1000).roundToInt() }.toIntArray()
+                val rate = inputAudioFormat.sampleRate
+                val near = (next.surround?.delayMs?.times(rate)?.div(1000f) ?: 0f).roundToInt()
+                val far = (next.surround?.delayMs?.times(1.27f)?.times(rate)?.div(1000f) ?: 0f).roundToInt()
+                surroundOffsets = intArrayOf(near, far)
                 left.fill(0f)
                 right.fill(0f)
                 cursor = 0
@@ -235,9 +281,13 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
             }
             val rotation = if (stereoOnly) next.rotation else null
             val surround = if (stereoOnly) next.surround else null
+            // DSP below works in full-scale units (1.0 = PCM16 maximum).
+            // Converting on input keeps compressor thresholds and tanh drive
+            // meaningful at any signal level; writing back rounds and clamps.
+            val toUnit = 1f / 32768f
             while (input.remaining() >= channels * Short.SIZE_BYTES) {
-                val l = input.short.toFloat()
-                val r = if (stereoOnly) input.short.toFloat() else l
+                val l = input.short * toUnit
+                val r = if (stereoOnly) input.short * toUnit else l
                 val mid = (l + r) * 0.5f
                 val side = (l - r) * (next.side * 0.5f)
                 var processedL = sample(mid + side, left, next)
@@ -247,9 +297,8 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
                     val centre = (processedL + processedR) * 0.5f
                     val width = (processedL - processedR) * 0.5f
                     lfe += (centre - lfe) * 0.06f
-                    val rearL = surroundLeft.write(width * surround.rearGain, surround.delayMs, inputAudioFormat.sampleRate)
-                    val rearR = surroundRight.write(-width * surround.rearGain,
-                        surround.delayMs * 1.27f, inputAudioFormat.sampleRate)
+                    val rearL = surroundLeft.write(width * surround.rearGain, surroundOffsets[0])
+                    val rearR = surroundRight.write(-width * surround.rearGain, surroundOffsets[1])
                     processedL += rearR + lfe * surround.lfeGain
                     processedR += rearL + lfe * surround.lfeGain
                 }
@@ -287,6 +336,6 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
         return output
     }
 
-    private fun shortOf(value: Float): Short =
-        value.roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+    private fun shortOf(unit: Float): Short =
+        (unit * 32768f).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
 }

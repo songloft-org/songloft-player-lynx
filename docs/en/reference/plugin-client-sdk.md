@@ -27,13 +27,13 @@ Incremental favorite notifications cancel older queries before updating the cach
 
 ## Lynx platform support
 
-| Platform | Open external URL | Play library MV fullscreen | EQ | Reverb / stereo width |
+| Platform | Open external URL | Play library MV fullscreen | EQ | Reverb / width / rotation / dynamics / texture / surround |
 |---|---|---|---|---|
-| Android | Yes | Yes | System equalizer | Media3 PCM, stereo required for widening |
-| iOS | Yes | Yes | File-based media | File-based media with a PCM tap, stereo required for widening |
+| Android | Yes | Yes | System equalizer | Media3 PCM; width, rotation and surround need stereo, dynamics/texture support mono |
+| iOS | Yes | Yes | File-based media | File-based media with a PCM tap; width, rotation and surround need stereo, dynamics/texture support mono |
 | HarmonyOS | Yes | Yes | Pending | Pending |
-| macOS | Yes | Yes | libmpv | libmpv |
-| Windows | Yes | Yes | libmpv | libmpv |
+| macOS | Yes | Yes | libmpv | libmpv (lavfi for dynamics, texture and surround) |
+| Windows | Yes | Yes | libmpv | libmpv (lavfi for dynamics, texture and surround) |
 | Web | From a user click | Host video page | Web Audio | Web Audio |
 
 Use `host.getInfo().capabilities` to check which APIs the current host provides and `getAudioEffects().supported` to check the presets available on the current audio output. Casting disables plugin EQ and fullscreen playback requests. Reverb and widening apply to local output, including Bluetooth speakers. The table describes the current development source. The Android emulator and Chromium verified applying and clearing effects. Tests on arm64 macOS measured PCM from libmpv and Apple’s audio processing chain. The iOS app build and device tests, Windows client tests, and Bluetooth listening remain pending. HarmonyOS host effects are tracked in the [backlog](../../project/bugs.md#harmony-plugin-audio-effects).
@@ -57,28 +57,34 @@ Check `host.getInfo().capabilities` for `player.audioEffects`. Apply can fail if
 
 | `player` method | Parameters and result |
 |---|---|
-| `getAudioEffects` | Returns `{ playbackId, supported, applied }`. The ID is visible to the plugin that started this session and is `null` for other callers. Presets appear in `supported.equalizer.presets`, `supported.reverb.presets`, and `supported.stereoWidth.presets`. `applied` is `null` until a plugin effect takes effect. |
-| `applyAudioEffects` | Pass `{ playbackId, effects: { equalizer: { preset: "vocal" } } }` to replace the plugin effects and return the applied configuration. An unsupported effect or preset rejects the entire request. |
+| `getAudioEffects` | Returns `{ playbackId, supported, applied }`. The ID is visible to the plugin that started this session and is `null` for other callers. Presets appear in `supported.equalizer.presets`, `supported.reverb.presets`, `supported.stereoWidth.presets`, `supported.dynamics.presets`, `supported.texture.presets`, and `supported.surround.presets`. Custom EQ ranges appear in `supported.equalizer.bands` and rotation ranges in `supported.rotation`. `applied` is `null` until a supported plugin effect takes effect, and stays hidden after a capability downgrade. |
+| `applyAudioEffects` | Pass `{ playbackId, effects }` to replace the plugin effects and return the applied configuration that is still supported. An unsupported effect, preset or field rejects the entire request. |
 | `clearAudioEffects` | Pass `{ playbackId }` to restore the user's effects while playback continues. Repeated clears are accepted within the same valid session. |
 
-Choose `room` or `hall` for reverb and `subtle` or `wide` for stereo width. An `effects` object can combine these presets with EQ. Each successful call replaces the entire plugin profile. A rejected request preserves the previous profile. Use `supported` to display the available presets. Effects bypass incompatible sources and resume on a compatible source in the same session.
+Choose `room` or `hall` for reverb, `subtle` or `wide` for stereo width, `light` / `medium` / `heavy` for dynamics, `vinyl` / `tube` / `tape` for texture, and `virtual51` / `cinema` for surround. An `effects` object can combine them with EQ. Custom EQ uses `equalizer: { bands: number[] }`: exactly 10 bands from -12 to 12 dB, ordered 31/62/125/250/500/1k/2k/4k/8k/16k Hz. Rotation uses `rotation: { rateHz, depth }` with ranges 0.05–2 Hz and 0–1; only these two fields are accepted. Each successful call replaces the entire plugin profile. A rejected request preserves the previous profile. Effects bypass incompatible sources and resume on a compatible source in the same session.
 
-Requests containing reverb or widening reserve output headroom for the active EQ and may sound quieter. With an explicit EQ preset, the host budgets for that preset. Spatial-only requests preserve and budget for the user EQ.
+Requests containing reverb, widening, dynamics, texture or surround reserve output headroom for the active EQ and may sound quieter. With an explicit EQ configuration, the host budgets for that configuration. Effect-only requests preserve and budget for the user EQ.
 
 ```ts
 const { playbackId, supported } = await player.getAudioEffects()
-if (playbackId && supported.reverb?.presets.includes('hall') &&
-    supported.stereoWidth?.presets.includes('wide')) {
+if (playbackId && supported.equalizer?.bands && supported.rotation) {
   await player.applyAudioEffects({
     playbackId,
-    effects: { reverb: { preset: 'hall' }, stereoWidth: { preset: 'wide' } },
+    effects: {
+      equalizer: { bands: [1, -1, 0.5, 2.5, 3, 2, 0, 0, 0, 0] },
+      rotation: { rateHz: 0.16, depth: 0.9 },
+    },
   })
 }
 ```
 
 A plugin starts a session with `play(id)`, `setQueue`, or `playPlaylistById`. Effects survive track changes within the session, pauses, leaving the plugin page, and background playback. Starting separate playback in the host, stopping, reaching the end of the queue, changing the cast target or account, disabling the plugin, and manual host EQ changes remove the temporary effects. Writes require a valid `playbackId` and an active plugin page. Temporary effects never persist to user preferences.
 
-WebView plugins can use `player` from `@songloft/client-sdk` or `window.SongloftPlugin.player`. Both `@songloft/client-sdk@2.25.0` and `@songloft/lynx-plugin-sdk@2.25.0` include stereo-width types. The host implements the audio processing. Native Lynx plugins call methods such as `invokeHost('player', 'getAudioEffects')` and inspect `ok`, `data`, and `error`.
+**Effect-only plugins (no embedded player):** a plugin does not have to start playback itself. When the host is already playing a local song and the plugin page is active, `getAudioEffects` borrows the current playback session and returns a fresh `playbackId`; the plugin can then call `applyAudioEffects` / `clearAudioEffects` to affect the song the user is listening to. Borrowing only happens while the plugin has no session of its own, effects are owned exclusively by the calling plugin (no other plugin receives that `playbackId`), effects survive host track changes, and are cleared automatically when the host replays, stops, or exits. This lets an effect plugin drop its "pick a playlist → play it" entry and keep only the effect controls, without requiring an SDK upgrade — the same methods and `playbackId` are reused.
+
+The host must be playing to start a borrowed session. Pausing preserves an existing borrowed session. Reaching the end of the queue clears it.
+
+WebView plugins can use `player` from `@songloft/client-sdk` or `window.SongloftPlugin.player`. Both SDKs now declare every effect above; the host reports what the current output supports. Native Lynx plugins call methods such as `invokeHost('player', 'getAudioEffects')` and inspect `ok`, `data`, and `error`.
 
 A debug APK on an Android 14 emulator with WebView 113 verified starting playback from the plugin, applying EQ, retaining it across track changes, clearing it without stopping playback, and host EQ taking precedence. AudioFlinger reported the equalizer disabled, enabled, and disabled again in the same output session.
 

@@ -27,13 +27,13 @@ HTML 插件使用 `@songloft/client-sdk` / `window.SongloftPlugin`；原生 Lynx
 
 ## Lynx 平台支持
 
-| 平台 | 打开外链 | 全屏播放曲库 MV | EQ | 混响 / 立体声展宽 |
+| 平台 | 打开外链 | 全屏播放曲库 MV | EQ | 混响 / 展宽 / 旋转 / 压缩 / 质感 / 环绕 |
 |---|---|---|---|---|
-| Android | 支持 | 支持 | 系统均衡器 | Media3 PCM，展宽需要双声道 |
-| iOS | 支持 | 支持 | 文件媒体 | 支持 PCM tap 的文件媒体，展宽需要双声道 |
+| Android | 支持 | 支持 | 系统均衡器 | Media3 PCM；展宽、旋转、环绕需要双声道，压缩/质感支持单声道 |
+| iOS | 支持 | 支持 | 文件媒体 | PCM tap 文件媒体；展宽、旋转、环绕需要双声道，压缩/质感支持单声道 |
 | HarmonyOS | 支持 | 支持 | 待接入 | 待接入 |
-| macOS | 支持 | 支持 | libmpv | libmpv |
-| Windows | 支持 | 支持 | libmpv | libmpv |
+| macOS | 支持 | 支持 | libmpv | libmpv（压缩、质感、环绕用 lavfi） |
+| Windows | 支持 | 支持 | libmpv | libmpv（压缩、质感、环绕用 lavfi） |
 | Web | 用户点击发起 | 宿主视频页 | Web Audio | Web Audio |
 
 插件以 `host.getInfo().capabilities` 判断当前宿主是否提供接口，再以 `getAudioEffects().supported` 判断当前音频输出可用的预设。投屏期间无可用 EQ，也不能从插件打开宿主全屏视频。混响和展宽只面向本机输出，包含蓝牙音箱。上表对应开发中的源码。Android 模拟器和 Chromium 已走通应用与清除。macOS arm64 的 libmpv 和 Apple 音频处理链已测量 PCM。iOS 安装包与设备、Windows 客户端和蓝牙听音待验收。HarmonyOS 当前尚无宿主音效，见[待办](../project/bugs.md#harmony-plugin-audio-effects)。
@@ -57,28 +57,34 @@ WebView 全屏需要提供新版 `common.js` 的服务端，原生 Lynx 插件�
 
 | `player` 方法 | 参数及结果 |
 |---|---|
-| `getAudioEffects` | 返回 `{ playbackId, supported, applied }`。`playbackId` 只对发起此会话的插件可见，其他情况为 `null`。预设列表位于 `supported.equalizer.presets`、`supported.reverb.presets` 和 `supported.stereoWidth.presets`，未应用插件音效时 `applied` 为 `null`。 |
-| `applyAudioEffects` | 传 `{ playbackId, effects: { equalizer: { preset: "vocal" } } }`，一次替换插件音效，返回应用成功的配置。不支持的效果或预设使整个请求失败。 |
+| `getAudioEffects` | 返回 `{ playbackId, supported, applied }`。`playbackId` 只对发起此会话的插件可见，其他情况为 `null`。预设列表位于 `supported.equalizer.presets`、`supported.reverb.presets`、`supported.stereoWidth.presets`、`supported.dynamics.presets`、`supported.texture.presets` 和 `supported.surround.presets`；自定义曲线范围在 `supported.equalizer.bands`，旋转范围在 `supported.rotation`。未应用插件音效或能力降级后，`applied` 为 `null`。 |
+| `applyAudioEffects` | 传 `{ playbackId, effects }`，一次替换插件音效，返回实际应用且当前能力支持的配置。不支持的效果、预设、字段或参数使整个请求失败。 |
 | `clearAudioEffects` | 传 `{ playbackId }`，恢复用户原有音效并继续播放。同一有效会话内可以重复调用。 |
 
-混响选 `room` 或 `hall`，立体声展宽选 `subtle` 或 `wide`。三种音效可以放在同一个 `effects` 对象中。每次成功调用替换整组插件音效，失败保留上一组配置。按 `supported` 展示选项。切换到不兼容媒体时暂时跳过该音效，回到兼容媒体后恢复。
+混响选 `room` 或 `hall`，立体声展宽选 `subtle` 或 `wide`，动态压缩选 `light` / `medium` / `heavy`，声音质感选 `vinyl` / `tube` / `tape`，虚拟环绕选 `virtual51` / `cinema`。这些效果可以放在同一个 `effects` 对象中。自定义 EQ 用 `equalizer: { bands: number[] }`，固定 10 段，每段 `-12…12` dB，顺序为 31/62/125/250/500/1k/2k/4k/8k/16k Hz。声像旋转用 `rotation: { rateHz, depth }`，范围 `0.05…2` Hz 与 `0…1`；只接受这两个字段。每次成功调用替换整组插件音效，失败保留上一组配置。按 `supported` 展示选项。切换到不兼容媒体时暂时跳过该音效，回到兼容媒体后恢复。
 
-调用包含混响或展宽时，宿主会根据当前生效的 EQ 留出输出余量，音量可能降低。显式传入 EQ 预设时以该预设计算，只传混响或展宽时保留用户 EQ 并以它计算。
+调用包含混响、展宽、压缩、质感或环绕时，宿主会根据当前生效的 EQ 留出输出余量，音量可能降低。显式传入 EQ 配置时以该配置计算；只传其他效果时保留用户 EQ 并以它计算。
 
 ```ts
 const { playbackId, supported } = await player.getAudioEffects()
-if (playbackId && supported.reverb?.presets.includes('hall') &&
-    supported.stereoWidth?.presets.includes('wide')) {
+if (playbackId && supported.equalizer?.bands && supported.rotation) {
   await player.applyAudioEffects({
     playbackId,
-    effects: { reverb: { preset: 'hall' }, stereoWidth: { preset: 'wide' } },
+    effects: {
+      equalizer: { bands: [1, -1, 0.5, 2.5, 3, 2, 0, 0, 0, 0] },
+      rotation: { rateHz: 0.16, depth: 0.9 },
+    },
   })
 }
 ```
 
 插件通过 `play(id)`、`setQueue` 或 `playPlaylistById` 发起播放会话。同一会话内切歌、暂停、离开插件页或后台播放时保留音效。宿主另行播放、停止、队列结束、切换投屏或账号、禁用该插件或手动调宿主 EQ 时，临时音效会清除。修改请求需要当前有效的 `playbackId` 和处于活动状态的插件页面。临时音效不会保存到用户设置。
 
-WebView 使用 `@songloft/client-sdk` 的 `player`，也可以使用 `window.SongloftPlugin.player`。`@songloft/client-sdk@2.25.0` 与 `@songloft/lynx-plugin-sdk@2.25.0` 均提供展宽的类型定义，实际音效由宿主实现。Lynx 原生插件能通过 `invokeHost('player', 'getAudioEffects')` 等方法调用，检查返回的 `ok`、`data` 和 `error`。
+**纯音效插件（不自带播放器）**：插件无需自己发起播放。当用户已经在本地播放一首歌、且插件页面处于活动状态时，`getAudioEffects` 会临时"借用"当前播放会话，返回一个新的 `playbackId`；插件用它调用 `applyAudioEffects` / `clearAudioEffects` 即可作用于用户正在听的歌。借用只在插件没有自有播放会话时发生，音效仅归调用插件所有（其他插件拿不到该 `playbackId`），宿主切歌时音效保留，宿主重新播放、停止或退出时自动清除。这样音效插件可以去掉"选歌单→播放"入口，只保留音效开关；不依赖调用插件的 SDK 升级，复用同一组方法与 `playbackId`。
+
+首次借用需要宿主处于播放状态。暂停会保留已经借到的会话，队列播放结束会清除会话。
+
+WebView 使用 `@songloft/client-sdk` 的 `player`，也可以使用 `window.SongloftPlugin.player`。两个 SDK 都提供上述效果的类型定义；实际可用项由宿主按当前输出报告。Lynx 原生插件能通过 `invokeHost('player', 'getAudioEffects')` 等方法调用，检查返回的 `ok`、`data` 和 `error`。
 
 Android 14 模拟器和 WebView 113 的调试包验证了插件启动播放、应用 EQ、切歌保留、清除后继续播放以及宿主 EQ 接管。AudioFlinger 在同一输出会话中报告均衡器依次关闭、启用、关闭。
 

@@ -97,6 +97,28 @@ export function endPluginPlayback(owner?: string) {
   }
 }
 
+/**
+ * Let a foreground plugin borrow the host's *current* playback so it can apply
+ * effects to the song the user is already listening to, without having to start
+ * its own playback first. This is what lets an effect-only plugin drop its
+ * "pick a playlist → play it" button.
+ *
+ * A session is created only when there is no plugin-owned session yet, the host
+ * is playing locally (not casting), the calling plugin is active, and a native
+ * effect adapter exists. Everything after this — capability checks, the owner /
+ * playbackId guard, serial writes, automatic restore on stop — reuses the exact
+ * same machinery as plugin-initiated playback. The next host play/queue reset
+ * clears the borrowed session just like any other.
+ */
+export function borrowHostPlayback(
+  owner: string | undefined,
+  hostPlaying: boolean,
+  canWrite: () => boolean,
+) {
+  if (session !== undefined || !owner || !hostPlaying || !canWrite() || !playbackAdapter()) return
+  session = { id: String(++generation), owner, applied: null, nativeTouched: false }
+}
+
 export function hasPluginAudioEffects() {
   return playbackAdapter() !== undefined
 }
@@ -123,8 +145,16 @@ export async function getPluginAudioEffects(owner: string | undefined, localOutp
   const supported = await availableEffects(localOutput ? playbackAdapter() : undefined)
   const current = localOutput && owner !== undefined && session?.owner === owner ? session : undefined
   const applied = current?.applied
+  // Filter by the effect *variant* that is currently supported: a custom
+  // 10-band curve must not be reported as applied when only presets remain.
   const active = applied && Object.fromEntries(
-    Object.entries(applied).filter(([key]) => Object.keys(supported).includes(key)),
+    Object.entries(applied).filter(([key, effect]) => {
+      if (!Object.keys(supported).includes(key)) return false
+      const eq = supported.equalizer
+      if (key === 'equalizer' && effect && 'bands' in effect)
+        return Boolean(eq && 'bands' in eq)
+      return true
+    }),
   )
   return {
     playbackId: current?.id ?? null,

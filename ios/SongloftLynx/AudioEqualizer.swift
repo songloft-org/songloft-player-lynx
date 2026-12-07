@@ -56,7 +56,17 @@ final class AudioEqualizer {
       profile = decoded
     }
     if profile.gains != nil && (available & 1) == 0 { return false }
-    if let spatial = profile.spatial, equalizerOnly || (available & (spatial.side == 1 ? 2 : 4)) == 0 { return false }
+    if let spatial = profile.spatial {
+      if equalizerOnly { return false }
+      // Check every effect the profile actually uses against the *current*
+      // tap capabilities, not just the reverb/width bit chosen by `side`.
+      var required = spatial.side == 1 ? 2 : 4
+      if spatial.rotation != nil { required |= 16 }
+      if spatial.surround != nil { required |= 128 }
+      if spatial.dynamics != nil { required |= 32 }
+      if spatial.texture != nil { required |= 64 }
+      guard (available & required) == required else { return false }
+    }
     stateLock.lock()
     pluginProfile = profile
     stateLock.unlock()
@@ -109,11 +119,9 @@ final class AudioEqualizer {
       let drive: Float
       let mix: Float
       let noise: Float
-      let highpassHz: Float
 
       var valid: Bool {
-        (1...4).contains(drive) && (0...1).contains(mix) &&
-          (0...0.05).contains(noise) && (0...8000).contains(highpassHz)
+        (1...4).contains(drive) && (0...1).contains(mix) && (0...0.05).contains(noise)
       }
     }
 
@@ -228,15 +236,31 @@ final class AudioEqualizer {
 
     private struct DynamicsState {
       var envelope: Float = 0
+      private var attackMs: Float = -1
+      private var releaseMs: Float = -1
+      private var rate: Double = 0
+      private var attackCoefficient: Float = 0
+      private var releaseCoefficient: Float = 0
 
-      mutating func process(_ value: Float, _ config: SpatialProfile.Dynamics, rate: Double) -> Float {
+      mutating func process(_ value: Float, _ config: SpatialProfile.Dynamics, sampleRate: Double) -> Float {
+        // The envelope coefficients only change with the profile or format.
+        if sampleRate != rate || config.attackMs != attackMs || config.releaseMs != releaseMs {
+          rate = sampleRate
+          attackMs = config.attackMs
+          releaseMs = config.releaseMs
+          attackCoefficient = coefficient(config.attackMs, sampleRate)
+          releaseCoefficient = coefficient(config.releaseMs, sampleRate)
+        }
         let level = abs(value)
-        let seconds = level > envelope ? config.attackMs : config.releaseMs
-        let coefficient = Float(1 - exp(-1 / (Double(seconds) / 1000 * rate)))
+        let coefficient = level > envelope ? attackCoefficient : releaseCoefficient
         envelope += coefficient * (level - envelope)
         let db = 20 * log10(max(envelope, 1e-5))
         let reduction = max(0, db - config.thresholdDb) * (1 - 1 / config.ratio)
         return value * pow(10, (config.makeupDb - reduction) / 20)
+      }
+
+      private func coefficient(_ milliseconds: Float, _ rate: Double) -> Float {
+        Float(1 - exp(-1 / (Double(milliseconds) / 1000 * rate)))
       }
     }
 
@@ -245,8 +269,11 @@ final class AudioEqualizer {
       private var hiss: Float = 0
 
       mutating func process(_ value: Float, _ config: SpatialProfile.Texture) -> Float {
+        // Keep the generator width and the normalisation consistent: the LCG
+        // wraps at UInt64, so shift to 24 bits before mapping to -1...1.
         seed = seed &* 1664525 &+ 1013904223
-        let noise = Float(seed >> 8) / 16_777_215.0 - 1
+        let sample24 = Double((seed >> 40) & 0xFF_FFFF)
+        let noise = Float(sample24 / 8_388_607.5 - 1)
         hiss += (noise - hiss) * 0.18
         return value * (1 - config.mix) + tanh(value * config.drive) * config.mix + hiss * config.noise
       }
@@ -260,6 +287,9 @@ final class AudioEqualizer {
     private struct DelayLine {
       private var buffer: [Float]
       private var cursor = 0
+      private var cachedDelayMs: Float = -1
+      private var cachedRate: Double = 0
+      private var cachedOffset = 1
 
       init(_ size: Int) { buffer = [Float](repeating: 0, count: max(1, size)) }
 
@@ -268,12 +298,16 @@ final class AudioEqualizer {
         buffer[cursor] = value
         cursor = (cursor + 1) % buffer.count
         guard buffer.count > 1 else { return past }
-        let offset = min(max(Int((Double(delayMs) * rate / 1000).rounded()), 1), buffer.count - 1)
-        return buffer[(cursor - offset + buffer.count) % buffer.count]
+        if delayMs != cachedDelayMs || rate != cachedRate {
+          cachedDelayMs = delayMs
+          cachedRate = rate
+          cachedOffset = min(max(Int((Double(delayMs) * rate / 1000).rounded()), 1), buffer.count - 1)
+        }
+        return buffer[(cursor - cachedOffset + buffer.count) % buffer.count]
       }
 
       mutating func reset() {
-        buffer = [Float](repeating: 0, count: buffer.count)
+        for index in buffer.indices { buffer[index] = 0 }
         cursor = 0
       }
     }
@@ -472,8 +506,8 @@ final class AudioEqualizer {
           outR += rearL + lfe * surround.lfeGain
         }
         if let dynamics = config.dynamics {
-          outL = dynamicsLeft.process(outL, dynamics, rate: rate)
-          if stereo { outR = dynamicsRight.process(outR, dynamics, rate: rate) }
+          outL = dynamicsLeft.process(outL, dynamics, sampleRate: rate)
+          if stereo { outR = dynamicsRight.process(outR, dynamics, sampleRate: rate) }
         }
         if let texture = config.texture {
           outL = textureLeft.process(outL, texture)

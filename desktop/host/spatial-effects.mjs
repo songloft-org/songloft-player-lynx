@@ -14,7 +14,7 @@ function validateDynamics(value) {
 function validateTexture(value) {
   if (value === undefined) return
   if (!value || !finite(value.drive, 1, 4) || !finite(value.mix, 0, 1) ||
-      !finite(value.noise, 0, 0.05) || !finite(value.highpassHz, 0, 8000))
+      !finite(value.noise, 0, 0.05))
     throw new Error('Invalid plugin spatial profile')
 }
 
@@ -46,14 +46,16 @@ export function spatialFilters(profile) {
   const cross = (1 - side) / 2
   const matrix = side === 1 ? '' :
     `aformat=channel_layouts=stereo,pan=stereo|c0=${direct}*c0${cross}*c1|c1=${direct}*c1${cross}*c0,`
-  // Equal-power pan driven by ffmpeg's time variable `t`. ffmpeg's pan filter
-  // evaluates channel expressions per sample, so sin/cos give a continuous sweep.
+  // Equal-power pan driven by ffmpeg's time variable `t`. `pan` only accepts
+  // static coefficients, so use `aeval`, whose per-channel expressions are
+  // evaluated per sample. Verified with FFmpeg 8.0.1: the dominant channel
+  // swaps across the rotation period.
   const spin = rotation ? (() => {
     const phase = `2*PI*${rotation.rateHz}*t`
     const pan = `sin(${phase})*${rotation.depth}`
     const gl = `cos((${pan}+1)*PI/4)`
     const gr = `sin((${pan}+1)*PI/4)`
-    return `aformat=channel_layouts=stereo,pan=stereo|c0=${gl}*c0|c1=${gr}*c1,`
+    return `aeval=exprs=val(0)*${gl}|val(1)*${gr},`
   })() : ''
   let base
   if (!taps.length) {
@@ -83,8 +85,10 @@ export function spatialFilters(profile) {
     const makeup = (texture.drive * texture.mix).toFixed(2)
     extras.push(`acompressor=threshold=-16dB:ratio=${ratio}:attack=5:release=80:makeup=${makeup}dB`)
     if (texture.noise > 0) {
-      const crackle = Math.max(11, Math.round(texture.highpassHz / 100))
-      extras.push(`aecho=0.8:0.18:${crackle}:0.12`)
+      // aecho produces nothing on silence. Use a bounded, zero-mean random
+      // component instead so vinyl/tape keep their signature texture.
+      const level = texture.noise.toFixed(4)
+      extras.push(`aeval=exprs=val(0)+${level}*(random(0)*2-1)|val(1)+${level}*(random(1)*2-1)`)
     }
     extras.push('alimiter=limit=0.95')
   }
@@ -93,8 +97,10 @@ export function spatialFilters(profile) {
     const lfe = surround.lfeGain.toFixed(3)
     const delay = Math.round(surround.delayMs)
     const far = Math.round(surround.delayMs * 1.27)
-    extras.push(`aecho=0.8:${rear}:${delay}:${(surround.rearGain * 0.7).toFixed(3)}:` +
-      `${far}:${(surround.rearGain * 0.45).toFixed(3)},` +
+    // aecho takes in_gain:out_gain:delays:decays, with multiple taps separated
+    // by `|`. Extra positional arguments are rejected by FFmpeg 8.0.1.
+    extras.push(`aecho=0.8:${rear}:${delay}|${far}:${(surround.rearGain * 0.7).toFixed(3)}|` +
+      `${(surround.rearGain * 0.45).toFixed(3)},` +
       `pan=stereo|c0=c0+${lfe}*c1|c1=c1+${lfe}*c0`)
   }
   return extras.length ? `${base},${extras.join(',')}` : base
