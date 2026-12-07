@@ -18,6 +18,9 @@ HTML plugins use `@songloft/client-sdk` / `window.SongloftPlugin`; native Lynx p
 | `player` | `pause/togglePlay/next/prev` | Reuse current player actions |
 | `player` | `seek/setVolume/setPlayMode` | Seconds / 0–100; modes are `order/loop/single/random/singlePlay`, with unknown values falling back to `order` |
 | `player` | `playPlaylistById` | Start 10 songs using the playlist's saved sorting, then fill remaining pages; return total, 0 for empty, -1 for load failure |
+| `player` | `getNotificationLyric` | Returns `{ available, active, line, inTitle }`; only the owning plugin sees its own lyric line |
+| `player` | `setNotificationLyric` | Takes `{ line, inTitle }` and writes the line into the system now-playing title read by Bluetooth car kits |
+| `player` | `clearNotificationLyric` | Releases the title and restores the host's current lyric line or song name |
 | `favorite` | `refresh` | With `songId/isFavorited`, update an existing favorite cache; without a cache or complete parameters, reload; never repeat the server write |
 | `cookies` | `get` | Native cookie store name→value map, including HttpOnly; explicitly reject on Web or older shells lacking the method |
 
@@ -100,6 +103,29 @@ WebView plugins can use `player` from `@songloft/client-sdk` or `window.Songloft
 A debug APK on an Android 14 emulator with WebView 113 verified starting playback from the plugin, applying EQ, retaining it across track changes, clearing it without stopping playback, and host EQ taking precedence. AudioFlinger reported the equalizer disabled, enabled, and disabled again in the same output session.
 
 The external URL and fullscreen APIs were verified on an Android 14 emulator and in Chromium. Android opened the system browser, entered fullscreen at 12 seconds, and returned to the plugin while playback continued. Chromium verified opening a browser tab from a plugin click, applying and clearing EQ, opening a library video, and returning to the plugin page. Desktop host tests covered applying a temporary preset and restoring the user's EQ settings.
+
+## Plugin car Bluetooth lyrics
+
+Available when `host.getInfo().capabilities` contains `player.notificationLyric` (Android / iOS / HarmonyOS; not Web or desktop). The host already writes the current lyric line into the system now-playing info. This interface lets a plugin temporarily take over that line for an independent car-kit lyrics switch or its own lyric source.
+
+| `player` method | Parameters and result |
+|---|---|
+| `getNotificationLyric` | No parameters. Returns `{ available, active, line, inTitle }`. `line: null` means no plugin owns the title; other plugins see `active: false`. |
+| `setNotificationLyric` | Takes `{ line, inTitle }`. `line` is a string or `null` (blank means `null`); `inTitle` defaults to `true`. Returns the written `{ line, inTitle }`. |
+| `clearNotificationLyric` | No parameters. Returns `{ cleared: true/false }`; clears the plugin text, then restores the host's latest lyric line. |
+
+Only one plugin owns the title at a time. A second plugin's write is rejected, and writes/clears are rejected once the calling page is no longer active. The host releases the title automatically when the plugin page closes, the plugin is disabled or removed, the song changes, playback stops, or casting starts. Host lyrics keep scrolling on the phone; they simply stop overwriting the plugin-owned line.
+
+Bluetooth has no dedicated lyrics field. This reuses the title field that normally carries the song name, so the car shows one line at a time; horizontal scrolling depends on the head unit. A head unit that only reads the title once per track will not show mid-song updates.
+
+```ts
+const info = await host.getInfo()
+if (!info.capabilities.includes('player.notificationLyric')) return
+
+await player.setNotificationLyric({ line: 'current lyric line', inTitle: true })
+// ...plugin updates line as playback progresses...
+await player.clearNotificationLyric()
+```
 
 ## Transport and platforms
 

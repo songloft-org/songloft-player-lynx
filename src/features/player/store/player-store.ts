@@ -57,6 +57,13 @@ import { canLoopSegment, canSeekBy, type AbLoop, type PlayerData } from './deriv
 import { configureDlnaPlayer, useDlnaStore } from './dlna-store.js'
 import { useAppSessionStore } from '../../../store/app-session.js'
 import { endPluginPlayback, startPluginPlayback } from './plugin-audio-effects.js'
+import { endPluginNotificationLyric } from './plugin-notification-lyric.js'
+
+/** All transient plugin output (DSP + car-kit lyric title) ends together. */
+function endTransientPluginState(owner?: string) {
+  endPluginPlayback(owner)
+  void endPluginNotificationLyric(owner)
+}
 
 /**
  * Player state store (zustand), bridging the {@link getAudio} mock to the UI —
@@ -974,7 +981,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
     const nextIdx = s.playMode === 'singlePlay' ? null : _navigation.next(s.currentIndex, s.playlist.length)
     if (nextIdx == null) {
-      endPluginPlayback()
+      endTransientPluginState()
       // An ended native engine will not restart from its final position on play().
       // The next user play must reload this song at the beginning.
       _loadedSongId = null
@@ -1543,7 +1550,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
 
     reset: () => {
-      endPluginPlayback()
+      endTransientPluginState()
       invalidateSourceLoad()
       stopSleepInterval()
       cancelRetry()
@@ -1749,7 +1756,7 @@ audio.on('error', (e) => {
 })
 
 function stopAndClearPlaylist(): Promise<void> {
-  endPluginPlayback()
+  endTransientPluginState()
   invalidateSourceLoad()
   invalidateQueueFill()
   _navigation.reset(usePlayerStore.getState().playMode)
@@ -1866,7 +1873,7 @@ audio.on('remoteCommand', (e) => {
       void usePlayerStore.getState().playPrev()
       break
     case 'stop':
-      endPluginPlayback()
+      endTransientPluginState()
       // Native already stopped the engine (instant feedback); reset JS state
       // to match. Do NOT call audio.stop() — the engine is already idle and
       // the foreground service is stopping.
@@ -1941,7 +1948,7 @@ configureDlnaPlayer({
 // from the outgoing session must never apply its selection to the new one.
 useAppSessionStore.subscribe((session, previous) => {
   if (session.baseUrl === previous.baseUrl && session.username === previous.username) return
-  endPluginPlayback()
+  endTransientPluginState()
   const switching = usePlayerStore.getState().isAudioTrackSwitching
   invalidateSourceLoad()
   cancelRetry()
@@ -1956,7 +1963,7 @@ useDlnaStore.subscribe((session, previous) => {
   if (session.activeDevice && session.activeDevice !== previous.activeDevice) {
     usePlayerStore.getState().clearAbLoop()
   }
-  if (session.activeDevice !== previous.activeDevice) endPluginPlayback()
+  if (session.activeDevice !== previous.activeDevice) endTransientPluginState()
   // While casting, `setVolume` writes to the TV only (the local engine keeps
   // its pre-cast level). On disconnect the UI still shows the last volume the
   // user picked, so apply that value to the local engine — otherwise the
@@ -1979,7 +1986,7 @@ useDlnaStore.subscribe((session, previous) => {
 })
 
 usePlayerStore.subscribe((state, previous) => {
-  if (!state.currentSong && previous.currentSong) endPluginPlayback()
+  if (!state.currentSong && previous.currentSong) endTransientPluginState()
   if (state.abLoop && (state.currentSong?.id !== previous.currentSong?.id ||
     state.currentSong?.type !== previous.currentSong?.type)) state.clearAbLoop()
 })

@@ -9,6 +9,13 @@ import type { PlayerState } from '../../player/store/player-store.js'
 import { getPlaylistApi } from '../../playlist/api/index.js'
 import { useEqStore } from '../../player/store/eq-store.js'
 import { useDlnaStore } from '../../player/store/dlna-store.js'
+import { useLyricStore } from '../../player/store/lyric-store.js'
+import {
+  clearPluginNotificationLyric,
+  getPluginNotificationLyric,
+  hasPluginNotificationLyric,
+  setPluginNotificationLyric,
+} from '../../player/store/plugin-notification-lyric.js'
 import {
   borrowHostPlayback,
   getPluginAudioEffects,
@@ -129,6 +136,18 @@ async function dispatchPlayer(
     if (!canWriteEffects()) throw new Error('plugin page is no longer active')
     return { pluginOwner: ctx.pluginEntryPath }
   }
+  const hostLyric = () => {
+    const lyric = useLyricStore.getState() as {
+      lyrics?: { text?: string }[]
+      currentIndex?: number
+      notificationLyricInTitle?: boolean
+    }
+    const index = lyric.currentIndex ?? -1
+    return {
+      line: index >= 0 ? lyric.lyrics?.[index]?.text ?? null : null,
+      inTitle: lyric.notificationLyricInTitle ?? true,
+    }
+  }
 
   switch (method) {
     case 'getState':
@@ -155,6 +174,24 @@ async function dispatchPlayer(
         enabled ? bands : undefined,
       )
     }
+
+    case 'getNotificationLyric':
+      return getPluginNotificationLyric(ctx.pluginEntryPath, localAudio())
+
+    case 'setNotificationLyric': {
+      const restore = hostLyric()
+      return setPluginNotificationLyric(
+        ctx.pluginEntryPath,
+        params.line,
+        params.inTitle,
+        restore.line,
+        restore.inTitle,
+        canWriteEffects,
+      )
+    }
+
+    case 'clearNotificationLyric':
+      return clearPluginNotificationLyric(ctx.pluginEntryPath, canWriteEffects)
 
     case 'setQueue': {
       const songs = await ctx.resolveSongs(songIds(params))
@@ -335,6 +372,7 @@ export async function handlePluginHostCall(
             capabilities: [
               'player',
               ...(hasPluginAudioEffects() ? ['player.audioEffects'] : []),
+              ...(hasPluginNotificationLyric() ? ['player.notificationLyric'] : []),
               ...(ctx.confirmedPluginOpenUrl ? ['plugin.openUrl'] : []),
               ...(ctx.preparePluginVideo ? ['player.openVideo'] : []),
               ...(ctx.preparePluginPlayerUi

@@ -43,6 +43,11 @@ vi.mock('../data/lyric-source.js', async (importOriginal) => {
 import type { Song } from '../../../models/song.js'
 import type { LyricPayload } from '../../library/api/index.js'
 import { useLyricStore } from '../store/lyric-store.js'
+import { getAudio } from '../../../native/audio-facade.js'
+import {
+  endPluginNotificationLyric,
+  setPluginNotificationLyric,
+} from '../store/plugin-notification-lyric.js'
 import { loadPlaybackState, savePlaybackState } from '../data/playback-persistence.js'
 import { ApiError } from '../../../core/network/http-client.js'
 import { cacheIdentity, cacheNamespace } from '../domain/cache-identity.js'
@@ -318,5 +323,33 @@ describe('syncPosition', () => {
 
     useLyricStore.getState().syncPosition(2_600)
     expect(useLyricStore.getState().currentIndex).toBe(1)
+  })
+
+  test('a plugin-owned car title suppresses host writes and restores the latest line', async () => {
+    vi.stubGlobal('SystemInfo', { platform: 'Android' })
+    useLyricStore.getState().setNotificationLyricInTitle(true)
+    const write = vi.spyOn(getAudio(), 'updateNotificationLyric').mockResolvedValue()
+    try {
+      await useLyricStore.getState().loadForSong(song(), async () => PAYLOAD)
+      useLyricStore.getState().syncPosition(1_200)
+      expect(write).toHaveBeenLastCalledWith('first', true)
+
+      await setPluginNotificationLyric('car-plugin', 'from plugin', false, null, true, () => true)
+      expect(write).toHaveBeenLastCalledWith('from plugin', false)
+      write.mockClear()
+
+      // The host keeps tracking for the phone UI and for the restore point,
+      // but must not overwrite the plugin-owned title on the car kit.
+      useLyricStore.getState().syncPosition(2_600)
+      expect(useLyricStore.getState().currentIndex).toBe(1)
+      expect(write).not.toHaveBeenCalled()
+
+      await endPluginNotificationLyric('car-plugin')
+      expect(write).toHaveBeenNthCalledWith(1, null, false)
+      expect(write).toHaveBeenNthCalledWith(2, 'second', true)
+    } finally {
+      write.mockRestore()
+      vi.unstubAllGlobals()
+    }
   })
 })

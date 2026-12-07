@@ -5,6 +5,8 @@ import { usePlayerStore } from '../../player/store/index.js'
 import { handlePluginHostCall, playerStateToJson, pluginPlayerStateChanged, type PluginHostContext } from '../domain/plugin-host-dispatch.js'
 import { createPluginReplyGate } from '../domain/plugin-host-reply.js'
 import { pluginHostContext } from '../domain/plugin-host-context.js'
+import { getAudio } from '../../../native/audio-facade.js'
+import { endPluginNotificationLyric } from '../../player/store/plugin-notification-lyric.js'
 
 const h = vi.hoisted(() => ({ playlist: vi.fn(), favorite: vi.fn() }))
 vi.mock('../../playlist/api/index.js', () => ({ getPlaylistApi: () => ({
@@ -478,7 +480,9 @@ test('plugin playback UI opens after the reply, stays on the same queue and reje
   const invoke = (method: string) => handlePluginHostCall({ ns: 'player', method }, host)
   const gate = createPluginReplyGate()
   expect(await handlePluginHostCall({ ns: 'host', method: 'getInfo' }, host))
-    .toMatchObject({ data: { capabilities: ['player', 'player.playerBar', 'player.openPlayer', 'player.openQueue'] } })
+    .toMatchObject({ data: { capabilities: expect.arrayContaining([
+      'player', 'player.notificationLyric', 'player.playerBar', 'player.openPlayer', 'player.openQueue',
+    ]) } })
   expect(await invoke('openPlayer')).toMatchObject({ ok: false, error: 'no current song' })
 
   await call('setQueue', { ids: [1, 2] })
@@ -499,4 +503,52 @@ test('plugin playback UI opens after the reply, stays on the same queue and reje
   await reply.afterReply?.()
   expect(openPlayer).toHaveBeenCalledOnce()
   expect(await invoke('openQueue')).toMatchObject({ ok: false })
+})
+
+test('a plugin can own the Bluetooth car lyric title and only its owner can clear it', async () => {
+  vi.stubGlobal('SystemInfo', { platform: 'Android' })
+  const write = vi.spyOn(getAudio(), 'updateNotificationLyric').mockResolvedValue()
+  const owned = (method: string, params?: Record<string, unknown>) =>
+    handlePluginHostCall({ ns: 'player', method, params }, {
+      ...ctx, pluginEntryPath: 'car-lyrics', isPluginActive: () => true,
+    })
+  const other = (method: string, params?: Record<string, unknown>) =>
+    handlePluginHostCall({ ns: 'player', method, params }, {
+      ...ctx, pluginEntryPath: 'another-plugin', isPluginActive: () => true,
+    })
+  const inactive = (method: string, params?: Record<string, unknown>) =>
+    handlePluginHostCall({ ns: 'player', method, params }, {
+      ...ctx, pluginEntryPath: 'car-lyrics', isPluginActive: () => false,
+    })
+  try {
+    await endPluginNotificationLyric()
+    write.mockClear()
+    expect(await handlePluginHostCall({ ns: 'host', method: 'getInfo' }, ctx))
+      .toMatchObject({ data: { capabilities: expect.arrayContaining(['player.notificationLyric']) } })
+    expect(await owned('getNotificationLyric'))
+      .toMatchObject({ data: { available: true, active: false, line: null } })
+
+    expect(await owned('setNotificationLyric', { line: '  from plugin  ', inTitle: false }))
+      .toEqual({ ok: true, data: { line: 'from plugin', inTitle: false } })
+    expect(write).toHaveBeenLastCalledWith('from plugin', false)
+    expect(await owned('getNotificationLyric'))
+      .toMatchObject({ data: { active: true, line: 'from plugin', inTitle: false } })
+
+    expect(await other('getNotificationLyric'))
+      .toMatchObject({ data: { active: false, line: null } })
+    expect(await other('setNotificationLyric', { line: 'hijack' }))
+      .toMatchObject({ ok: false, error: expect.stringContaining('another plugin') })
+    expect(await inactive('setNotificationLyric', { line: 'stale' }))
+      .toMatchObject({ ok: false })
+    expect(await inactive('clearNotificationLyric')).toMatchObject({ ok: false })
+    expect(write).toHaveBeenCalledTimes(1)
+
+    expect(await owned('clearNotificationLyric')).toEqual({ ok: true, data: { cleared: true } })
+    expect(write).toHaveBeenLastCalledWith(null, false)
+    expect(await owned('getNotificationLyric')).toMatchObject({ data: { active: false, line: null } })
+  } finally {
+    await endPluginNotificationLyric()
+    write.mockRestore()
+    vi.unstubAllGlobals()
+  }
 })

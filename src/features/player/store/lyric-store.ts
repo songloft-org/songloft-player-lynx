@@ -19,6 +19,10 @@ import { defaultLyricFetcher, type LyricFetcher } from '../data/lyric-source.js'
 import { cacheLyric, getCachedLyric, removeCachedLyric } from '../data/lyric-cache.js'
 import { readNotificationLyricInTitle } from '../../settings/data/settings-prefs.js'
 import { cachedSongIdentity } from '../domain/offline-cache.js'
+import {
+  hasPluginNotificationLyricOwner,
+  updatePluginNotificationLyricRestore,
+} from './plugin-notification-lyric.js'
 
 export interface LyricState {
   lyrics: LyricLine[]
@@ -282,7 +286,12 @@ export const useLyricStore = create<LyricState>((set, get) => {
         if (text && isFloatingLyricOverlayEnabled()) {
           void getFloatingLyricModule().updateLyric(text, lyrics[next + 1]?.text ?? '')
         }
-        void getAudio().updateNotificationLyric(text, notificationLyricInTitle)
+        // A plugin may own the title for Bluetooth car kits. Keep its restore
+        // point current, but leave the on-screen line alone in that case.
+        updatePluginNotificationLyricRestore(text, notificationLyricInTitle)
+        if (!hasPluginNotificationLyricOwner()) {
+          void getAudio().updateNotificationLyric(text, notificationLyricInTitle)
+        }
       }
     },
 
@@ -294,7 +303,10 @@ export const useLyricStore = create<LyricState>((set, get) => {
         ? lyrics[currentIndex]?.text ?? null
         : null
       if (text) {
-        void getAudio().updateNotificationLyric(text, inTitle)
+        updatePluginNotificationLyricRestore(text, inTitle)
+        if (!hasPluginNotificationLyricOwner()) {
+          void getAudio().updateNotificationLyric(text, inTitle)
+        }
       }
     },
 
