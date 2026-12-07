@@ -1,5 +1,13 @@
 # 进展与交接（PROGRESS）
 
+<a id="playlist-import-skipped-count"></a>
+
+## 2026-12-07 · 歌单恢复跳过数 / Skipped tracks in playlist restore
+
+设置页导入结果使用服务端的 `songs_skipped`。Linux x86_64、Node 22.17.1 上，以 `172c3640` 加本地源码改动运行 TypeScript 检查、28 项导入定向测试和 Web 构建，均通过。Docker Chrome 121 在实际设置页选择备份文件并上传到本地后端，完成提示显示匹配 1 首、跳过 1 首。原生设备待验。
+
+The settings page uses the server's `songs_skipped` value. On Linux x86_64 with Node 22.17.1, TypeScript checks, 28 focused tests, and the Web build passed on baseline `172c3640` plus local source changes. Docker Chrome 121 uploaded a backup through the settings page to a running local backend and showed one matched and one skipped track. Native devices remain untested.
+
 <a id="issue-619-song-metadata-links"></a>
 
 ## 2026-12-06 · 歌手与专辑直达入口 / Artist and album links

@@ -1,5 +1,9 @@
 # 工作交接（2026-10-14）
 
+## 2026-12-07 · 歌单恢复跳过数
+
+导入完成提示显示服务端返回的跳过曲目数。 [验证记录](progress.md#playlist-import-skipped-count)
+
 ## 2026-12-07 · #614 飞牛 Web 启动和登录会话
 
 报告者在 iOS 15.4 飞牛 App 1.38.4 上确认 Songloft `8f133e2` 和 Lynx `9aea7608` 修复了启动白屏。同一设备上的多次冷启动会话复测来自报告者此前的定制构建。 [真机确认](progress.md#issue-614-device-confirmation) · [会话验证记录](progress.md#issue-614-session-restore-checks)

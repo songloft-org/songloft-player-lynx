@@ -11,6 +11,7 @@ const { exportSpy, importSpy, invalidateSpy } = vi.hoisted(() => ({
     playlists_merged: 1,
     songs_created: 10,
     songs_matched: 5,
+    songs_skipped: 3,
   })),
 }))
 
@@ -75,15 +76,14 @@ test('the export row hands off to exportPlaylists', async () => {
   expect(exportSpy).toHaveBeenCalledTimes(1)
 })
 
-test('the import row reports what was created and merged', async () => {
+test('the import row reports imported and skipped songs', async () => {
   withPlatformHost()
   const { queryByTestId, queryByText } = await renderPage()
 
   await act(async () => { fireEvent.tap(queryByTestId('settings-import')!) })
   await act(async () => { await Promise.resolve() })
 
-  // 2 created / 1 merged / 15 songs, interpolated from the real English copy.
-  expect(queryByText(/2/)).toBeInTheDocument()
+  expect(queryByText('Import complete: 2 created, 1 merged, 15 songs, 3 skipped')).toBeInTheDocument()
   expect(importSpy).toHaveBeenCalledTimes(1)
   expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['playlist'] })
   expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['library'] })

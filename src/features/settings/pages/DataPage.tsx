@@ -52,6 +52,7 @@ export function DataPage() {
         created: result.playlists_created,
         merged: result.playlists_merged,
         songs: result.songs_created + result.songs_matched,
+        skipped: result.songs_skipped ?? 0,
       }))
     } catch (e: unknown) {
       if (!active.current) return

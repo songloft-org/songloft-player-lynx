@@ -30,6 +30,9 @@ export function parseImportResult(value: unknown): ImportResult {
     .some(key => !Number.isSafeInteger(result[key as keyof ImportResult]) || (result[key as keyof ImportResult] ?? -1) < 0)) {
     throw new Error('invalid_response')
   }
+  if (result.songs_skipped !== undefined && (!Number.isSafeInteger(result.songs_skipped) || result.songs_skipped < 0)) {
+    throw new Error('invalid_response')
+  }
   return result
 }
 
