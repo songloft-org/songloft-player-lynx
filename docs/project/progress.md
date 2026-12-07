@@ -575,6 +575,18 @@ The review isolated play history reporting in the FLV test. The previous fixture
 
 验证对象 / Verification identity (Linux x86_64, Node 22.17.1, Lynx `20004b58`, Songloft `480d1b6`, changed source and test manifest SHA-256 `693d4af0eab3e570b7907be9e59257e01e9ceef680adb18ef191b744aeeb3946`). `pnpm exec tsc -b`, `pnpm run build`, `pnpm exec vitest run --maxWorkers=8` (4,113), and `pnpm run test:release` (112) passed. 原 iOS 15.4 飞牛 App 真机与远端 CI 待验 / Not run on the original iOS 15.4 FN App or in remote CI.
 
+<a id="issue-614-device-confirmation"></a>
+
+## 2026-12-07 · #614 真机确认 / Device confirmation
+
+报告者确认 Songloft `8f133e2` 和 Lynx `9aea7608` 修复了飞牛 App 1.38.4 在 iOS 15.4 上的 `mts-not-ready` 启动白屏。该评论确认了页面启动。多次冷启动后的会话验证来自此前的定制构建。 [真机确认](https://github.com/songloft-org/songloft/issues/614#issuecomment-7475857862) · [定制构建复测](https://github.com/songloft-org/songloft/issues/614#issuecomment-7468384477)
+
+The reporter confirmed that Songloft `8f133e2` and Lynx `9aea7608` fixed the `mts-not-ready` blank screen in FN App 1.38.4 on iOS 15.4. This comment confirms page startup. The repeated cold-start session checks come from the earlier custom build. [Device confirmation](https://github.com/songloft-org/songloft/issues/614#issuecomment-7475857862) · [Custom build checks](https://github.com/songloft-org/songloft/issues/614#issuecomment-7468384477)
+
+`docker buildx imagetools inspect songloft/songloft:dev` 返回的镜像索引摘要 `sha256:3b2d4f8265d297f65ad6e9422a126ed7314e9bc390a1adebfd886eb09d92a342` 与 `8f133e2` 的推送日志一致。该轮 Release 的 Flutter Windows Bundle 派发和 Lynx Android Bundle 失败，GitHub Release 附件沿用 12 月 6 日构建。 [Docker 推送日志](https://github.com/songloft-org/songloft/actions/runs/47763280081/job/146444476921) · [Release 运行](https://github.com/songloft-org/songloft/actions/runs/47763280081) · [dev 附件](https://github.com/songloft-org/songloft/releases/tag/dev)
+
+`docker buildx imagetools inspect songloft/songloft:dev` returned the image index digest `sha256:3b2d4f8265d297f65ad6e9422a126ed7314e9bc390a1adebfd886eb09d92a342`, matching the push log for `8f133e2`. The Flutter Windows Bundle dispatch and Lynx Android Bundle jobs failed in that Release run. GitHub Release downloads still come from the December 6 build. [Docker push log](https://github.com/songloft-org/songloft/actions/runs/47763280081/job/146444476921) · [Release run](https://github.com/songloft-org/songloft/actions/runs/47763280081) · [dev downloads](https://github.com/songloft-org/songloft/releases/tag/dev)
+
 <a id="plugin-network-restriction"></a>
 
 ## 2026-12-04 · #609 插件出站设置 / Plugin outbound restriction

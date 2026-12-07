@@ -2,7 +2,7 @@
 
 ## 2026-12-07 · #614 飞牛 Web 启动和登录会话
 
-报告者在 iOS 15.4 飞牛 App 1.38.4 上验证了同源 iframe 和凭证原子写入方案。Lynx 工作树统一会话切换顺序，并验证部分凭证无法恢复在线队列、过期后重启仍可使用已验证的离线缓存、切换到已登录的服务器后加载对应主题。当前构建在原设备上的复测待执行。 [验证记录](progress.md#issue-614-session-restore-checks)
+报告者在 iOS 15.4 飞牛 App 1.38.4 上确认 Songloft `8f133e2` 和 Lynx `9aea7608` 修复了启动白屏。同一设备上的多次冷启动会话复测来自报告者此前的定制构建。 [真机确认](progress.md#issue-614-device-confirmation) · [会话验证记录](progress.md#issue-614-session-restore-checks)
 
 ## 2026-12-06 · #619 歌手与专辑直达入口
 

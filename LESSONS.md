@@ -92,6 +92,7 @@
 - [songloft-org/songloft#614](https://github.com/songloft-org/songloft/issues/614) 的真机报告停在 `mts-not-ready`。Docker Chrome 121 在 HTTPS 下使用脚本哈希策略，拦截了 Lynx `ff1cc86f` 的 iframe 内联握手脚本，复现同一阶段，应用 bundle 未收到请求。原 iPhone 的触发条件待确认。
 - 报告者在同一台 iOS 15.4 iPhone 上验证 Safari 可启动，飞牛 App 1.38.4 仍停在 `mts-not-ready`。同源静态文档方案在飞牛 App 原入口打开了登录页。引擎从自身资源目录加载 realm，限时读取标记和文档结构，超时结束本次启动。验证时分别抑制 iframe 的 `load` 回调和返回无标记文档，并核对 bundle 请求。Seen 1× (2026-12-04)。 [后续验证](docs/project/progress.md#issue-614-web-mts-follow-up)
 - 同次复审用 Chrome 对照发现，`frame-src 'none'` 允许原来的 `srcdoc`，却拦截静态 realm 导航。静态文档未就绪时尝试原来的文档方式，保留同一启动时限并移除未采用的 iframe。在成品归档校验中明确检查运行时加载的 realm 文件及其标记。 [复审验证](docs/project/progress.md#issue-614-review-follow-up)
+- 报告者随后在原 iPhone 上确认 Songloft `8f133e2` 和 Lynx `9aea7608` 修复了启动白屏。 [真机确认](https://github.com/songloft-org/songloft/issues/614#issuecomment-7475857862)
 
 ### Web 会话凭证在一个 IndexedDB 事务中更新
 

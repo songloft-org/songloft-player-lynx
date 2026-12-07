@@ -2,7 +2,7 @@
 
 ## 2026-12-07 · #614 FN App Web startup and sign-in session
 
-The reporter verified the same-origin iframe and atomic credential writes in FN App 1.38.4 on iOS 15.4. The Lynx working tree serializes session transitions. Tests cover partial credentials blocking online queue restore, verified offline cache ownership surviving expiry and restart, and loading the destination theme when switching between signed-in profiles. The current build still needs verification on the original device. [Verification](../../project/progress.md#issue-614-session-restore-checks)
+The reporter confirmed that Songloft `8f133e2` and Lynx `9aea7608` fixed the blank screen at startup in FN App 1.38.4 on iOS 15.4. The repeated cold-start session checks on the same device come from the reporter's earlier custom build. [Device confirmation](../../project/progress.md#issue-614-device-confirmation) · [Session verification](../../project/progress.md#issue-614-session-restore-checks)
 
 ## 2026-12-06 · #619 Artist and album links
 
