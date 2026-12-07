@@ -357,10 +357,14 @@ object SongloftAudioEngine {
     }
 
     fun pluginAudioEffects(): Int {
-        val eq = if (pluginEqualizerAvailable()) 1 else 0
+        // bit 1: EQ presets; bit 8: custom EQ bands (the native profile has
+        // always accepted arbitrary gains); bit 16: stereo rotation;
+        // bit 32: dynamics; bit 64: texture; bit 128: virtual surround.
+        val eq = if (pluginEqualizerAvailable()) 1 or 8 else 0
+        val mono = 2 or 32 or 64
         return eq or when (spatialProcessor.channels) {
-            1 -> 2
-            2 -> 6
+            1 -> mono
+            2 -> mono or 4 or 16 or 128
             else -> 0
         }
     }
@@ -374,10 +378,17 @@ object SongloftAudioEngine {
             complete(false)
             return
         }
+        // Re-check against the *current* output: the query and this write can
+        // straddle a song change from stereo to mono (or vice versa).
+        val channels = spatialProcessor.channels
+        if (spatial != null && !spatial.supportsChannels(channels)) {
+            complete(false)
+            return
+        }
         val change = {
             val success = runCatching {
-                val channels = spatialProcessor.channels
-                val spatialAvailable = spatial == null || channels != 0 && (spatial.side == 1f || channels == 2)
+                val activeChannels = spatialProcessor.channels
+                val spatialAvailable = spatial == null || spatial.supportsChannels(activeChannels)
                 val touchesEqualizer = profile != null || pluginEqualizerProfile != null
                 if (!spatialAvailable || touchesEqualizer && !applyPluginEqualizer(profile)) false
                 else {
@@ -387,7 +398,8 @@ object SongloftAudioEngine {
             }.getOrDefault(false)
             complete(success)
         }
-        if (profile != null || pluginEqualizerProfile != null || eqRampRunning)
+        if (profile != null || pluginEqualizerProfile != null || spatial != null ||
+            spatialProcessor.profile != null || eqRampRunning)
             updateEqualizerWhileQuiet(change)
         else change()
     }

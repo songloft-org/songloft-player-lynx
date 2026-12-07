@@ -2,9 +2,80 @@ import { EQ_CENTER_FREQS } from '../../../native/audio-types.js'
 
 export const REVERB_PRESETS = ['room', 'hall'] as const
 export const STEREO_WIDTH_PRESETS = ['subtle', 'wide'] as const
+export const DYNAMICS_PRESETS = ['light', 'medium', 'heavy'] as const
+export const TEXTURE_PRESETS = ['vinyl', 'tube', 'tape'] as const
+export const SURROUND_PRESETS = ['virtual51', 'cinema'] as const
 
 export type ReverbPreset = typeof REVERB_PRESETS[number]
 export type StereoWidthPreset = typeof STEREO_WIDTH_PRESETS[number]
+export type DynamicsPreset = typeof DYNAMICS_PRESETS[number]
+export type TexturePreset = typeof TEXTURE_PRESETS[number]
+export type SurroundPreset = typeof SURROUND_PRESETS[number]
+
+/** Time-varying stereo pan. `rateHz` is cycles per second, `depth` is amplitude 0..1. */
+export interface RotationConfig {
+  rateHz: number
+  depth: number
+}
+
+export interface DynamicsConfig {
+  thresholdDb: number
+  ratio: number
+  attackMs: number
+  releaseMs: number
+  makeupDb: number
+}
+
+export interface TextureConfig {
+  drive: number
+  mix: number
+  noise: number
+}
+
+export interface SurroundConfig {
+  delayMs: number
+  rearGain: number
+  lfeGain: number
+}
+
+export const ROTATION_RATE_MIN = 0.05
+export const ROTATION_RATE_MAX = 2
+export const ROTATION_DEPTH_MAX = 1
+
+export function rotationValid(value: unknown): value is RotationConfig {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const keys = Object.keys(value)
+  // Extra fields (e.g. `phase`) are silently echoed by the bridge but never
+  // reach the native profile. Reject them so the receipt matches the write.
+  if (keys.some(key => key !== 'rateHz' && key !== 'depth')) return false
+  const { rateHz, depth } = value as Partial<RotationConfig>
+  return typeof rateHz === 'number' && Number.isFinite(rateHz) &&
+    rateHz >= ROTATION_RATE_MIN && rateHz <= ROTATION_RATE_MAX &&
+    typeof depth === 'number' && Number.isFinite(depth) &&
+    depth >= 0 && depth <= ROTATION_DEPTH_MAX
+}
+
+export const DYNAMICS_CONFIGS: Record<DynamicsPreset, DynamicsConfig> = {
+  light: { thresholdDb: -24, ratio: 2, attackMs: 20, releaseMs: 180, makeupDb: 1 },
+  medium: { thresholdDb: -18, ratio: 4, attackMs: 10, releaseMs: 160, makeupDb: 2 },
+  heavy: { thresholdDb: -14, ratio: 8, attackMs: 5, releaseMs: 120, makeupDb: 3 },
+}
+
+export const TEXTURE_CONFIGS: Record<TexturePreset, TextureConfig> = {
+  vinyl: { drive: 1.1, mix: 0.18, noise: 0.012 },
+  tube: { drive: 2.2, mix: 0.45, noise: 0 },
+  tape: { drive: 1.6, mix: 0.3, noise: 0.004 },
+}
+
+export const SURROUND_CONFIGS: Record<SurroundPreset, SurroundConfig> = {
+  virtual51: { delayMs: 23, rearGain: 0.32, lfeGain: 0.18 },
+  cinema: { delayMs: 31, rearGain: 0.45, lfeGain: 0.24 },
+}
+
+function assertPreset<T extends string>(value: T | undefined, presets: readonly T[], name: string): T {
+  if (!value || !presets.includes(value)) throw new Error(`unsupported ${name} preset`)
+  return value
+}
 
 // The same sparse impulse response is sent to every host. Varying the
 // spacing and signs gives a decaying diffuse tail without feeding audio
@@ -55,13 +126,32 @@ function equalizerHeadroom(bands: readonly number[]) {
 }
 
 export function spatialProfile(
-  reverbPreset?: ReverbPreset, widthPreset?: StereoWidthPreset, equalizerBands: readonly number[] = [],
+  reverbPreset?: ReverbPreset,
+  widthPreset?: StereoWidthPreset,
+  equalizerBands: readonly number[] = [],
+  rotation?: RotationConfig,
+  dynamicsPreset?: DynamicsPreset,
+  texturePreset?: TexturePreset,
+  surroundPreset?: SurroundPreset,
 ) {
+  const dynamics = dynamicsPreset ? DYNAMICS_CONFIGS[assertPreset(dynamicsPreset, DYNAMICS_PRESETS, 'dynamics')] : undefined
+  const texture = texturePreset ? TEXTURE_CONFIGS[assertPreset(texturePreset, TEXTURE_PRESETS, 'texture')] : undefined
+  const surround = surroundPreset ? SURROUND_CONFIGS[assertPreset(surroundPreset, SURROUND_PRESETS, 'surround')] : undefined
   const side = widthPreset ? sideGain[widthPreset] : 1
   const taps = reverbPreset ? reverb[reverbPreset] : []
   const dry = taps.length === 0 ? 1 : 0.9
   // Reserve peak headroom for the sum of the dry signal and all reflections.
+  // Rotation uses equal-power panning (cos/sin ≤ 1), so it needs no extra gain.
   const peak = dry + taps.reduce((sum, tap) => sum + Math.abs(tap.gain), 0)
-  const gain = equalizerHeadroom(equalizerBands) / (peak * side)
-  return { side, dry: dry * gain, taps: taps.map(tap => ({ ...tap, gain: tap.gain * gain })) }
+  const makeup = dynamics ? 10 ** (dynamics.makeupDb / 20) : 1
+  const textureGain = texture ? 1 + texture.noise + Math.max(0, texture.drive - 1) * texture.mix : 1
+  const surroundGain = surround ? 1 + surround.rearGain + surround.lfeGain : 1
+  const gain = equalizerHeadroom(equalizerBands) / (peak * side * makeup * textureGain * surroundGain)
+  return {
+    side, dry: dry * gain, taps: taps.map(tap => ({ ...tap, gain: tap.gain * gain })),
+    ...(rotation ? { rotation: { rateHz: rotation.rateHz, depth: rotation.depth } } : {}),
+    ...(dynamics ? { dynamics } : {}),
+    ...(texture ? { texture } : {}),
+    ...(surround ? { surround } : {}),
+  }
 }

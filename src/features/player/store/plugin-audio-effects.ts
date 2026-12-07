@@ -1,8 +1,13 @@
 import { readNativeModules } from '../../../native/native-modules.js'
 import { desktopPluginAudioEffects } from '../../../desktop/audio.js'
-import { EQ_PRESET_NAMES, EQ_PRESETS, type EqPresetName } from '../domain/eq-presets.js'
 import {
-  REVERB_PRESETS, STEREO_WIDTH_PRESETS, spatialProfile, type ReverbPreset, type StereoWidthPreset,
+  EQ_BAND_COUNT, EQ_GAIN_MAX, EQ_GAIN_MIN, EQ_PRESET_NAMES, EQ_PRESETS, type EqPresetName,
+} from '../domain/eq-presets.js'
+import {
+  DYNAMICS_PRESETS, REVERB_PRESETS, STEREO_WIDTH_PRESETS, SURROUND_PRESETS,
+  TEXTURE_PRESETS, rotationValid, spatialProfile,
+  type DynamicsPreset, type ReverbPreset, type RotationConfig,
+  type StereoWidthPreset, type SurroundPreset, type TexturePreset,
 } from '../domain/plugin-spatial-effects.js'
 import { EQ_CENTER_FREQS } from '../../../native/audio-types.js'
 
@@ -14,9 +19,13 @@ interface NativePluginEffects {
 }
 
 interface AudioEffects {
-  equalizer?: { preset: EqPresetName }
+  equalizer?: { preset: EqPresetName } | { bands: number[] }
   reverb?: { preset: ReverbPreset }
   stereoWidth?: { preset: StereoWidthPreset }
+  rotation?: RotationConfig
+  dynamics?: { preset: DynamicsPreset }
+  texture?: { preset: TexturePreset }
+  surround?: { preset: SurroundPreset }
 }
 
 interface PlaybackSession {
@@ -43,9 +52,13 @@ function playbackAdapter() {
   if (typeof audio?.getPluginEqualizerAvailable === 'function' && typeof audio.setPluginEqualizer === 'function') {
     return {
       capabilities: async () => (await nativeResult<boolean>(reply => audio.getPluginEqualizerAvailable!(reply))) ? 1 : 0,
-      write: (effects: AudioEffects | null) => nativeResult<boolean>(reply => audio.setPluginEqualizer!(
-        effects?.equalizer ? legacyEqualizer(effects.equalizer.preset) : '', reply,
-      )),
+      write: (effects: AudioEffects | null) => {
+        const eq = effects?.equalizer
+        const preset = eq && 'preset' in eq ? eq.preset : undefined
+        return nativeResult<boolean>(reply => audio.setPluginEqualizer!(
+          preset ? legacyEqualizer(preset) : '', reply,
+        ))
+      },
     }
   }
 }
@@ -113,9 +126,18 @@ export function hasPluginAudioEffects() {
 async function availableEffects(audio: ReturnType<typeof playbackAdapter>) {
   const mask = await audio?.capabilities().catch(() => 0) ?? 0
   return {
-    ...(mask & 1 ? { equalizer: { presets: [...EQ_PRESET_NAMES] } } : {}),
+    ...(mask & 1 ? {
+      equalizer: {
+        presets: [...EQ_PRESET_NAMES],
+        ...(mask & 8 ? { bands: { count: EQ_BAND_COUNT, min: EQ_GAIN_MIN, max: EQ_GAIN_MAX } } : {}),
+      },
+    } : {}),
     ...(mask & 2 ? { reverb: { presets: [...REVERB_PRESETS] } } : {}),
     ...(mask & 4 ? { stereoWidth: { presets: [...STEREO_WIDTH_PRESETS] } } : {}),
+    ...(mask & 16 ? { rotation: { rate: [0.05, 2], depth: [0, 1] } } : {}),
+    ...(mask & 32 ? { dynamics: { presets: [...DYNAMICS_PRESETS] } } : {}),
+    ...(mask & 64 ? { texture: { presets: [...TEXTURE_PRESETS] } } : {}),
+    ...(mask & 128 ? { surround: { presets: [...SURROUND_PRESETS] } } : {}),
   }
 }
 
@@ -123,8 +145,16 @@ export async function getPluginAudioEffects(owner: string | undefined, localOutp
   const supported = await availableEffects(localOutput ? playbackAdapter() : undefined)
   const current = localOutput && owner !== undefined && session?.owner === owner ? session : undefined
   const applied = current?.applied
+  // Filter by the effect *variant* that is currently supported: a custom
+  // 10-band curve must not be reported as applied when only presets remain.
   const active = applied && Object.fromEntries(
-    Object.entries(applied).filter(([key]) => Object.keys(supported).includes(key)),
+    Object.entries(applied).filter(([key, effect]) => {
+      if (!Object.keys(supported).includes(key)) return false
+      const eq = supported.equalizer
+      if (key === 'equalizer' && effect && 'bands' in effect)
+        return Boolean(eq && 'bands' in eq)
+      return true
+    }),
   )
   return {
     playbackId: current?.id ?? null,
@@ -141,12 +171,28 @@ function parseEffects(value: unknown): AudioEffects | null {
   const entries = Object.entries(value)
   if (entries.length === 0) return null
   for (const [key, effect] of entries) {
+    if (key === 'rotation') {
+      if (!rotationValid(effect)) throw new Error('unsupported rotation configuration')
+      continue
+    }
     const presets: readonly string[] | undefined = key === 'equalizer' ? EQ_PRESET_NAMES
       : key === 'reverb' ? REVERB_PRESETS
-      : key === 'stereoWidth' ? STEREO_WIDTH_PRESETS : undefined
+      : key === 'stereoWidth' ? STEREO_WIDTH_PRESETS
+      : key === 'dynamics' ? DYNAMICS_PRESETS
+      : key === 'texture' ? TEXTURE_PRESETS
+      : key === 'surround' ? SURROUND_PRESETS : undefined
     if (!presets) throw new Error('unsupported audio effect')
+    if (key === 'equalizer' && effect && typeof effect === 'object' &&
+        Object.keys(effect).length === 1 && Array.isArray((effect as { bands?: unknown }).bands)) {
+      const bands = (effect as { bands: unknown[] }).bands
+      if (bands.length !== EQ_BAND_COUNT || bands.some(gain =>
+        typeof gain !== 'number' || !Number.isFinite(gain) || gain < EQ_GAIN_MIN || gain > EQ_GAIN_MAX))
+        throw new Error('unsupported equalizer bands')
+      continue
+    }
     if (!effect || typeof effect !== 'object' || !Object.keys(effect).includes('preset') ||
-        Object.keys(effect).length !== 1 || !presets.includes(effect.preset))
+        Object.keys(effect).length !== 1 ||
+        !presets.includes((effect as { preset: string }).preset))
       throw new Error(`unsupported ${key} preset`)
   }
   return Object.fromEntries(entries) as AudioEffects
@@ -154,6 +200,9 @@ function parseEffects(value: unknown): AudioEffects | null {
 
 function checkSupported(effects: AudioEffects, supported: SupportedEffects) {
   if (Object.keys(effects).some(key => !Object.keys(supported).includes(key)))
+    throw new Error('unsupported audio effect')
+  const eq = effects.equalizer
+  if (eq && 'bands' in eq && !('bands' in (supported.equalizer ?? {})))
     throw new Error('unsupported audio effect')
 }
 
@@ -203,13 +252,21 @@ function legacyEqualizer(preset: EqPresetName) {
 
 function nativeProfile(effects: AudioEffects | null, userEqBands?: readonly number[]) {
   if (effects === null) return ''
-  const eq = effects.equalizer?.preset
+  const eq = effects.equalizer
+  const preset = eq && 'preset' in eq ? eq.preset : undefined
+  const customBands = eq && 'bands' in eq ? eq.bands : undefined
   const reverb = effects.reverb?.preset
   const width = effects.stereoWidth?.preset
-  const gains = eq ? EQ_PRESETS[eq] : null
+  const rotation = effects.rotation
+  const dynamics = effects.dynamics?.preset
+  const texture = effects.texture?.preset
+  const surround = effects.surround?.preset
+  const gains = customBands ?? (preset ? EQ_PRESETS[preset] : null)
+  const spatialNeeded = Boolean(reverb || width || rotation || dynamics || texture || surround)
   return JSON.stringify({
     gains,
     frequencies: EQ_CENTER_FREQS,
-    spatial: reverb || width ? spatialProfile(reverb, width, gains ?? userEqBands) : null,
+    spatial: spatialNeeded
+      ? spatialProfile(reverb, width, gains ?? userEqBands, rotation, dynamics, texture, surround) : null,
   })
 }
