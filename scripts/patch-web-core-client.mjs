@@ -41,7 +41,7 @@
  * replacement is skipped when its output marker is already present.
  */
 
-import { readFileSync, writeFileSync, existsSync, realpathSync } from 'node:fs'
+import { copyFileSync, readFileSync, writeFileSync, existsSync, realpathSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -218,34 +218,60 @@ self.addEventListener('unhandledrejection', () => {
   to: OBSERVE_WORKER_REJECTIONS,
 }
 
-// The MTS realm is readable from its parent. Check the loaded srcdoc directly
-// so startup does not depend on running an inline script and receiving its
-// postMessage. A load event can also represent an empty or blocked document.
+// Prefer the same-origin document for WebViews that stall on about:srcdoc.
+// Also try srcdoc if the navigation stalls or the deployment blocks URL frames.
+// Both paths use the marker instead of depending on a load event.
+const MTS_REALM_PATH = './mts-realm.html'
 const LOAD_MTS_FRAME = `async function loadSongloftMtsFrame(parent) {
-  const frame = document.createElement('iframe');
-  frame.style.display = 'none';
-  frame.sandbox = 'allow-same-origin allow-scripts';
-  frame.loading = 'eager';
-  frame.srcdoc = '<!DOCTYPE html><html><head><meta name="songloft-mts-realm"></head><body></body></html>';
-  function report(code) {
+  function createFrame() {
+    const frame = document.createElement('iframe');
+    frame.style.display = 'none';
+    frame.sandbox = 'allow-same-origin allow-scripts';
+    frame.loading = 'eager';
+    return frame;
+  }
+  function report(frame, code) {
     frame.dispatchEvent(new CustomEvent('songloft-web-mts', { bubbles: true, composed: true, detail: code }));
   }
-  await new Promise(resolve => {
-    function onLoad() {
-      if (!frame.contentWindow || !frame.contentDocument?.querySelector('meta[name="songloft-mts-realm"]')) {
-        report('mts-frame-unavailable');
+  function isReady(frame) {
+    const doc = frame.contentDocument;
+    return frame.contentWindow && doc?.body && doc.querySelector('meta[name="songloft-mts-realm"]');
+  }
+  const frame = createFrame();
+  frame.src = new URL('${MTS_REALM_PATH}', import.meta.url).href;
+  parent.appendChild(frame);
+  report(frame, 'mts-frame-created');
+  return new Promise(resolve => {
+    const started = performance.now();
+    let fallback;
+    function checkDocument() {
+      const ready = isReady(frame) ? frame : fallback && isReady(fallback) ? fallback : null;
+      if (ready) {
+        if (ready === frame) fallback?.remove();
+        else frame.remove();
+        report(ready, 'mts-ready');
+        resolve(ready);
         return;
       }
-      frame.removeEventListener('load', onLoad);
-      report('mts-ready');
-      resolve();
+      const elapsed = performance.now() - started;
+      if (elapsed >= 10000) {
+        report(frame, 'mts-frame-unavailable');
+        frame.remove();
+        fallback?.remove();
+        resolve(null);
+        return;
+      }
+      if (!fallback && elapsed >= 1000) {
+        fallback = createFrame();
+        fallback.srcdoc = '<!doctype html><html><head><meta name="songloft-mts-realm"></head><body></body></html>';
+        parent.appendChild(fallback);
+      }
+      setTimeout(checkDocument, 50);
     }
-    frame.addEventListener('load', onLoad);
-    parent.appendChild(frame);
-    report('mts-frame-created');
+    checkDocument();
   });
-  return frame;
 }`
+const CREATE_MTS_REALM = `let t=await (${LOAD_MTS_FRAME})(e);if(!t)return null;let n=t.contentWindow;`
 
 // Safari added class static initialization blocks in 16.4. The background
 // runtime uses them for simple assignments that can be expressed as fields.
@@ -312,9 +338,19 @@ function reportSongloftProxyError(phase, key) {
 const REPLACEMENTS = [
   {
     file: join(WEB_CORE_JS, 'client.js'),
-    marker: 'function loadSongloftMtsFrame(',
+    marker: CREATE_MTS_REALM,
     oldText: String.raw`let t=document.createElement("iframe"),r=new Promise(e=>{let r=n=>{"lynx:mtsready"===n.data&&n.source===t.contentWindow&&(e(),globalThis.removeEventListener("message",r))};globalThis.addEventListener("message",r)});t.style.display="none",t.srcdoc='<!DOCTYPE html><html><head><script nonce="'+c+'">parent.postMessage("lynx:mtsready","*")<\/script></head><body style="display:none"></body></html>',t.sandbox="allow-same-origin allow-scripts",t.loading="eager",e.appendChild(t),await r;let n=t.contentWindow;`,
-    newText: `let t=await (${LOAD_MTS_FRAME})(e),n=t.contentWindow;`,
+    newText: CREATE_MTS_REALM,
+    previous: {
+      from: /let t=await \(async function loadSongloftMtsFrame\(parent\) \{[\s\S]*?\n\}\)\(e\)(?:,n=t\.contentWindow;|;if\(!t\)return null;let n=t\.contentWindow;)/,
+      to: CREATE_MTS_REALM,
+    },
+  },
+  {
+    file: join(WEB_CORE_JS, 'client.js'),
+    marker: 'let t=await e;if(!t){this.#E=!1;return}if(this.#g)',
+    oldText: 'let t=await e;if(this.#g)',
+    newText: 'let t=await e;if(!t){this.#E=!1;return}if(this.#g)',
   },
   ...LYNX_CORE_STATIC_FIELDS.map(([name, value]) => ({
     file: join(WEB_CORE_JS, 'async', 'lynx-core-chunk.js'),
@@ -554,4 +590,5 @@ for (const { file, marker, oldText, newText, previous } of REPLACEMENTS) {
   console.log(`[patch-web-core-client] ${file}: patched`)
 }
 
-process.exit(failures > 0 ? 1 : 0)
+if (failures > 0) process.exit(1)
+copyFileSync(join(repoRoot, 'web', MTS_REALM_PATH), join(webCoreDir, WEB_CORE_JS, MTS_REALM_PATH))

@@ -9,6 +9,7 @@ import { usePlayerStore } from '../store/player-store.js'
 
 const radioHls = vi.hoisted(() => ({ create: vi.fn<(songId: number, signal: AbortSignal) => Promise<RadioHlsSession>>() }))
 vi.mock('../data/radio-hls-api.js', () => ({ createRadioHlsSession: radioHls.create }))
+vi.mock('../../library/api/index.js', () => ({ getSongsApi: () => ({ recordPlayed: async () => {} }) }))
 vi.mock('../store/lyric-store.js', () => ({
   useLyricStore: { getState: () => ({ loadForSong() {}, clear() {}, syncPosition() {} }) },
 }))
@@ -20,13 +21,11 @@ async function flush(): Promise<void> {
 beforeEach(() => {
   vi.useFakeTimers()
   radioHls.create.mockReset()
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{}'))
 })
 
 afterEach(() => {
   usePlayerStore.getState().reset()
   delete (globalThis as Record<string, unknown>).SystemInfo
-  vi.restoreAllMocks()
   vi.useRealTimers()
 })
 

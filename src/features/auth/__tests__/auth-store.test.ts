@@ -5,11 +5,13 @@ import { createPublicClient } from '../../../core/network/api-client.js'
 import type { Transport } from '../../../core/network/http-client.js'
 import { TokenStore } from '../../../core/network/token-store.js'
 import { getCachedAccessToken } from '../../../core/network/token-cache.js'
+import { profileSignOutKey, SIGNED_OUT } from '../../../core/storage/session-persistence.js'
 import {
   createMemoryStorage,
   type SongloftStorage,
 } from '../../../core/storage/index.js'
 import { useAppSessionStore } from '../../../store/index.js'
+import { duringAuthTransition } from '../../../store/app-session.js'
 import { usePlayerStore } from '../../player/store/index.js'
 import { OfflineIdentityStore, offlineOwnerKey } from '../../player/data/offline-identity.js'
 import {
@@ -129,9 +131,9 @@ function makeDeps(
 ): AuthStoreDeps {
   return {
     storage,
-    tokenStore: new TokenStore(storage.secure),
-    createLoginClient: (baseUrl) =>
-      createPublicClient({ transport, getBaseUrl: () => baseUrl }),
+    tokenStore: new TokenStore(storage.secure, storage),
+    createLoginClient: (baseUrl, basePath = appConfig.basePath) =>
+      createPublicClient({ transport, getBaseUrl: () => baseUrl, getBasePath: () => basePath }),
   }
 }
 
@@ -142,6 +144,108 @@ describe('auth store', () => {
     storage = createMemoryStorage()
     appConfig.reset()
     useAppSessionStore.getState().reset()
+  })
+
+  test('a partial saved session returns directly to sign-in', async () => {
+    await storage.secure.set('access_token', 'previous-access')
+    await storage.prefs.set(PREF_LAST_USERNAME, 'alice')
+    const { transport, calls } = makeTransport()
+    const store = createAuthStore(makeDeps(storage, transport))
+
+    await store.getState().hydrate()
+    await store.getState().checkAuth()
+
+    expect(store.getState().status).toBe('unauthenticated')
+    expect(useAppSessionStore.getState().username).toBeNull()
+    expect(calls).toEqual([])
+  })
+
+  test('a durable clear failure is shown at sign-in and does not skip server logout', async () => {
+    const { transport, calls } = makeTransport()
+    const deps = makeDeps(storage, transport)
+    const store = createAuthStore(deps)
+    await store.getState().login({ username: 'alice', password: 'password' })
+    storage.secure.writeMany = vi.fn(async () => { throw new Error('Could not clear session') })
+
+    await store.getState().logout()
+
+    expect(store.getState().status).toBe('unauthenticated')
+    expect(store.getState().error).toBe('Could not clear session')
+    expect(await deps.tokenStore.hasTokens()).toBe(false)
+    expect(calls.some(call => call.url.includes(LOGOUT))).toBe(true)
+  })
+
+  test('offline logout remains signed out after restart even when the secure deletion fails', async () => {
+    const { transport } = makeTransport({ failLogout: true })
+    const store = createAuthStore(makeDeps(storage, transport))
+    await store.getState().login({ username: 'alice', password: 'password' })
+    storage.secure.writeMany = vi.fn(async () => { throw new DOMException('Storage aborted', 'AbortError') })
+
+    await store.getState().logout()
+    expect(await storage.secure.get('access_token')).toBe('access-1')
+
+    const restarted = createAuthStore(makeDeps(storage, transport))
+    await restarted.getState().hydrate()
+    await restarted.getState().checkAuth()
+    expect(restarted.getState().status).toBe('unauthenticated')
+
+    delete storage.secure.writeMany
+    await restarted.getState().login({ username: 'alice', password: 'password' })
+    const reopened = createAuthStore(makeDeps(storage, transport))
+    await reopened.getState().checkAuth()
+    expect(reopened.getState().status).toBe('authenticated')
+  })
+
+  test('removes expired credentials before publishing signed-out state', async () => {
+    const { transport } = makeTransport()
+    const store = createAuthStore(makeDeps(storage, transport))
+    await store.getState().login({ username: 'alice', password: 'test' })
+    let beginClear!: () => void
+    let finishClear!: () => void
+    const began = new Promise<void>(resolve => { beginClear = resolve })
+    const pending = new Promise<void>(resolve => { finishClear = resolve })
+    storage.secure.writeMany = async entries => {
+      beginClear()
+      await pending
+      for (const [key] of entries) await storage.secure.remove(key)
+    }
+    const expiry = store.getState().expireSession()
+    await began
+    const duringClear = store.getState().status
+    finishClear()
+    await expiry
+    expect(duringClear).toBe('authenticated')
+    expect(store.getState().status).toBe('unauthenticated')
+    expect(await storage.secure.get('access_token')).toBeNull()
+    expect(await storage.prefs.get(offlineOwnerKey(null))).not.toBeNull()
+  })
+
+  test('expiry blocks retained credentials on restart and preserves offline ownership', async () => {
+    const { transport } = makeTransport()
+    const address = { profile: 'one', server: 'http://fixture.test' }
+    await storage.prefs.set('server_active_profile', address.profile)
+    await storage.prefs.set('server_profiles', JSON.stringify([{ id: address.profile, url: address.server }]))
+    const store = createAuthStore(makeDeps(storage, transport))
+    const login = { username: 'alice', password: 'test', apiBaseUrl: address.server }
+    await store.getState().login(login)
+    storage.secure.writeMany = async () => { throw new Error('Storage aborted') }
+
+    await store.getState().expireSession()
+    expect(await storage.secure.get('access_token')).toBe('access-1')
+
+    const restarted = createAuthStore(makeDeps(storage, transport))
+    await restarted.getState().hydrate()
+    await restarted.getState().checkAuth()
+    expect(restarted.getState().status).toBe('unauthenticated')
+    const offline = new OfflineIdentityStore(storage)
+    await offline.activate(address, null)
+    expect(offline.get()?.username).toBe('alice')
+
+    delete storage.secure.writeMany
+    await restarted.getState().login(login)
+    const reopened = createAuthStore(makeDeps(storage, transport))
+    await reopened.getState().checkAuth()
+    expect(reopened.getState().status).toBe('authenticated')
   })
 
   test('local auto-login keeps the saved server and the local playback queue', async () => {
@@ -174,6 +278,128 @@ describe('auth store', () => {
     expect(appConfig.baseUrl).toBe('https://fixture.example/music')
     expect(appConfig.insecureTls).toBe(true)
     expect(await storage.secure.get('access_token')).toBeNull()
+  })
+
+  test('logout snapshots the original session and releases the transition queue before remote revoke finishes', async () => {
+    const standard = makeTransport()
+    let beginRevoke!: () => void
+    let finishRevoke!: () => void
+    const revoking = new Promise<void>(resolve => { beginRevoke = resolve })
+    const pendingRevoke = new Promise<void>(resolve => { finishRevoke = resolve })
+    const deps = makeDeps(storage, async req => {
+      if (req.url.endsWith(LOGOUT)) {
+        beginRevoke()
+        await pendingRevoke
+      }
+      return standard.transport(req)
+    })
+    const store = createAuthStore(deps)
+    const serverA = 'http://server-a.test'
+    const serverB = 'http://server-b.test'
+    appConfig.basePath = '/a'
+    await store.getState().login({ username: 'alice', password: 'test', apiBaseUrl: serverA })
+
+    const get = storage.prefs.get
+    let beginRead!: () => void
+    let finishRead!: () => void
+    const reading = new Promise<void>(resolve => { beginRead = resolve })
+    const pendingRead = new Promise<void>(resolve => { finishRead = resolve })
+    storage.prefs.get = async key => {
+      if (key === 'server_active_profile') {
+        beginRead()
+        await pendingRead
+      }
+      return get(key)
+    }
+
+    const logout = store.getState().logout()
+    await reading
+    let switching = false
+    const switchServer = duringAuthTransition(async () => {
+      switching = true
+      await deps.tokenStore.replaceTokens({ accessToken: 'server-b-access', refreshToken: 'server-b-refresh' }, null, {
+        storage, prefs: [[PREF_SERVER_URL, serverB]], server: serverB + '/b',
+      })
+      appConfig.baseUrl = serverB
+      appConfig.resolvedBaseUrl = serverB
+      appConfig.basePath = '/b'
+    })
+    await Promise.resolve()
+    const switchedDuringRead = switching
+    finishRead()
+    try {
+      await Promise.all([revoking, switchServer])
+      expect(switchedDuringRead).toBe(false)
+      expect(await deps.tokenStore.getAccessToken()).toBe('server-b-access')
+    } finally {
+      finishRevoke()
+      await logout
+    }
+    expect(standard.calls.find(call => call.url.endsWith(LOGOUT))).toMatchObject({
+      url: serverA + '/a' + LOGOUT,
+      auth: 'Bearer access-1',
+    })
+  })
+
+  test('offline logout blocks restoring a retained offline owner and a successful login permits access again', async () => {
+    const { transport } = makeTransport({ failLogout: true })
+    const flags = new Set<string>()
+    storage.signOutJournal = {
+      async read(key) { return flags.has(key) },
+      async write(key, signedOut) { if (signedOut) flags.add(key); else flags.delete(key) },
+    }
+    const address = { profile: 'profile', server: 'http://fixture.test' }
+    await storage.prefs.set('server_active_profile', address.profile)
+    await storage.prefs.set('server_profiles', JSON.stringify([{ id: address.profile, url: address.server }]))
+    const identity = new OfflineIdentityStore(storage)
+    const store = createAuthStore({ ...makeDeps(storage, transport), offlineIdentity: identity })
+    await store.getState().login({ username: 'alice', password: 'test', apiBaseUrl: address.server })
+    expect(identity.get()?.username).toBe('alice')
+
+    const remove = storage.prefs.remove
+    storage.prefs.remove = async key => {
+      if (key === offlineOwnerKey(address.profile)) throw new Error('Storage aborted')
+      await remove(key)
+    }
+    await store.getState().logout()
+    expect(await storage.prefs.get(offlineOwnerKey(address.profile))).not.toBeNull()
+    const reopened = new OfflineIdentityStore(storage)
+    await reopened.activate(address, null)
+    expect(reopened.get()).toBeNull()
+
+    await store.getState().login({ username: 'alice', password: 'test', apiBaseUrl: address.server })
+    expect(flags.has(profileSignOutKey(address.profile))).toBe(false)
+    await reopened.activate(address, null)
+    expect(reopened.get()?.username).toBe('alice')
+  })
+
+  test('an unreadable independent journal keeps retained credentials and offline ownership locked', async () => {
+    const { transport } = makeTransport({ failLogout: true })
+    const address = { profile: null, server: 'http://fixture.test' }
+    const store = createAuthStore(makeDeps(storage, transport))
+    await store.getState().login({ username: 'alice', password: 'test', apiBaseUrl: address.server })
+
+    const flags = new Set<string>()
+    storage.signOutJournal = {
+      async read(key) { return flags.has(key) },
+      async write(key, signedOut) { if (signedOut) flags.add(key); else flags.delete(key) },
+    }
+    storage.writeBatch = async () => { throw new Error('Storage aborted') }
+    storage.secure.writeMany = async () => { throw new Error('Storage aborted') }
+    storage.prefs.remove = async () => { throw new Error('Storage aborted') }
+    await store.getState().logout()
+    expect(flags.has(SIGNED_OUT)).toBe(true)
+    expect(await storage.secure.get('access_token')).toBe('access-1')
+
+    storage.signOutJournal.read = async () => { throw new Error('Journal unavailable') }
+    const reopened = createAuthStore(makeDeps(storage, transport))
+    await reopened.getState().checkAuth()
+    expect(reopened.getState().status).toBe('unauthenticated')
+    expect(reopened.getState().error).toBe('Journal unavailable')
+
+    const identity = new OfflineIdentityStore(storage)
+    await identity.activate(address, null)
+    expect(identity.get()).toBeNull()
   })
 
   test('switching away from a fresh local session clears its transient address', async () => {

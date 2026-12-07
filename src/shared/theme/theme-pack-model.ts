@@ -21,6 +21,7 @@
 import { apiPrefix } from '../../core/config/app-config.js'
 import { getSharedApiBundle } from '../../core/network/api-client.js'
 import type { HttpClient } from '../../core/network/http-client.js'
+import { captureAuthSession } from '../../store/app-session.js'
 import type { ThemePackData } from './theme-pack-mapping.js'
 
 /** The pack the server reports as active; `null` = Muse baseline. */
@@ -87,11 +88,15 @@ function parseActive(raw: Record<string, unknown> | null | undefined): ActiveThe
 export async function applyActiveThemePack(
   client: ThemePackClient = defaultClient(),
 ): Promise<void> {
+  const assertCurrent = captureAuthSession()
   try {
-    const res = await client.get<Record<string, unknown>>(`${apiPrefix}/theme-packs/active`)
-    setLive(parseActive(res.data))
+    assertCurrent()
+    const pack = await client.get<Record<string, unknown>>(`${apiPrefix}/theme-packs/active`)
+      .then(res => parseActive(res.data), () => null)
+    assertCurrent()
+    setLive(pack)
   } catch {
-    setLive(null)
+    // A superseded session cannot change the live theme.
   }
 }
 
@@ -104,7 +109,10 @@ export async function activateThemePack(
   themeId: string,
   client: ThemePackClient = defaultClient(),
 ): Promise<void> {
+  const assertCurrent = captureAuthSession()
+  assertCurrent()
   await client.put(`${apiPrefix}/theme-packs/active`, { theme_id: themeId })
+  assertCurrent()
   await applyActiveThemePack(client)
 }
 
@@ -112,6 +120,9 @@ export async function activateThemePack(
 export async function clearActiveThemePack(
   client: ThemePackClient = defaultClient(),
 ): Promise<void> {
+  const assertCurrent = captureAuthSession()
+  assertCurrent()
   await client.delete(`${apiPrefix}/theme-packs/active`)
+  assertCurrent()
   setLive(null)
 }

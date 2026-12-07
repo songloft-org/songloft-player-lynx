@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import type { HttpResult } from '../../../core/network/http-client.js'
+import { duringAuthTransition } from '../../../store/app-session.js'
 import {
   activateThemePack,
   applyActiveThemePack,
@@ -61,6 +62,24 @@ describe('applyActiveThemePack', () => {
 
     await expect(applyActiveThemePack(fakeClient(get))).resolves.toBeUndefined()
     expect(getActiveThemePack()).toBeNull()
+  })
+
+  test.each(['resolve', 'reject'] as const)('ignores an old request that settles after a new session (%s)', async outcome => {
+    let release!: () => void
+    const pending = new Promise<void>(resolve => { release = resolve })
+    const get = vi.fn(async () => {
+      await pending
+      if (outcome === 'reject') throw new Error('Old request failed')
+      return ok(SAKURA_ACTIVE)
+    })
+    const applying = applyActiveThemePack(fakeClient(get))
+    await duringAuthTransition(async () => { setActiveThemePack(null) })
+    await applyActiveThemePack(fakeClient(vi.fn(() => ok({ theme_id: 'new-pack', data: {} }))))
+
+    release()
+    await applying
+
+    expect(getActiveThemePack()?.themeId).toBe('new-pack')
   })
 })
 

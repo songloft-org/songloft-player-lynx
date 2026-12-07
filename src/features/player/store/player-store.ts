@@ -48,6 +48,7 @@ import { indexedSongCacheAvailable, readIndexedSong } from '../data/indexed-song
 import { cachedSongIdentity } from '../domain/offline-cache.js'
 import type { CacheIdentity } from '../domain/cache-identity.js'
 import { currentOfflineOwner } from '../data/offline-identity.js'
+import { getSharedTokenStore } from '../../../core/network/api-client.js'
 import { getCachedAccessToken } from '../../../core/network/token-cache.js'
 import { getIndexedCachedPath } from '../data/cache-context.js'
 import type { CacheVariant } from '../domain/cache-identity.js'
@@ -2196,7 +2197,7 @@ export async function restorePlaybackState({ allowAutoResume = true } = {}): Pro
       return
     }
     try { await resolvePlaybackSource(song) } catch { await clearSavedPlaybackState(); return }
-  } else if (!getCachedAccessToken()) {
+  } else if (!await getSharedTokenStore().hasTokens().catch(() => false)) {
     await clearSavedPlaybackState()
     return
   }

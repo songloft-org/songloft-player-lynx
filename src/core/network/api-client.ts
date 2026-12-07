@@ -1,4 +1,4 @@
-import { apiPrefix } from '../config/app-config.js'
+import { apiPrefix, appConfig } from '../config/app-config.js'
 import { getSongloftStorage } from '../storage/index.js'
 import { safeParseAuthTokens, type AuthTokens } from '../../models/auth.js'
 import { AuthInterceptor } from './auth-interceptor.js'
@@ -9,6 +9,7 @@ import {
   type Transport,
 } from './http-client.js'
 import { TokenStore } from './token-store.js'
+import { captureAuthSession, trackTokenRotation } from '../../store/app-session.js'
 
 export interface ClientBaseOptions {
   /** Byte transport; defaults to `globalThis.fetch` (lazily resolved). */
@@ -36,6 +37,9 @@ export interface ApiClientOptions extends ClientBaseOptions {
   /** Token store; defaults to one backed by the ambient `SongloftStorage`. */
   tokens?: TokenStore
   onTokenExpired?: () => void | Promise<void>
+  handleSessionExpiry?: () => Promise<void>
+  captureSession?: () => () => void
+  trackRotation?: typeof trackTokenRotation
 }
 
 export interface ApiClientBundle {
@@ -51,12 +55,15 @@ export interface ApiClientBundle {
  */
 export function createApiClient(options: ApiClientOptions = {}): ApiClientBundle {
   const transport = options.transport ?? createFetchTransport()
-  const tokens = options.tokens ?? new TokenStore(getSongloftStorage().secure)
+  const getBaseUrl = options.getBaseUrl ?? (() => appConfig.resolvedBaseUrl)
+  const getBasePath = options.getBasePath ?? (() => appConfig.basePath)
+  const storage = getSongloftStorage()
+  const tokens = options.tokens ?? new TokenStore(storage.secure, storage, () => `${getBaseUrl()}${getBasePath()}`)
 
   const refreshClient = new HttpClient({
     transport,
-    getBaseUrl: options.getBaseUrl,
-    getBasePath: options.getBasePath,
+    getBaseUrl,
+    getBasePath,
     defaultHeaders: options.defaultHeaders,
     interceptor: null,
   })
@@ -64,6 +71,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClientBundle
   const interceptor = new AuthInterceptor({
     tokens,
     onTokenExpired: options.onTokenExpired,
+    handleSessionExpiry: options.handleSessionExpiry,
+    captureSession: options.captureSession,
+    trackRotation: options.trackRotation,
     refresh: async (refreshToken, assertCurrent): Promise<AuthTokens | null> => {
       const res = await refreshClient.post<unknown>(
         `${apiPrefix}/auth/refresh`,
@@ -77,8 +87,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClientBundle
 
   const client = new HttpClient({
     transport,
-    getBaseUrl: options.getBaseUrl,
-    getBasePath: options.getBasePath,
+    getBaseUrl,
+    getBasePath,
     defaultHeaders: options.defaultHeaders,
     interceptor,
   })
@@ -135,8 +145,11 @@ export function getSharedClient(): HttpClient {
 export function getSharedApiBundle(): ApiClientBundle {
   if (!sharedBundle) {
     sharedBundle = createApiClient({
-      onTokenExpired: () => {
-        onSharedTokenExpired?.()
+      captureSession: captureAuthSession,
+      trackRotation: trackTokenRotation,
+      handleSessionExpiry: async () => {
+        if (onSharedTokenExpired) await onSharedTokenExpired()
+        else await getSharedTokenStore().clearTokens()
       },
     })
   }

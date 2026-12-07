@@ -1,5 +1,6 @@
 import type { SongloftStorage } from '../../../core/storage/types.js'
 import { getSongloftStorage } from '../../../core/storage/index.js'
+import { isSignedOut, profileSignOutKey } from '../../../core/storage/session-persistence.js'
 import { appConfig } from '../../../core/config/app-config.js'
 import { cacheNamespace, normalizeCacheServer, type CacheScope } from '../domain/cache-identity.js'
 import { isDesktopLocalSession } from '../../../desktop/client.js'
@@ -56,6 +57,13 @@ export class OfflineIdentityStore {
     }
     // Wait for older claims/revocations before reading; a delayed read cannot resurrect a signed-out actor.
     await this.writes
+    try {
+      if (await isSignedOut(this.storage)) return
+      if (address.profile && await isSignedOut(this.storage, profileSignOutKey(address.profile))) return
+    } catch {
+      // Keep the offline library closed when its sign-out status cannot be verified.
+      return
+    }
     const raw = await this.storage.prefs.get(offlineOwnerKey(address.profile)).catch(() => null)
     if (epoch === this.epoch) this.set(parseOwner(raw, address))
   }

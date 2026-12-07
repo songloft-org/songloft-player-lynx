@@ -1203,6 +1203,7 @@ export const en = {
     deleteConfirm: 'Tap again to delete',
     noServers: 'No servers yet',
     noServersHint: 'Add a server to get started.',
+    switchFailed: 'Could not save the server session. Try switching again.',
   },
   data: {
     sectionTitle: 'Data',
@@ -2564,6 +2565,7 @@ export const zh: TranslationTree = {
     deleteConfirm: '再次点按确认删除',
     noServers: '暂无服务器',
     noServersHint: '添加一个服务器以开始。',
+    switchFailed: '无法保存服务器会话，请重试切换。',
   },
   data: {
     sectionTitle: '数据',

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type { Song } from '../../../models/song.js'
-import { setCachedAccessToken } from '../../../core/network/token-cache.js'
+import { getSharedTokenStore, resetSharedApiBundleForTests } from '../../../core/network/api-client.js'
+import { createMemoryStorage, getSongloftStorage, setSongloftStorage } from '../../../core/storage/index.js'
 import { getAudio } from '../../../native/index.js'
 import type { MockSongloftAudio } from '../../../native/mock-audio.js'
 import type { AudioEvent, AudioLoadOptions } from '../../../native/audio-types.js'
@@ -193,7 +194,7 @@ test('reordering waits for resume hydration to stop replacing the queue', async 
 })
 
 test('clearing during auto-resume cannot revive old playback or history', async () => {
-  setCachedAccessToken('restore-test-token')
+  await getSharedTokenStore().replaceTokens({ accessToken: 'access', refreshToken: 'refresh' })
   playback.saved = { playlist: [{ ...song(1, 60), url: '/api/v1/songs/1/play' }], currentIndex: 0, positionMs: 5000 }
   prefs.autoResume = true
   const restoring = restorePlaybackState()
@@ -205,7 +206,7 @@ test('clearing during auto-resume cannot revive old playback or history', async 
 })
 
 test('restored but unplayed selection is absent from random playback history', async () => {
-  setCachedAccessToken('restore-test-token')
+  await getSharedTokenStore().replaceTokens({ accessToken: 'access', refreshToken: 'refresh' })
   playback.saved = { playlist: [song(1, 60), song(2, 60)], currentIndex: 0, positionMs: 5000 }
   await restorePlaybackState()
   usePlayerStore.getState().setPlayMode('random')
@@ -966,9 +967,32 @@ describe('lyrics follow the current song', () => {
 })
 
 describe('restorePlaybackState', () => {
-  beforeEach(() => setCachedAccessToken('authenticated-fixture'))
-  afterEach(() => setCachedAccessToken(null))
+  afterEach(() => getSharedTokenStore().clearTokens())
+
+  test('a saved access token alone cannot restore the online queue or start playback', async () => {
+    const originalStorage = getSongloftStorage()
+    const storage = createMemoryStorage()
+    setSongloftStorage(storage)
+    resetSharedApiBundleForTests()
+    try {
+      await storage.secure.set('access_token', 'partial-access')
+      const tokens = getSharedTokenStore()
+      expect(await tokens.hasTokens()).toBe(false)
+      playback.saved = { playlist: [{ ...song(9, 60), url: '/api/v1/songs/9/play' }], currentIndex: 0, positionMs: 5000 }
+      prefs.autoResume = true
+
+      await restorePlaybackState()
+
+      expect(usePlayerStore.getState().isPlaying).toBe(false)
+      expect(usePlayerStore.getState().playlist).toEqual([])
+    } finally {
+      setSongloftStorage(originalStorage)
+      resetSharedApiBundleForTests()
+    }
+  })
+
   test('auto-resume loads the restored song once; togglePlay resumes without reloading', async () => {
+    await getSharedTokenStore().replaceTokens({ accessToken: 'access', refreshToken: 'refresh' })
     playback.saved = {
       playlist: [{ ...song(7, 300), url: '/api/v1/songs/7/play' }],
       currentIndex: 0,
@@ -995,6 +1019,7 @@ describe('restorePlaybackState', () => {
   })
 
   test('with auto-resume off the state is restored and lyrics still load', async () => {
+    await getSharedTokenStore().replaceTokens({ accessToken: 'access', refreshToken: 'refresh' })
     playback.saved = { playlist: [song(8, 300)], currentIndex: 0, positionMs: 0 }
     prefs.autoResume = false
 

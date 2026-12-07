@@ -1,4 +1,5 @@
-import type { SongloftStorage } from './types.js'
+import type { SecureEntry, SongloftStorage } from './types.js'
+import { createBrowserSignOutJournal } from './session-persistence.js'
 
 /**
  * IndexedDB `SongloftStorage` — the persistent backend for the **Web** platform.
@@ -90,13 +91,24 @@ function requested<T>(req: IDBRequest<T>): Promise<T | null> {
 
 /**
  * Writes are only durable once the transaction commits — `request.onsuccess`
- * fires before that — so `set`/`remove` wait for `oncomplete`.
+ * fires before that — so writes wait for `oncomplete` or `onabort`.
  */
-function committed(tx: IDBTransaction): Promise<void> {
-  return new Promise((resolve) => {
+function writeTransaction(db: IDBDatabase, entries: readonly SecureEntry[]): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite')
+    let requestError: unknown
     tx.oncomplete = () => resolve()
-    tx.onerror = () => resolve()
-    tx.onabort = () => resolve()
+    tx.onabort = () => reject(requestError ?? tx.error ?? new DOMException('IndexedDB write aborted', 'AbortError'))
+    try {
+      const store = tx.objectStore(STORE_NAME)
+      for (const [key, value] of entries) {
+        if (value === null) store.delete(key)
+        else store.put(value, key)
+      }
+    } catch (error) {
+      requestError = error
+      tx.abort()
+    }
   })
 }
 
@@ -120,6 +132,41 @@ export function createIndexedDBStorage(factory?: Factory): SongloftStorage {
     return opening
   }
 
+  function updateMirror(entries: readonly SecureEntry[]) {
+    for (const [key, value] of entries) {
+      if (value === null) mirror.delete(key)
+      else mirror.set(key, value)
+    }
+  }
+
+  async function write(entries: readonly SecureEntry[], requireCommit = false, requireDatabase = false): Promise<void> {
+    if (!requireCommit) updateMirror(entries)
+    const db = await database()
+    if (!db && requireDatabase) throw new Error('IndexedDB is unavailable')
+    if (db) {
+      try {
+        await writeTransaction(db, entries)
+      } catch (error) {
+        if (!requireCommit) return
+        if (!(error instanceof DOMException) || error.name !== 'AbortError') throw error
+        await writeTransaction(db, entries)
+      }
+    }
+    if (requireCommit) updateMirror(entries)
+  }
+
+  // A retry must finish ahead of the next batch so it cannot overwrite it.
+  let batch = Promise.resolve()
+  function writeBatch(secureEntries: readonly SecureEntry[], prefsEntries: readonly SecureEntry[], requireDatabase = false): Promise<void> {
+    const entries: SecureEntry[] = [
+      ...secureEntries.map(([key, value]): SecureEntry => [SECURE_PREFIX + key, value]),
+      ...prefsEntries.map(([key, value]): SecureEntry => [PREFS_PREFIX + key, value]),
+    ]
+    const result = batch.then(() => write(entries, true, requireDatabase))
+    batch = result.catch(() => {})
+    return result
+  }
+
   function namespaced(prefix: string) {
     return {
       async get(key: string): Promise<string | null> {
@@ -139,32 +186,12 @@ export function createIndexedDBStorage(factory?: Factory): SongloftStorage {
         return mirror.get(full) ?? null
       },
 
-      async set(key: string, value: string): Promise<void> {
-        const full = prefix + key
-        mirror.set(full, value)
-        const db = await database()
-        if (!db) return
-        try {
-          const tx = db.transaction(STORE_NAME, 'readwrite')
-          tx.objectStore(STORE_NAME).put(value, full)
-          await committed(tx)
-        } catch {
-          // mirror already holds it; persistence is what was lost
-        }
+      set(key: string, value: string): Promise<void> {
+        return write([[prefix + key, value]])
       },
 
-      async remove(key: string): Promise<void> {
-        const full = prefix + key
-        mirror.delete(full)
-        const db = await database()
-        if (!db) return
-        try {
-          const tx = db.transaction(STORE_NAME, 'readwrite')
-          tx.objectStore(STORE_NAME).delete(full)
-          await committed(tx)
-        } catch {
-          // nothing else to do — the mirror no longer has it
-        }
+      remove(key: string): Promise<void> {
+        return write([[prefix + key, null]])
       },
 
       async keys(): Promise<string[]> {
@@ -193,6 +220,8 @@ export function createIndexedDBStorage(factory?: Factory): SongloftStorage {
   const secure = namespaced(SECURE_PREFIX)
 
   return {
+    writeBatch,
+    signOutJournal: createBrowserSignOutJournal(globalThis.location?.origin, globalThis.caches),
     prefs: {
       ...prefs,
       async update(key, update) {
@@ -219,8 +248,20 @@ export function createIndexedDBStorage(factory?: Factory): SongloftStorage {
     },
     secure: {
       get: secure.get,
+      async readMany(keys) {
+        const db = await database()
+        if (db) {
+          const store = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME)
+          return Promise.all(keys.map(async key => {
+            const value = await requested(store.get(SECURE_PREFIX + key))
+            return typeof value === 'string' ? value : null
+          }))
+        }
+        return keys.map(key => mirror.get(SECURE_PREFIX + key) ?? null)
+      },
       set: secure.set,
       remove: secure.remove,
+      writeMany: entries => writeBatch(entries, []),
       async getOrSet(key, value) {
         const db = await database()
         if (!db) {

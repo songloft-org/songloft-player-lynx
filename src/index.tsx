@@ -56,6 +56,7 @@ import { initializeDesktopSession } from './desktop/session.js'
 import { isDesktopLocalSession } from './desktop/client.js'
 import { initializeDesktopUpdates, startDesktopUpdates } from './desktop/updates.js'
 import { restoreBundleSession } from './core/backend/local-mode.js'
+import { useAppSessionStore } from './store/app-session.js'
 
 // Start client logging before the first render so startup/render issues are
 // captured (Lynx port of Flutter's `FileLogger.init` in `main.dart`). Module
@@ -83,20 +84,29 @@ applyHostDeployMode()
 
 root.render(<App />)
 
-// Re-run the route guards whenever auth status changes (TanStack Router has no
-// GoRouter-style `refreshListenable`; `invalidate()` re-evaluates `beforeLoad`).
-// The active theme pack rides the same transitions: it is per-server state, so
-// a fresh login refetches it and a logout drops back to the Apple baseline —
-// otherwise the login screen would keep wearing the logged-out account's pack.
+function refreshAuthenticatedUI(): void {
+  void router.invalidate()
+  setActiveThemePack(null)
+  void applyActiveThemePack()
+}
+
 useAuthStore.subscribe((state, prev) => {
   if (state.status === prev.status) return
-  void router.invalidate()
   if (state.status === 'authenticated') {
-    void applyActiveThemePack()
-  } else if (state.status === 'unauthenticated') {
-    setActiveThemePack(null)
+    if (!useAppSessionStore.getState().pendingAuthTransitions) refreshAuthenticatedUI()
+  } else {
+    void router.invalidate()
+    if (state.status === 'unauthenticated') setActiveThemePack(null)
   }
 })
+
+// A profile switch can stay authenticated throughout. Load its theme after the request guard opens.
+useAppSessionStore.subscribe((state, prev) => {
+  if (prev.pendingAuthTransitions && !state.pendingAuthTransitions && useAuthStore.getState().status === 'authenticated') {
+    refreshAuthenticatedUI()
+  }
+})
+
 offlineIdentity.subscribe(() => { void router.invalidate() })
 usePlayerStore.subscribe((state, previous) => {
   if (state.currentSong !== previous.currentSong && useAuthStore.getState().status === 'unauthenticated') void router.invalidate()
@@ -164,10 +174,7 @@ void (async () => {
     initializeFavoriteChanges()
     initializeHomeWidget(() => { void router.navigate({ to: '/player' }) })
     await initializeWebShortcuts()
-    // Only once auth resolved: the pack lives behind the API's auth, and a
-    // tokenless GET would 401 (the Flutter provider guards the same way).
     if (useAuthStore.getState().status === 'authenticated') {
-      await applyActiveThemePack()
       // Cold start from notification tap: the host wrote navigateToPlayer into
       // globalProps, so navigate now that auth has resolved and the player store
       // has a restored queue.

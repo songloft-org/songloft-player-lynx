@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
+import { TokenStore } from '../core/network/token-store.js'
+import { isOnlineSessionInvalid, isSignedOut, markSessionExpired, markSignedOut, SIGNED_OUT } from '../core/storage/session-persistence.js'
 import {
   createIndexedDBStorage,
   createMemoryStorage,
@@ -57,6 +59,7 @@ function fakeNativeStorageModule(): SongloftStorageNativeModule & {
  */
 function fakeIndexedDB(opts: { failOpen?: boolean; stallOpen?: boolean } = {}) {
   const data = new Map<string, string>()
+  let abortWrites = 0
   const later = (fn: () => void) => void Promise.resolve().then(fn)
 
   const makeRequest = <T,>(run: () => T) => {
@@ -83,16 +86,36 @@ function fakeIndexedDB(opts: { failOpen?: boolean; stallOpen?: boolean } = {}) {
   const db = {
     objectStoreNames: { contains: () => true },
     createObjectStore: () => store,
-    transaction: () => {
-      const tx: Record<string, unknown> = { objectStore: () => store }
+    transaction: vi.fn((_name: string, mode: string) => {
+      const changes = new Map<string, string | null>()
+      const tx: Record<string, unknown> = {
+        objectStore: () => ({
+          ...store,
+          put: (value: string, key: string) => { changes.set(key, value) },
+          delete: (key: string) => { changes.set(key, null) },
+        }),
+      }
       // Two microtask hops: after the request's own handler, never before.
-      later(() => later(() => (tx.oncomplete as (() => void) | undefined)?.()))
+      later(() => later(() => {
+        if (mode === 'readwrite' && abortWrites > 0) {
+          abortWrites--
+          ;(tx.onabort as (() => void) | undefined)?.()
+          return
+        }
+        for (const [key, value] of changes) {
+          if (value === null) data.delete(key)
+          else data.set(key, value)
+        }
+        ;(tx.oncomplete as (() => void) | undefined)?.()
+      }))
       return tx
-    },
+    }),
   }
 
   return {
     dump: () => Object.fromEntries(data),
+    abortNextWrites: (count: number) => { abortWrites = count },
+    transactions: db.transaction,
     factory: {
       open: () => {
         const req: Record<string, unknown> = { result: db, error: null }
@@ -253,6 +276,125 @@ describe('IndexedDB storage', () => {
     // Fresh instance, same backing store = the page reload this fixes.
     const second = createIndexedDBStorage(asFactory(idb.factory))
     expect(await second.secure.get('access_token')).toBe('survives')
+  })
+
+  test('saves and clears the whole session in one write transaction each', async () => {
+    const idb = fakeIndexedDB()
+    const storage = createIndexedDBStorage(asFactory(idb.factory))
+    const tokens = new TokenStore(storage.secure)
+    const reopen = () => new TokenStore(createIndexedDBStorage(asFactory(idb.factory)).secure)
+
+    await tokens.saveTokens({ accessToken: 'access', refreshToken: 'refresh', expiresIn: 3600, tokenType: 'Bearer' })
+    expect(idb.transactions.mock.calls).toEqual([['kv', 'readwrite']])
+    const restored = reopen()
+    expect(await restored.getAccessToken()).toBe('access')
+    expect(await restored.getRefreshToken()).toBe('refresh')
+    expect(await restored.getTokenExpiresAt()).toBeInstanceOf(Date)
+
+    idb.transactions.mockClear()
+    await tokens.clearTokens()
+    expect(idb.transactions.mock.calls).toEqual([['kv', 'readwrite']])
+    expect(idb.dump()).toEqual({})
+    expect(await reopen().hasTokens()).toBe(false)
+  })
+
+  test('retries an aborted logout and keeps old credentials out of the active session if both attempts abort', async () => {
+    const idb = fakeIndexedDB()
+    const idbFactory = asFactory(idb.factory)
+    const tokens = new TokenStore(createIndexedDBStorage(idbFactory).secure)
+    const reopen = () => new TokenStore(createIndexedDBStorage(idbFactory).secure)
+    const session = { accessToken: 'access', refreshToken: 'refresh', expiresIn: 3600, tokenType: 'Bearer' }
+    await tokens.saveTokens(session)
+
+    idb.abortNextWrites(1)
+    await tokens.clearTokens()
+    expect(await reopen().hasTokens()).toBe(false)
+
+    await tokens.saveTokens(session)
+    idb.abortNextWrites(2)
+    await expect(tokens.clearTokens()).rejects.toMatchObject({ name: 'AbortError' })
+    expect(await tokens.getAccessToken()).toBeNull()
+    expect(await tokens.getRefreshToken()).toBeNull()
+    await tokens.clearTokens()
+    expect(await reopen().hasTokens()).toBe(false)
+  })
+
+  test('commits server and credentials together and rejects a pair bound to another server', async () => {
+    const idb = fakeIndexedDB()
+    const factory = asFactory(idb.factory)
+    const storage = createIndexedDBStorage(factory)
+    const a = 'http://server-a'
+    const b = 'http://server-b'
+    const tokenStore = new TokenStore(storage.secure, storage, () => a)
+    await tokenStore.replaceTokens({ accessToken: 'access-a', refreshToken: 'refresh-a' }, null, {
+      storage, prefs: [['server_url', a]], server: a,
+    })
+    idb.abortNextWrites(2)
+    await expect(tokenStore.replaceTokens({ accessToken: 'access-b', refreshToken: 'refresh-b' }, null, {
+      storage, prefs: [['server_url', b]], server: b,
+    })).rejects.toMatchObject({ name: 'AbortError' })
+
+    const reopened = createIndexedDBStorage(factory)
+    expect(await reopened.prefs.get('server_url')).toBe(a)
+    expect(await new TokenStore(reopened.secure, reopened, () => a).getAccessToken()).toBe('access-a')
+    expect(await new TokenStore(reopened.secure, reopened, () => b).hasTokens()).toBe(false)
+  })
+
+  test.each(['logout', 'expiry'])('the independent journal survives aborted IndexedDB writes on %s', async kind => {
+    const idb = fakeIndexedDB()
+    const factory = asFactory(idb.factory)
+    const flags = new Set<string>()
+    const reopen = () => Object.assign(createIndexedDBStorage(factory), {
+      signOutJournal: {
+        async read(key: string) { return flags.has(key) },
+        async write(key: string, signedOut: boolean) {
+          if (signedOut) flags.add(key)
+          else flags.delete(key)
+        },
+      },
+    })
+    const server = 'https://fixture.example'
+    const pair = { accessToken: 'access', refreshToken: 'refresh' }
+    const profile = 'saved-server'
+    const storage = reopen()
+    const tokens = new TokenStore(storage.secure, storage, () => server)
+    await tokens.replaceTokens(pair, null, { storage, prefs: [], server, profile })
+    idb.abortNextWrites(4)
+    if (kind === 'expiry') await markSessionExpired(storage, profile)
+    else await markSignedOut(storage, [SIGNED_OUT])
+    await expect(tokens.clearTokens()).rejects.toMatchObject({ name: 'AbortError' })
+    expect(await storage.secure.get('access_token')).toBe('access')
+
+    const clean = reopen()
+    const restored = new TokenStore(clean.secure, clean, () => server)
+    expect(await isSignedOut(clean)).toBe(kind === 'logout')
+    expect(await isOnlineSessionInvalid(clean, profile)).toBe(kind === 'expiry')
+    expect(await restored.hasTokens()).toBe(false)
+    await restored.replaceTokens(pair, null, { storage: clean, prefs: [], server, profile })
+    expect(flags.size).toBe(0)
+    expect(await new TokenStore(clean.secure, clean, () => server).hasTokens()).toBe(true)
+  })
+
+  test('a failed journal cleanup rejects sign-in without replacing the previous credentials', async () => {
+    const idb = fakeIndexedDB()
+    const factory = asFactory(idb.factory)
+    const storage = createIndexedDBStorage(factory)
+    const tokenStore = new TokenStore(storage.secure, storage)
+    const server = 'https://fixture.example'
+    await tokenStore.replaceTokens({ accessToken: 'old-access', refreshToken: 'old-refresh' }, null, { storage, prefs: [], server })
+    storage.signOutJournal = {
+      async read() { return true },
+      async write() { throw new Error('Journal unavailable') },
+    }
+
+    await expect(tokenStore.replaceTokens({ accessToken: 'new-access', refreshToken: 'new-refresh' }, null, {
+      storage, prefs: [], server,
+    })).rejects.toThrow('Journal unavailable')
+
+    const reopened = createIndexedDBStorage(factory)
+    expect(await reopened.prefs.get(SIGNED_OUT)).toBe('1')
+    expect(await reopened.secure.get('access_token')).toBe('old-access')
+    expect(await new TokenStore(reopened.secure, reopened).hasTokens()).toBe(false)
   })
 
   test('keys are filtered by namespace and returned unprefixed', async () => {

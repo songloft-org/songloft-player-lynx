@@ -299,7 +299,7 @@ export class HttpClient {
     // `receiveTimeoutMs` was read into a field and then never used — every request
     // could hang forever. Pass it to the transport so the promise always settles.
     const send = (h: Record<string, string>): Promise<TransportResponse> => {
-      options.assertCurrent?.()
+      ctx.assertCurrent?.()
       options.onSendAuthorization?.(h.Authorization)
       return this.transport({
         url,
@@ -314,7 +314,7 @@ export class HttpClient {
     let res = await send(ctx.headers)
 
     if (res.status === 401 && useInterceptor && this.interceptor!.onError) {
-      options.assertCurrent?.()
+      ctx.assertCurrent?.()
       const recovered = await this.interceptor!.onError(ctx, res, send)
       if (recovered) res = recovered
     }

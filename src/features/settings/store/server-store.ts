@@ -2,12 +2,14 @@ import { create } from 'zustand'
 
 import { appConfig } from '../../../core/config/app-config.js'
 import { getSongloftStorage } from '../../../core/storage/index.js'
+import { writeSecureValues } from '../../../core/storage/secure-values.js'
+import { isOnlineSessionInvalid } from '../../../core/storage/session-persistence.js'
+import type { SecureEntry } from '../../../core/storage/types.js'
 import { getQueryClient } from '../../../lib/query/index.js'
 import { duringAuthTransition } from '../../../store/app-session.js'
 import { useAppSessionStore } from '../../../store/index.js'
 import { ServerProfileList, type ServerProfile } from '../../../models/server-profile.js'
-import { normalizeServerUrl, PREF_SERVER_URL, PREF_LAST_USERNAME } from '../../auth/store/index.js'
-import { setCachedAccessToken } from '../../../core/network/token-cache.js'
+import { normalizeServerUrl, PREF_SERVER_URL, PREF_INSECURE_TLS, PREF_LAST_USERNAME, useAuthStore } from '../../auth/store/index.js'
 import { getSharedTokenStore } from '../../../core/network/api-client.js'
 import { applyInsecureTls } from '../../../native/native-platform.js'
 import { offlineIdentity } from '../../player/data/offline-identity.js'
@@ -19,6 +21,7 @@ const PREF_ACTIVE_PROFILE_ID = 'server_active_profile'
 
 function tokenAccessKey(id: string) { return `token_access_${id}` }
 function tokenRefreshKey(id: string) { return `token_refresh_${id}` }
+function tokenServerKey(id: string) { return `token_server_${id}` }
 /** Password for profile `id` lives in `secure` — never in prefs JSON. */
 function passwordKey(id: string) { return `password_${id}` }
 
@@ -79,9 +82,8 @@ export interface ServerStoreState {
   ) => Promise<void>
 }
 
-function persistProfiles(profiles: ServerProfile[], activeId: string | null) {
-  const storage = getSongloftStorage()
-  const raw = profiles.map((p) => ({
+function serializeProfiles(profiles: ServerProfile[]): string {
+  return JSON.stringify(profiles.map((p) => ({
     id: p.id,
     name: p.name,
     url: p.url,
@@ -89,8 +91,12 @@ function persistProfiles(profiles: ServerProfile[], activeId: string | null) {
     // username travels with the profile JSON; password lives in secure storage.
     ...(p.username != null && { username: p.username }),
     last_used: p.lastUsed,
-  }))
-  void storage.prefs.set(PREF_SERVER_PROFILES, JSON.stringify(raw)).catch(() => {})
+  })))
+}
+
+function persistProfiles(profiles: ServerProfile[], activeId: string | null) {
+  const storage = getSongloftStorage()
+  void storage.prefs.set(PREF_SERVER_PROFILES, serializeProfiles(profiles)).catch(() => {})
   if (activeId) {
     void storage.prefs.set(PREF_ACTIVE_PROFILE_ID, activeId).catch(() => {})
   }
@@ -233,9 +239,12 @@ export const useServerStore = create<ServerStoreState>((set, get) => ({
     persistProfiles(profiles, get().activeProfileId)
     // Clean up stored tokens AND password for this profile.
     const storage = getSongloftStorage()
-    void storage.secure.remove(tokenAccessKey(id)).catch(() => {})
-    void storage.secure.remove(tokenRefreshKey(id)).catch(() => {})
-    void storage.secure.remove(passwordKey(id)).catch(() => {})
+    void writeSecureValues(storage.secure, [
+      [tokenAccessKey(id), null],
+      [tokenRefreshKey(id), null],
+      [tokenServerKey(id), null],
+      [passwordKey(id), null],
+    ]).catch(() => {})
     void storage.prefs.remove(`server_session_username_${id}`).catch(() => {})
     void storage.prefs.remove(`device_cache_actor_v1:${id}`).catch(() => {})
   },
@@ -244,88 +253,65 @@ export const useServerStore = create<ServerStoreState>((set, get) => ({
     const { profiles, activeProfileId } = get()
     const target = profiles.find((p) => p.id === id)
     if (!target) return { hasToken: false }
-    offlineIdentity.clearMemory()
-    usePlayerStore.getState().reset()
-    await clearSavedPlaybackState()
-
     const storage = getSongloftStorage()
+    const tokens = getSharedTokenStore()
 
-    // Save current tokens under the outgoing profile
+    const secure: SecureEntry[] = []
+    const prefs: SecureEntry[] = []
+    let archivedProfile: string | undefined
     if (activeProfileId) {
-      try {
-        const [access, refresh] = await Promise.all([
-          storage.secure.get('access_token').catch(() => null),
-          storage.secure.get('refresh_token').catch(() => null),
-        ])
-        if (access) await storage.secure.set(tokenAccessKey(activeProfileId), access).catch(() => {})
-        else await storage.secure.remove(tokenAccessKey(activeProfileId)).catch(() => {})
-        if (refresh) await storage.secure.set(tokenRefreshKey(activeProfileId), refresh).catch(() => {})
-        else await storage.secure.remove(tokenRefreshKey(activeProfileId)).catch(() => {})
-        // Bind the authenticated actor to the saved token, independently of editable login-prefill fields.
-        const owner = useAppSessionStore.getState().username
-        const ownerKey = `server_session_username_${activeProfileId}`
-        if (access && owner) await storage.prefs.set(ownerKey, owner)
-        else await storage.prefs.remove(ownerKey)
-      } catch { /* best-effort */ }
+      const [access, refresh] = await Promise.all([tokens.getAccessToken(), tokens.getRefreshToken()])
+      const complete = Boolean(access && refresh)
+      secure.push(
+        [tokenAccessKey(activeProfileId), complete ? access : null],
+        [tokenRefreshKey(activeProfileId), complete ? refresh : null],
+        [tokenServerKey(activeProfileId), complete ? `${appConfig.resolvedBaseUrl}${appConfig.basePath}` : null],
+      )
+      prefs.push([`server_session_username_${activeProfileId}`, complete ? useAppSessionStore.getState().username : null])
+      if (complete) archivedProfile = activeProfileId
     }
 
-    // Load tokens for the target profile
-    let hasToken = false
-    let username: string | null = null
-    try {
-      const [access, refresh] = await Promise.all([
-        storage.secure.get(tokenAccessKey(id)).catch(() => null),
-        storage.secure.get(tokenRefreshKey(id)).catch(() => null),
-      ])
-      if (access) {
-        await storage.secure.set('access_token', access)
-        setCachedAccessToken(access)
-        hasToken = true
-        username = await storage.prefs.get(`server_session_username_${id}`).catch(() => null)
-      } else {
-        await storage.secure.remove('access_token').catch(() => {})
-        setCachedAccessToken(null)
-      }
-      if (refresh) {
-        await storage.secure.set('refresh_token', refresh)
-      } else {
-        await storage.secure.remove('refresh_token').catch(() => {})
-      }
-    } catch { /* best-effort */ }
-
-    // The writes above went straight to storage, behind the back of the
-    // TokenStore's in-memory cache — and that cache short-circuits reads and
-    // never re-reads storage. Without this the app would keep sending the previous
-    // profile's access token to the new server: 401 → refresh with the old refresh
-    // token → fail → logout, wiping the tokens this profile legitimately had.
-    getSharedTokenStore().invalidateCache()
+    const server = `${target.url}${appConfig.basePath}`
+    const keys = [tokenAccessKey(id), tokenRefreshKey(id), tokenServerKey(id)]
+    const [access, refresh, savedServer] = await isOnlineSessionInvalid(storage, id)
+      ? [null, null, null]
+      : await (storage.secure.readMany?.(keys) ?? Promise.all(keys.map(key => storage.secure.get(key))))
+    const pair = access && refresh && (savedServer === null || savedServer === server)
+      ? { accessToken: access, refreshToken: refresh }
+      : null
+    const username = pair ? await storage.prefs.get(`server_session_username_${id}`).catch(() => null) : null
+    const updated = profiles.map((p) => p.id === id ? { ...p, lastUsed: Date.now() } : p)
+    prefs.push(
+      [PREF_LAST_USERNAME, username],
+      [PREF_SERVER_URL, target.url],
+      [PREF_INSECURE_TLS, String(target.insecureTls)],
+      [PREF_ACTIVE_PROFILE_ID, id],
+      [PREF_SERVER_PROFILES, serializeProfiles(updated)],
+    )
+    await clearSavedPlaybackState(storage, removals => tokens.replaceTokens(pair, null, {
+      storage, prefs: [...prefs, ...removals], secure, server, profile: archivedProfile,
+    }))
 
     // Update app config
     appConfig.baseUrl = target.url
     appConfig.resolvedBaseUrl = target.url
     appConfig.insecureTls = target.insecureTls
+    offlineIdentity.clearMemory()
+    usePlayerStore.getState().reset()
     // Profiles carry their own TLS setting, so switching has to re-push it:
     // going from a self-signed profile to a public one must re-tighten trust,
     // and the reverse must relax it — neither happens by writing `appConfig`.
     applyInsecureTls(target.insecureTls)
     useAppSessionStore.getState().setBaseUrl(target.url)
-    useAppSessionStore.getState().setUsername(hasToken ? username : null)
-    if (hasToken && username) void storage.prefs.set(PREF_LAST_USERNAME, username).catch(() => {})
-    else void storage.prefs.remove(PREF_LAST_USERNAME).catch(() => {})
-    void storage.prefs.set(PREF_SERVER_URL, target.url).catch(() => {})
-
-    // Update profile last_used + active
-    const updated = profiles.map((p) =>
-      p.id === id ? { ...p, lastUsed: Date.now() } : p,
-    )
+    useAppSessionStore.getState().setUsername(username)
     set({ profiles: updated, activeProfileId: id })
-    persistProfiles(updated, id)
-    await offlineIdentity.activate({ profile: id, server: `${target.url}${appConfig.basePath}` }, hasToken ? username : null)
+    await offlineIdentity.activate({ profile: id, server: `${target.url}${appConfig.basePath}` }, username)
+    await useAuthStore.getState().checkAuth()
 
     // Clear stale data from previous server
     try { getQueryClient().clear() } catch { /* */ }
 
-    return { hasToken }
+    return { hasToken: pair !== null }
   }),
 
   async probeProfile(url: string) {

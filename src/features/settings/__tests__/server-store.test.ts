@@ -15,8 +15,20 @@ const storageMock = {
   paths: { appData: vi.fn(), cache: vi.fn(), documents: vi.fn() },
 }
 
+const writeBatch = vi.fn(async (
+  secure: ReadonlyArray<readonly [string, string | null]>,
+  prefs: ReadonlyArray<readonly [string, string | null]>,
+) => {
+  for (const [namespace, entries] of [[storageMock.secure, secure], [storageMock.prefs, prefs]] as const) {
+    for (const [key, value] of entries) {
+      if (value === null) await namespace.remove(key)
+      else await namespace.set(key, value)
+    }
+  }
+})
+
 vi.mock('../../../core/storage/index.js', () => ({
-  getSongloftStorage: () => storageMock,
+  getSongloftStorage: () => ({ ...storageMock, writeBatch }),
 }))
 
 vi.mock('../../../core/network/token-cache.js', () => ({
@@ -28,6 +40,7 @@ vi.mock('../../../lib/query/index.js', () => ({
 }))
 
 const session = vi.hoisted(() => ({ username: 'outgoing-user' as string | null, setBaseUrl: vi.fn(), setUsername: vi.fn() }))
+const checkAuth = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock('../../../store/index.js', () => ({
   useAppSessionStore: { getState: () => session },
 }))
@@ -38,7 +51,7 @@ vi.mock('../../../core/config/app-config.js', async () => {
   )
   return {
     ...actual,
-    appConfig: { baseUrl: '', resolvedBaseUrl: '', insecureTls: false },
+    appConfig: { baseUrl: '', resolvedBaseUrl: '', basePath: '', insecureTls: false },
   }
 })
 
@@ -52,6 +65,8 @@ vi.mock('../../auth/store/index.js', () => ({
   },
   PREF_SERVER_URL: 'server_url',
   PREF_LAST_USERNAME: 'last_username',
+  PREF_INSECURE_TLS: 'insecure_tls',
+  useAuthStore: { getState: () => ({ checkAuth }) },
 }))
 
 vi.mock('../../../native/native-platform.js', () => ({
@@ -111,7 +126,7 @@ describe('switchTo', () => {
   test('cache identity follows the token owner instead of editable profile credentials', async () => {
     const target = await useServerStore.getState().addProfile({ name: 'Target', url: 'http://target', username: 'edited-prefill' })
     useServerStore.setState({ activeProfileId: 'outgoing' })
-    storageMock.secure.get.mockImplementation(async key => key === 'access_token' || key === `token_access_${target.id}` ? 'token' : null)
+    storageMock.secure.get.mockImplementation(async key => /^(token_access_|token_refresh_|access_token|refresh_token)/.test(key) ? 'token' : null)
     storageMock.prefs.get.mockImplementation(async key => key === `server_session_username_${target.id}` ? 'authenticated-user' : null)
     await useServerStore.getState().switchTo(target.id)
     expect(storageMock.prefs.set).toHaveBeenCalledWith('server_session_username_outgoing', 'outgoing-user')
@@ -154,9 +169,7 @@ describe('switchTo', () => {
    * token → 401 → refresh with the old refresh token → fail → logout, which also
    * wiped the tokens the new profile legitimately had.
    *
-   * After P2-1, the process has a single shared `TokenStore`. `switchTo` calls
-   * `getSharedTokenStore().invalidateCache()` on it — assert the shared store
-   * (not a standalone one) sees the new token.
+   * `switchTo` installs the pair through the shared TokenStore.
    */
   test('a live TokenStore sees the target profile token, not the cached one', async () => {
     const p1 = await useServerStore.getState().addProfile({ name: 'S1', url: 'http://s1' })
@@ -209,6 +222,40 @@ describe('switchTo', () => {
     expect(result.hasToken).toBe(false)
     expect(session.setUsername).toHaveBeenLastCalledWith(null)
     expect(storageMock.prefs.remove).toHaveBeenCalledWith('last_username')
+  })
+
+  test('clears the active pair and checks auth when the target has only an access token', async () => {
+    const target = await useServerStore.getState().addProfile({ name: 'Target', url: 'http://target' })
+    storageMock.secure.get.mockImplementation(async key => key === `token_access_${target.id}` ? 'partial' : null)
+
+    expect(await useServerStore.getState().switchTo(target.id)).toEqual({ hasToken: false })
+    expect(storageMock.secure.remove).toHaveBeenCalledWith('access_token')
+    expect(storageMock.secure.remove).toHaveBeenCalledWith('refresh_token')
+    expect(storageMock.secure.remove).toHaveBeenCalledWith('token_expires_at')
+    expect(storageMock.secure.set).not.toHaveBeenCalledWith('access_token', 'partial')
+    expect(checkAuth).toHaveBeenCalledOnce()
+  })
+
+  test('commits target address, profile and the active pair in one batch', async () => {
+    const target = await useServerStore.getState().addProfile({ name: 'Target', url: 'http://target' })
+    storageMock.secure.get.mockImplementation(async key => {
+      if (key === `token_access_${target.id}`) return 'target-access'
+      if (key === `token_refresh_${target.id}`) return 'target-refresh'
+      return null
+    })
+    writeBatch.mockRejectedValueOnce(new Error('Storage aborted'))
+    await expect(useServerStore.getState().switchTo(target.id)).rejects.toThrow('Storage aborted')
+    expect(session.setBaseUrl).not.toHaveBeenCalled()
+    expect(checkAuth).not.toHaveBeenCalled()
+
+    await expect(useServerStore.getState().switchTo(target.id)).resolves.toEqual({ hasToken: true })
+    expect(writeBatch).toHaveBeenLastCalledWith(
+      expect.arrayContaining([['access_token', 'target-access'], ['refresh_token', 'target-refresh']]),
+      expect.arrayContaining([
+        ['server_url', target.url], ['server_active_profile', target.id],
+        ['playback_queue', null], ['device_cache_playback_queue_v1', null], ['playback_position', null],
+      ]),
+    )
   })
 
   // Regression: the switch wrote `appConfig.insecureTls` from the target profile

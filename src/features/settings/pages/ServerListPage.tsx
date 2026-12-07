@@ -4,6 +4,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import { Icon, ICON_COLORS } from '../../../shared/ui/Icon.js'
+import { toast } from '../../../shared/ui/toast-store.js'
 import { SettingsRow } from '../widgets/SettingsRow.js'
 import { SettingsSection } from '../widgets/SettingsSection.js'
 import { SubPageShell } from '../widgets/SubPageShell.js'
@@ -54,11 +55,11 @@ export function ServerListPage({ onOpenServerForm }: ServerListPageProps = {}) {
 
   const onTapProfile = async (id: string) => {
     if (id === activeProfileId) return
-    const { hasToken } = await useServerStore.getState().switchTo(id)
-    if (hasToken) {
-      void navigate({ to: '/' })
-    } else {
-      void navigate({ to: '/login' })
+    try {
+      const { hasToken } = await useServerStore.getState().switchTo(id)
+      void navigate({ to: hasToken ? '/' : '/login' })
+    } catch {
+      toast.error(t('servers.switchFailed'))
     }
   }
 

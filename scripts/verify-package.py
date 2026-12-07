@@ -47,6 +47,9 @@ def verify_web(package, metadata, embedded):
                 continue
             name = ref.split("?")[0].split("#")[0].lstrip("/").removeprefix("./")
             assert name in files, f"Missing HTML asset: {name}"
+        realm_path = "web-core/static/js/mts-realm.html"
+        assert b'<meta name="songloft-mts-realm">' in files.get(realm_path, b""), \
+            f"Missing or invalid Lynx realm asset: {realm_path}"
         packaged = json.loads(files["version.json"])
         assert packaged == metadata, "Web metadata mismatch"
 

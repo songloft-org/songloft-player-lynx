@@ -1,5 +1,9 @@
 # Handoff (2026-10-14)
 
+## 2026-12-07 · #614 FN App Web startup and sign-in session
+
+The reporter verified the same-origin iframe and atomic credential writes in FN App 1.38.4 on iOS 15.4. The Lynx working tree serializes session transitions. Tests cover partial credentials blocking online queue restore, verified offline cache ownership surviving expiry and restart, and loading the destination theme when switching between signed-in profiles. The current build still needs verification on the original device. [Verification](../../project/progress.md#issue-614-session-restore-checks)
+
 ## 2026-12-06 · #619 Artist and album links
 
 The full player and library song rows link to existing artist and album pages. Docker Chrome verified duet selection, back navigation, and continued playback. Native device verification remains pending. [Verification](../../project/progress.md#issue-619-song-metadata-links)

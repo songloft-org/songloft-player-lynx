@@ -90,7 +90,18 @@
 ### 用实际文档确认 Web 主线程 iframe 已就绪
 
 - [songloft-org/songloft#614](https://github.com/songloft-org/songloft/issues/614) 的真机报告停在 `mts-not-ready`。Docker Chrome 121 在 HTTPS 下使用脚本哈希策略，拦截了 Lynx `ff1cc86f` 的 iframe 内联握手脚本，复现同一阶段，应用 bundle 未收到请求。原 iPhone 的触发条件待确认。
-- 监听 iframe 的 `load`，并读取预期文档的标记后再启动 bundle。拦截或空白文档也可能触发 `load`，所以用不含标记的文档核对诊断和 bundle 请求。Seen 1× (2026-12-04)。[验证记录](docs/project/progress.md#issue-614-web-mts)
+- 报告者在同一台 iOS 15.4 iPhone 上验证 Safari 可启动，飞牛 App 1.38.4 仍停在 `mts-not-ready`。同源静态文档方案在飞牛 App 原入口打开了登录页。引擎从自身资源目录加载 realm，限时读取标记和文档结构，超时结束本次启动。验证时分别抑制 iframe 的 `load` 回调和返回无标记文档，并核对 bundle 请求。Seen 1× (2026-12-04)。 [后续验证](docs/project/progress.md#issue-614-web-mts-follow-up)
+- 同次复审用 Chrome 对照发现，`frame-src 'none'` 允许原来的 `srcdoc`，却拦截静态 realm 导航。静态文档未就绪时尝试原来的文档方式，保留同一启动时限并移除未采用的 iframe。在成品归档校验中明确检查运行时加载的 realm 文件及其标记。 [复审验证](docs/project/progress.md#issue-614-review-follow-up)
+
+### Web 会话凭证在一个 IndexedDB 事务中更新
+
+- `#614` 后续报告的 401 缺少认证头，且服务端没收到刷新请求。旧版把三个凭证键写到三个事务，仅存 access token 的会话仍能通过启动检查。定向回归重现了三次写事务和不完整会话放行。
+- IndexedDB 用单事务保存或移除 access token、refresh token 和有效期。启动进入首页前要求两枚令牌都存在，兼容现有键。报告者复测其定制构建时，多次冷启动未再遇到会话失效提示。Seen 1× (2026-12-07)。 [报告](https://github.com/songloft-org/songloft/issues/614#issuecomment-7468384477)
+- 同次复审模拟 IndexedDB 事务中止。凭证批次遇到 `AbortError` 时排队重试一次，重复失败须传到会话层。当前客户端保持已退出并继续尝试服务端注销。服务器切换与冷启动按完整令牌对判定，切换时原子恢复或清除活跃凭证。 [复审验证](docs/project/progress.md#issue-614-review-follow-up)
+- 再次复审发现，单批写两枚令牌仍可能在地址保存前中断。Web 应在同一事务提交地址、档案和凭证，并在读取时核对凭证归属。服务端刷新成功后立即启用新令牌，单独重试落盘。离线注销先写不含凭证的退出标记，安全上下文用独立的 Cache Storage 备份。 [后续验收](docs/project/progress.md#issue-614-session-durability)
+- 同次故障的收尾验收覆盖登录、注销、过期和切换互相交错。它们共用会话队列，远端注销使用同一会话中取得的地址、路径和凭证。冷启动恢复在线会话和离线身份都要检查退出状态。退出标记不可读时保留退出状态，重新登录后才允许恢复。 [收尾验收](docs/project/progress.md#issue-614-final-session-checks)
+- 同次复审补验会话边界。登录后等会话切换结束再获取主题和偏好，切换服务器前等已发出的刷新落定，切换事务一并清除旧播放队列。重新登录必须核对旧退出标记已清除，过期处理先清除令牌再发布状态，并保留离线身份。 [边界验证](docs/project/progress.md#issue-614-transition-edge-checks)
+- 冷启动恢复在线队列也要校验完整令牌对。过期标记阻止恢复在线会话，保留已验证的离线身份。主题包在切换完成后加载，响应落地前校验会话仍然有效。 [恢复验证](docs/project/progress.md#issue-614-session-restore-checks)
 
 ### 刷新令牌的临时故障应保留会话
 

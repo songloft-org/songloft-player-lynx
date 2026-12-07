@@ -7,7 +7,9 @@ import { createPublicClient } from '../../../core/network/api-client.js'
 import { getSharedTokenStore, setSharedOnTokenExpired } from '../../../core/network/api-client.js'
 import type { TokenStore } from '../../../core/network/token-store.js'
 import { getSongloftStorage } from '../../../core/storage/index.js'
-import type { SongloftStorage } from '../../../core/storage/types.js'
+import { writeSecureValues } from '../../../core/storage/secure-values.js'
+import { markSessionExpired, markSignedOut, profileSignOutKey, SIGNED_OUT } from '../../../core/storage/session-persistence.js'
+import type { SecureEntry, SongloftStorage } from '../../../core/storage/types.js'
 // Static, NOT `await import()`: a dynamic import becomes a separate lazy bundle
 // that never ships in the app assets, so on a device the cache never got cleared
 // on sign-out. `lib/query` only pulls in query-core + safe-timers, so importing
@@ -76,7 +78,7 @@ export interface AuthStoreDeps {
   storage: SongloftStorage
   tokenStore: TokenStore
   /** Build a public (no-interceptor) client pointed at `baseUrl`. */
-  createLoginClient: (baseUrl: string) => HttpClient
+  createLoginClient: (baseUrl: string, basePath?: string) => HttpClient
   offlineIdentity?: OfflineIdentityStore
 }
 
@@ -86,8 +88,8 @@ export function defaultAuthStoreDeps(): AuthStoreDeps {
     storage,
     tokenStore: getSharedTokenStore(),
     offlineIdentity,
-    createLoginClient: (baseUrl) =>
-      createPublicClient({ getBaseUrl: () => baseUrl }),
+    createLoginClient: (baseUrl, basePath = appConfig.basePath) =>
+      createPublicClient({ getBaseUrl: () => baseUrl, getBasePath: () => basePath }),
   }
 }
 
@@ -117,18 +119,6 @@ function messageOf(e: unknown): string {
 }
 
 /** Best-effort pref write; native storage stub rejects until the JSB lands. */
-async function tryPref(
-  storage: SongloftStorage,
-  key: string,
-  value: string,
-): Promise<void> {
-  try {
-    await storage.prefs.set(key, value)
-  } catch {
-    // ignore — persistence is best-effort; in-memory config still updated.
-  }
-}
-
 async function tryReadPref(
   storage: SongloftStorage,
   key: string,
@@ -149,13 +139,14 @@ export function createAuthStore(deps: AuthStoreDeps = defaultAuthStoreDeps()) {
   const { storage, tokenStore, createLoginClient } = deps
   const identity = deps.offlineIdentity ?? new OfflineIdentityStore(storage)
   const sessionAddress = () => readOfflineAddress(storage, `${appConfig.baseUrl}${appConfig.basePath}`)
+  const clearedProfileEntries = (profile: string): SecureEntry[] =>
+    [[`token_access_${profile}`, null], [`token_refresh_${profile}`, null], [`token_server_${profile}`, null]]
   const clearProfileSession = async (profile: string | null) => {
     if (!profile) return
     await Promise.all([
-      storage.secure.remove(`token_access_${profile}`),
-      storage.secure.remove(`token_refresh_${profile}`),
-      storage.prefs.remove(`server_session_username_${profile}`),
-    ].map(request => request.catch(() => {})))
+      writeSecureValues(storage.secure, clearedProfileEntries(profile)),
+      storage.prefs.remove(`server_session_username_${profile}`).catch(() => {}),
+    ])
   }
 
   return create<AuthState>((set, get) => ({
@@ -200,33 +191,37 @@ export function createAuthStore(deps: AuthStoreDeps = defaultAuthStoreDeps()) {
     login: ({ username, password, apiBaseUrl, insecureTls, bundle = false }) => duringAuthTransition(async () => {
       const previousUsername = useAppSessionStore.getState().username
       const previousServer = appConfig.baseUrl
+      const previousInsecureTls = appConfig.insecureTls
+      const address = !appConfig.isEmbedded && apiBaseUrl?.trim() ? normalizeServerUrl(apiBaseUrl) : null
       set({ isLoading: true, error: undefined })
       try {
-        // standalone: record + normalize the entered server URL. On Lynx the
-        // identity base and the resolved base are collapsed (no 302 resolution).
-        if (!appConfig.isEmbedded && apiBaseUrl && apiBaseUrl.length > 0) {
-          const normalized = normalizeServerUrl(apiBaseUrl)
-          appConfig.baseUrl = normalized
-          appConfig.resolvedBaseUrl = normalized
-          if (!bundle) await tryPref(storage, PREF_SERVER_URL, normalized)
-          useAppSessionStore.getState().setBaseUrl(normalized)
-        }
-        if (insecureTls != null) {
-          appConfig.insecureTls = insecureTls
-          if (!bundle) await tryPref(storage, PREF_INSECURE_TLS, String(insecureTls))
-          applyInsecureTls(insecureTls)
-        }
+        if (insecureTls != null) applyInsecureTls(insecureTls)
 
-        const client = createLoginClient(appConfig.resolvedBaseUrl)
+        const client = createLoginClient(address ?? appConfig.resolvedBaseUrl)
         const tokens = await new AuthApi(client).login({ username, password })
-
-        // Persist tokens to secure storage (also feeds the in-memory + sync
-        // token cache via TokenStore.saveTokens).
-        await tokenStore.saveTokens(tokens)
+        const prefs: SecureEntry[] = []
+        if (!bundle) {
+          if (address) prefs.push([PREF_SERVER_URL, address])
+          if (insecureTls != null) prefs.push([PREF_INSECURE_TLS, String(insecureTls)])
+          prefs.push([PREF_LAST_USERNAME, username])
+        }
+        const server = `${address ?? appConfig.resolvedBaseUrl}${appConfig.basePath}`
+        const { profile } = await readOfflineAddress(storage, server)
+        if (profile) {
+          prefs.push([`server_session_username_${profile}`, null])
+        }
+        await tokenStore.saveTokens(tokens, {
+          storage, prefs, server, profile, secure: profile ? clearedProfileEntries(profile) : undefined,
+        })
+        if (address) {
+          appConfig.baseUrl = address
+          appConfig.resolvedBaseUrl = address
+          useAppSessionStore.getState().setBaseUrl(address)
+        }
+        if (insecureTls != null) appConfig.insecureTls = insecureTls
         // Mode changes clear playback before connecting. A local auto-login can
         // also be a restart of the same library on a newly allocated port.
         if (!bundle) {
-          await tryPref(storage, PREF_LAST_USERNAME, username)
           try {
             await storage.secure.set(SECURE_LAST_PASSWORD, password)
           } catch {
@@ -242,6 +237,7 @@ export function createAuthStore(deps: AuthStoreDeps = defaultAuthStoreDeps()) {
 
         set({ status: 'authenticated', isLoading: false, error: undefined })
       } catch (e) {
+        if (insecureTls != null) applyInsecureTls(appConfig.insecureTls === insecureTls ? insecureTls : previousInsecureTls)
         set({
           status: 'unauthenticated',
           isLoading: false,
@@ -250,59 +246,64 @@ export function createAuthStore(deps: AuthStoreDeps = defaultAuthStoreDeps()) {
       }
     }),
 
-    logout: (options) => duringAuthTransition(async () => {
-      const address = await sessionAddress()
-      // Revoke offline visibility before asynchronous token/server work. Files stay on device.
-      const revoke = identity.revoke(address)
-      // Capture the token before clearing, for the server-side revoke below.
-      let accessToken: string | null = null
-      try {
-        accessToken = await tokenStore.getAccessToken()
-      } catch {
-        accessToken = null
-      }
+    logout: async (options) => {
+      const session = await duringAuthTransition(async () => {
+        const baseUrl = appConfig.resolvedBaseUrl
+        const basePath = appConfig.basePath
+        const address = await sessionAddress()
+        const accessToken = await tokenStore.getAccessToken().catch(() => null)
+        // Persist the sign-out decision independently of the credential and offline-owner deletions.
+        const offlineRevoke = identity.revoke(address)
+        let clearError: string | undefined
+        try {
+          await markSignedOut(storage, address.profile ? [SIGNED_OUT, profileSignOutKey(address.profile)] : [SIGNED_OUT])
+        } catch (error) {
+          clearError = messageOf(error)
+        }
+        try {
+          await tokenStore.clearTokens()
+        } catch (error) {
+          clearError = messageOf(error)
+        }
+        try { usePlayerStore.getState().reset() } catch { /* Early startup. */ }
+        useAppSessionStore.getState().setUsername(null)
+        set({ status: 'unauthenticated', isLoading: false, error: clearError })
+        await Promise.all([
+          offlineRevoke,
+          clearProfileSession(address.profile).catch(error => set({ error: messageOf(error) })),
+          clearSavedPlaybackState(storage),
+        ])
+        try { getQueryClient().clear() } catch { /* Early startup. */ }
+        return { baseUrl, basePath, accessToken }
+      })
 
-      // Clear local state FIRST so sign-out is immediate and offline-safe.
+      // The next transition need not wait for the server. Both address and credentials belong to the old session.
+      if (options?.revokeServer === false || !session.accessToken) return
       try {
-        await tokenStore.clearTokens()
+        await new AuthApi(createLoginClient(session.baseUrl, session.basePath)).logout(session.accessToken)
       } catch {
-        // ignore — even if persistence clear fails, we still sign out locally.
+        // Local sign-out is complete even if the server is unreachable.
       }
-      // Stop playback and clear the player: the queue belongs to the
-      // signed-out account, and an untouched player would keep streaming the
-      // next track with the just-revoked token (auto-advance runs outside any
-      // route guard). The reset also tears down the sleep timer and the
-      // play-retry timer.
-      try {
-        usePlayerStore.getState().reset()
-      } catch {
-        // player store not initialized yet (early startup) — nothing to stop
-      }
-      useAppSessionStore.getState().setUsername(null)
-      set({ status: 'unauthenticated', isLoading: false, error: undefined })
-      await Promise.all([revoke, clearProfileSession(address.profile), clearSavedPlaybackState(storage)])
-
-      try {
-        getQueryClient().clear()
-      } catch {
-        // query client may not be initialized yet
-      }
-
-      // Best-effort server revoke; failure never blocks the local sign-out.
-      if (options?.revokeServer === false) return
-      try {
-        const client = createLoginClient(appConfig.resolvedBaseUrl)
-        await new AuthApi(client).logout(accessToken ?? undefined)
-      } catch {
-        // ignore
-      }
-    }),
+    },
 
     expireSession: () => duringAuthTransition(async () => {
       const address = await sessionAddress()
       identity.invalidatePending()
+      // Keep the offline owner, but settle the online cleanup before showing sign-in.
+      let clearError: string | undefined
+      try {
+        await markSessionExpired(storage, address.profile)
+      } catch (error) {
+        clearError = messageOf(error)
+      }
+      try {
+        await tokenStore.clearTokens()
+      } catch (error) {
+        clearError ??= messageOf(error)
+      }
+      await clearProfileSession(address.profile).catch(error => { clearError ??= messageOf(error) })
       useAppSessionStore.getState().setUsername(null)
-      set({ status: 'unauthenticated', isLoading: false, error: undefined })
+      set({ status: 'unauthenticated', isLoading: false, error: clearError })
       // Expired credentials cannot be restored by switching away and back.
       try {
         const player = usePlayerStore.getState()
@@ -312,7 +313,6 @@ export function createAuthStore(deps: AuthStoreDeps = defaultAuthStoreDeps()) {
           await clearSavedPlaybackState(storage)
         }
       } catch { /* Early startup. */ }
-      await Promise.all([tokenStore.clearTokens(), clearProfileSession(address.profile)].map(request => request.catch(() => {})))
       try { getQueryClient().clear() } catch { /* Early startup. */ }
     }),
 
@@ -330,6 +330,7 @@ setSharedOnTokenExpired(() => {
   // The interceptor fires this only on a real 401 refresh failure — tell the
   // user why they were bounced instead of silently clearing the queue and
   // dropping them on the login page.
+  const expiry = useAuthStore.getState().expireSession()
   toast.show('登录状态已失效，请重新登录')
-  return useAuthStore.getState().expireSession()
+  return expiry
 })

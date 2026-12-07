@@ -116,12 +116,14 @@ mode = 'embedded' if defect == 'mode' else 'standalone'
 asset = './engine.js' if defect in ('relative', 'relative-asset') else 'engine.js'
 files = {'index.html': ('<script src="' + asset + '"></script><lynx-view global-props=\'{"deployMode":"' + mode + '"}\'></lynx-view>').encode(), 'main.lynx.bundle': b'production', 'version.json': json.dumps(metadata).encode()}
 if defect not in ('asset', 'relative-asset'): files['engine.js'] = b'engine'
+if defect != 'realm-missing':
+    files['web-core/static/js/mts-realm.html'] = b'wrong document' if defect == 'realm-invalid' else b'<meta name="songloft-mts-realm">'
 if defect == 'unsafe': files['../escape'] = b'unsafe'
 with tarfile.open(root / 'package.tar.gz', 'w:gz') as archive:
     for name, data in files.items():
         info = tarfile.TarInfo(name); info.size = len(data); archive.addfile(info, io.BytesIO(data))
 `
-  for (const defect of ['none', 'relative', 'relative-asset', 'asset', 'mode', 'metadata', 'unsafe']) {
+  for (const defect of ['none', 'relative', 'relative-asset', 'asset', 'realm-missing', 'realm-invalid', 'mode', 'metadata', 'unsafe']) {
     execFileSync('python3', ['-c', createTar, dir, defect])
     const result = spawnSync(
       'python3',
@@ -511,9 +513,11 @@ test('actual embedded Web output retains the bundle and engine after clearing st
   writeFileSync(join(directory, 'stale-file'), 'old')
   run()
   assert.ok(readFileSync(join(directory, 'main.lynx.bundle')).length > 0)
-  assert.ok(
-    readFileSync(join(directory, 'web-core/static/js/client.js')).length > 0,
-  )
+  const coreEntry = join(directory, 'web-core/static/js/client.js')
+  const engine = readFileSync(coreEntry, 'utf8')
+  const realmPath = /frame\.src = new URL\('([^']+)', import\.meta\.url\)\.href/.exec(engine)?.[1]
+  assert.equal(realmPath, './mts-realm.html')
+  assert.match(readFileSync(resolve(dirname(coreEntry), realmPath), 'utf8'), /<meta name="songloft-mts-realm">/)
   // The background runtime must parse before Safari 16.4. The app bundle can
   // download and decode successfully while this separate chunk fails to load.
   const backgroundCore = readFileSync(

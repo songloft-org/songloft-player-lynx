@@ -57,7 +57,7 @@ export function initializePreferenceSync(): () => void {
   const currentScope = () => {
     const auth = useAuthStore.getState()
     const session = useAppSessionStore.getState()
-    return auth.status === 'authenticated' && !auth.isLoading && session.username
+    return auth.status === 'authenticated' && !auth.isLoading && session.pendingAuthTransitions === 0 && session.username
       ? JSON.stringify([
           session.baseUrl,
           appConfig.resolvedBaseUrl,

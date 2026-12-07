@@ -483,6 +483,98 @@ The standalone and embedded Web builds ran over HTTPS with the reported FN App u
 
 验证基线 / verification baseline `ff1cc86f1bd965cafb067efad24d085cbb7b619b` (Lynx), `d0165cdae4ba77c83e59b6834e69af1f281e1fb8` (Songloft), Linux x86_64, Node 22.17.1. Source and test diff SHA-256 `ecc05e1e7549fbda87c73c9367eb9cce7c5859ae0aa07da25d9cb780091dcbfc`. `tsc -b`, dual Lynx/Web build, `build:web`, 4,049 Vitest tests, and 95 release checks passed. The new diagnostics assertion failed on the baseline host and passed on the candidate. The browser fixture served the production static assets with an embedded base path. Not run on iOS 15.4, on Linux WPE WebKit 15.4 (browser download failed), or against the reporter's server.
 
+<a id="issue-614-web-mts-follow-up"></a>
+
+## 2026-12-07 · #614 飞牛 Web 启动与会话 / FN App Web startup and session
+
+报告者在同一台 iOS 15.4 iPhone 上对照了飞牛 App 1.38.4 和 Safari。旧版的飞牛启动日志没有 iframe 就绪或文档不可用标记。在飞牛原入口使用同源文档和 IndexedDB 原子写入的定制构建，已打开登录页或首页，多次冷启动未再出现会话失效提示。飞牛拦截 `about:srcdoc` 导航仍是依据日志作出的推断。 [报告者的复测](https://github.com/songloft-org/songloft/issues/614#issuecomment-7468384477)
+
+The reporter compared FN App 1.38.4 and Safari on the same iOS 15.4 iPhone. The old FN App startup log recorded neither frame readiness nor an unavailable document. Their custom build with a same-origin document and atomic IndexedDB writes reached sign-in or home at the original FN App entry, with no further session-expiry message over multiple cold starts. Blocking `about:srcdoc` navigation remains an inference from the logs. [Reporter follow-up](https://github.com/songloft-org/songloft/issues/614#issuecomment-7468384477)
+
+Docker Chrome 121 在 HTTPS 下屏蔽 iframe 的 `load` 回调。旧版停在 `mts-not-ready`，新版独立产物和 Go 内嵌产物（`/songloft/settings/category/2`）都获取了 bundle 并显示登录页。返回无标记文档时，新版移除失败的 iframe，显示 `mts-frame-unavailable`，服务端未收到 bundle 请求。Go 的 Web 入口和插件运行时资源路径都以 HTML 返回 realm 文件。认证回归在旧版分别捕获三次写事务与仅有 access token 仍通过启动检查，新版均通过。
+
+Docker Chrome 121 suppressed iframe `load` callbacks over HTTPS. The old version stopped at `mts-not-ready`. Both the standalone and the Go-embedded build at `/songloft/settings/category/2` fetched the bundle and displayed sign-in. With an unmarked document, the new build removed the failed iframe and displayed `mts-frame-unavailable`. The server saw no app bundle request. Go served the realm as HTML through both the Web and plugin runtime asset routes. The auth regressions caught three write transactions and an access-only session passing startup on the old version. Both checks passed on the candidate.
+
+在内嵌 Web 预置只含 access token 的 IndexedDB 会话，重载后直接进入登录页。通过界面登录后，检查三个持久化键均存在，再重载仍进入首页。代理仅记录到一次登录 200，未收到刷新请求。
+
+With only an access token seeded in IndexedDB, reloading embedded Web opened sign-in. Signing in through the UI persisted all three keys. Another reload opened home. The proxy recorded one successful login and no refresh request.
+
+验证 / Verification (Linux x86_64, Node 22.17.1, Go 1.26.0, Lynx `20004b58`, Songloft `480d1b6`, SHA-256 of the changed source and test file manifest `c7fe208fd5e9c64820d6683a4be52b1133aa4c1ffcf828d8be5a306f77166f0d`). `pnpm exec tsc -b`, dual `pnpm run build`, `pnpm run build:web`, `pnpm test --maxWorkers=8` (4,091), `pnpm run test:release` (112), and the embedded Go build passed. Not run on the original iOS 15.4 device or remote CI for this working tree.
+
+<a id="issue-614-review-follow-up"></a>
+
+## 2026-12-07 · #614 复审修复 / Review follow-up
+
+独立 Web 优先等静态 realm，短暂等待后可尝试 `srcdoc`。Docker Chrome 121 通过 HTTPS 验证了屏蔽 iframe `load` 和 `srcdoc` 时直接走静态文档，CSP 禁止 URL iframe 和 COEP 拒绝没有配套响应头的 realm 时走回退。两种方式均不可用时，诊断为 `mts-frame-unavailable`，残留 iframe 和应用 bundle 请求均为零。Go 内嵌版从带前缀的旧书签路径打开登录页。归档对照中，旧校验接受缺少 realm 的包，新校验拒绝，完整包通过。
+
+Standalone Web gives the static realm a head start before trying `srcdoc`. Over HTTPS, Docker Chrome 121 started with the static file when iframe `load` callbacks and `srcdoc` were disabled. It fell back with URL iframes blocked by CSP and with the realm response blocked by COEP. With both paths unavailable it showed `mts-frame-unavailable`, left no frame attached, and made no bundle request. The Go-embedded build reached sign-in from a legacy bookmark under a deployment prefix. The old verifier accepted an archive with the realm removed. The new verifier rejected that archive and accepted the complete package.
+
+真实 IndexedDB 中止删除事务一次后，重试清理了全部键。连续中止两次时返回 `AbortError`，显式重试后清理成功。单元测试确认当前登录状态会清除，持久化错误会显示且仍尝试服务端注销。在独立 Web 的服务器列表选择只有 access token 的目标后，浏览器进入登录页，活跃凭证清空，原服务器的令牌对仍保存。重载后仍停在登录页。
+
+With real IndexedDB, one aborted deletion retried and cleared all keys. Two consecutive aborts reported `AbortError`, and a manual retry cleared the keys. Unit tests confirmed that the current session signs out, the persistence failure is shown, and server logout is still attempted. Selecting a target with only an access token through the standalone Web server list opened sign-in, cleared the active credentials, and preserved the outgoing server's pair. Reloading stayed on sign-in.
+
+复审基线 / Review baseline (Linux x86_64, Node 22.17.1, Go 1.26.0, Lynx `20004b58`, Songloft `480d1b6`, changed source and test manifest SHA-256 `4977d9e7661958233a6101c09768e34bb54338bc32a43e8839a5ef7c917d088f`). `pnpm exec tsc -b`, `pnpm run build`, `pnpm run build:web`, `pnpm test --maxWorkers=8` (4,094), `pnpm run test:release` (112), and the embedded Go build passed. 原 iOS 15.4 飞牛 App 与同提交远端 CI 待验 / Not run on the original iOS 15.4 FN App or in remote CI.
+
+<a id="issue-614-session-durability"></a>
+
+## 2026-12-07 · #614 会话持久化复测 / Session durability follow-up
+
+切换或登录时，Web 同事务提交服务器地址、档案元数据和活跃凭证。新保存的令牌记录所属服务器，读取时拒绝用于不同地址。模拟切换事务连续中止后，新 Worker 仍读取原地址和原令牌。服务端刷新成功即启用新令牌，落盘失败时只重试本地写入。定向回归同时验证切换期间返回的旧服务器刷新响应无法覆盖新会话。
+
+Web commits the server address, profile metadata, and active credentials in one transaction on switch or sign-in. Newly saved credentials record their server and cannot be read as credentials for another address. After repeated transaction aborts, a new worker still observed the original endpoint and credentials. A successful refresh immediately activates the replacement tokens and retries a failed local write independently. The targeted regression also verifies that a late refresh from the previous server cannot overwrite the switched session.
+
+在真实 Chromium 121 Worker 中让 IndexedDB 写入持续中止，退出标记仍写入同源 Cache Storage。重开页面时旧令牌仍在 IndexedDB，但独立 Web 进入登录页。恢复存储后重新登录会清除标记。Go 内嵌版经 HTTPS 从子路径登录，清除独立标记，刷新后仍显示首页。若浏览器拒绝所有持久化写入且服务端不可达，当前页面仍会退出，但无法保证退出跨重启保存。
+
+With repeated IndexedDB write aborts inside a real Chromium 121 worker, the sign-out marker persisted in same-origin Cache Storage. The standalone Web build reached sign-in after reload even though the old pair remained in IndexedDB. Signing in after storage recovered cleared the marker. The Go-embedded build signed in over HTTPS under its deployment prefix, cleared the independent marker, and restored home after reload. When the browser rejects all durable writes and the server is unreachable, the current page still signs out, but sign-out cannot be guaranteed across restart.
+
+复测基线 / Verification baseline (Linux x86_64, Node 22.17.1, Go 1.26.0, Lynx `20004b58`, Songloft `480d1b6`, changed source and test manifest SHA-256 `a4231f96aa4a8766aa75e8caf053e9cb4eb32cd39a82cba9f3d87350f74124bf`). `pnpm exec tsc -b`, `pnpm run build`, `pnpm run build:web`, `pnpm test --maxWorkers=8` (4,100), `pnpm run test:release` (112), and the embedded Go build passed. 原 iOS 15.4 飞牛 App 与远端 CI 待验 / Not run on the original iOS 15.4 FN App or in remote CI.
+
+<a id="issue-614-final-session-checks"></a>
+
+## 2026-12-07 · #614 会话收尾验收 / Final session checks
+
+登录、注销、过期和切换服务器共用一个会话队列。注销在队列内取得同一会话的服务器地址、部署前缀和令牌。阻塞注销的本地读取时，切换必须等待。阻塞远端注销响应时，切换仍能完成，旧服务器只收到旧会话的凭证。到期清理与切换交错的额外回归确认仍保留新服务器的令牌。
+
+Login, logout, expiry, and server switching share one session queue. Logout takes the server address, deployment prefix, and token from the same session while it owns the queue. A blocked local read holds the subsequent switch. A blocked remote logout response still lets the switch complete, and the old server receives the old session's credentials. A further regression verifies that expiry interleaved with switching preserves the new server's credentials.
+
+显式退出后，即使离线身份删除失败，新的存储实例也会按退出标记拒绝恢复旧身份。独立退出标记不可读时，启动检查保持退出并报告读取错误。重新登录同一档案会清除其退出标记和历史归档令牌。三个故障注入用例都在复审前的工作树上失败，在此次修复上通过。
+
+After explicit logout, a fresh offline identity store refuses to restore the previous owner even if deleting its record failed. An unreadable independent marker keeps startup signed out and reports the read error. Signing in to the same profile again clears its sign-out marker and archived tokens. All three fault-injection cases failed on the pre-fix working tree and passed with the repair.
+
+Docker Chrome 121 通过 HTTPS 打开 Go 内嵌版，分别验证普通登录和退出、重载后保持退出，以及 IndexedDB 留有令牌但 Cache Storage 有退出标记时进入登录页。重新登录后重载进入首页。代理记录登录及注销返回 HTTP 200，独立 Web 产物进入登录页。
+
+Over HTTPS, Docker Chrome 121 verified normal sign-in and logout with the Go-embedded build, remaining signed out after reload, and reaching sign-in with retained IndexedDB credentials and a Cache Storage sign-out marker. Signing in again and reloading reached home. The proxy recorded HTTP 200 for login and logout. The standalone build reached sign-in.
+
+验证对象 / Verification identity (Linux x86_64, Node 22.17.1, Go 1.26.0, Lynx `20004b58`, Songloft `480d1b6`, changed source and test manifest SHA-256 `27820bc03475e2659f3dd2ffb880c5aced319508856ddb128de6191aa8d16f55`). `pnpm exec tsc -b`, `pnpm run build`, `pnpm run build:web`, `pnpm test --maxWorkers=8` (4,104), `pnpm run test:release` (112), and the embedded Go build passed. 原 iOS 15.4 飞牛 App 与远端 CI 待验 / Not run on the original iOS 15.4 FN App or in remote CI.
+
+<a id="issue-614-transition-edge-checks"></a>
+
+## 2026-12-07 · #614 会话边界验证 / Session transition checks
+
+Docker Chrome 121 在 HTTPS 下通过 Go 内嵌版交互登录。重载前主题包和用户偏好两个 GET 均返回 200。预置于 Cache Storage 的旧退出标记被清除，再重载进入首页。独立 Web 进入登录页。
+
+Docker Chrome 121 signed in through the Go-embedded Web UI over HTTPS. The active theme pack and user preference GETs both returned 200 before reload. Signing in cleared a seeded Cache Storage sign-out marker, and reload opened home. The standalone build opened sign-in.
+
+故障注入验证，切换等待旧服务器已发出的刷新完成，再归档新令牌，原请求不会向新服务器重发。地址、令牌和旧播放队列清理在同一次事务提交。退出标记删除失败时，旧会话保持已退出且新登录返回错误。过期处理先清除在线凭证，再发布未登录状态，离线身份仍可用。
+
+Fault injection verified that switching waits for the outgoing server's dispatched refresh before archiving the rotated pair. The original request cannot replay against the new server. The address, tokens, and previous playback queue cleanup commit together. When sign-out marker removal fails, the old session stays signed out and sign-in reports an error. Expiry removes online credentials before publishing signed-out status and keeps offline ownership available.
+
+验证对象 / Verification identity (Linux x86_64, Node 22.17.1, Go 1.26.0, Lynx `20004b58`, Songloft `480d1b6`, changed source and test manifest SHA-256 `932ad5dfc4480d0f00005647435039fb7f33a295c619286a5c6bb12d0ab6e9f5`). `pnpm exec tsc -b`, `pnpm run build`, `pnpm run build:web`, `pnpm test --maxWorkers=8` (4,108), `pnpm run test:release` (112), and the embedded Go build passed. 原 iOS 15.4 飞牛 App 与远端 CI 待验 / Not run on the original iOS 15.4 FN App or in remote CI.
+
+<a id="issue-614-session-restore-checks"></a>
+
+## 2026-12-07 · #614 启动恢复与主题切换 / Startup restore and theme switching
+
+定向回归覆盖仅剩访问令牌时恢复播放、过期令牌删除失败后重启，以及旧主题请求在切换后成功或失败。四个用例在修复前失败。模拟 IndexedDB 写入中止和独立日志后，过期会话仍无法恢复在线访问，已验证的离线身份和重新登录均可用。Docker Chrome 121 加载独立 Web 产物，部分凭证进入登录页且没有媒体请求。切换两个已登录的测试档案后，目标服务器的主题请求带正确凭证并返回 200。
+
+Four focused regressions failed before the fix. They cover an access-only playback restore, a restart after an expiry deletion failure, and old theme requests succeeding or failing after a switch. The IndexedDB abort and independent journal tests verify that expired online sessions stay invalid, verified offline ownership remains available, and a fresh login works. Docker Chrome 121 opened the standalone Web build. Partial credentials led to sign-in without a media request. Switching between two signed-in fixture profiles sent the target theme request with valid credentials and received HTTP 200.
+
+复审隔离了 FLV 测试的播放历史上报。旧夹具在异步请求发出前恢复全局 fetch，迟到的认证回调会重置下一项测试的播放器。夹具改为在播放历史 API 处模拟，三个会话修复经全量复跑通过。
+
+The review isolated play history reporting in the FLV test. The previous fixture restored global fetch before an asynchronous request was sent, and a late auth callback reset the player in the next test. The fixture now mocks the play history API directly. The full rerun passed with the three session fixes.
+
+验证对象 / Verification identity (Linux x86_64, Node 22.17.1, Lynx `20004b58`, Songloft `480d1b6`, changed source and test manifest SHA-256 `693d4af0eab3e570b7907be9e59257e01e9ceef680adb18ef191b744aeeb3946`). `pnpm exec tsc -b`, `pnpm run build`, `pnpm exec vitest run --maxWorkers=8` (4,113), and `pnpm run test:release` (112) passed. 原 iOS 15.4 飞牛 App 真机与远端 CI 待验 / Not run on the original iOS 15.4 FN App or in remote CI.
+
 <a id="plugin-network-restriction"></a>
 
 ## 2026-12-04 · #609 插件出站设置 / Plugin outbound restriction

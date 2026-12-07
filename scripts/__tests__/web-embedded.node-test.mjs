@@ -43,6 +43,7 @@ function fixture(t) {
     writeFileSync(asset, 'engine fixture')
   }
   writeFileSync(join(repo, 'dist/web/main.web.bundle'), '// compiled web fixture')
+  cpSync(join(root, 'web/mts-realm.html'), join(core, 'js/mts-realm.html'))
   const out = join(dir, 'output')
   const copy = (embedded, goEmbed = false) => execFileSync(process.execPath,
     [join(repo, 'scripts/copy-bundle-web.mjs'), ...(embedded ? ['--embedded'] : []), ...(goEmbed ? ['--go-embed'] : []), '--out-dir', out],
@@ -108,4 +109,11 @@ test('the actual embedded archive verifier distinguishes base URLs from assets',
   const missing = verify()
   assert.notEqual(missing.status, 0)
   assert.match(missing.stderr, /Missing HTML asset: web-core\/static\/js\/client.js/)
+  copy(true, true)
+  writeFileSync(metadata, JSON.stringify({ version: 'dev', git_commit: 'abcdef0' }))
+  rmSync(join(out, 'web-core/static/js/mts-realm.html'))
+  pack()
+  const missingRealm = verify()
+  assert.notEqual(missingRealm.status, 0)
+  assert.match(missingRealm.stderr, /Missing or invalid Lynx realm asset/)
 })

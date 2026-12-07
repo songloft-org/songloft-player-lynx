@@ -19,8 +19,12 @@ export interface AuthInterceptorOptions {
   refresh: RefreshFn
   /** Called after tokens are cleared because the session is unrecoverable. */
   onTokenExpired?: () => void | Promise<void>
+  /** The shared auth store owns the whole expiry transition. */
+  handleSessionExpiry?: () => Promise<void>
   /** Override the default public-path list (paths that skip auth). */
   publicPaths?: string[]
+  captureSession?: () => () => void
+  trackRotation?: (operation: () => Promise<void>) => Promise<void>
 }
 
 /**
@@ -36,13 +40,19 @@ export class AuthInterceptor implements HttpInterceptor {
   private readonly tokens: TokenStore
   private readonly refresh: RefreshFn
   private readonly onTokenExpired?: () => void | Promise<void>
+  private readonly handleSessionExpiry?: () => Promise<void>
   private readonly publicPaths: string[]
+  private readonly captureSession?: () => () => void
+  private readonly trackRotation?: AuthInterceptorOptions['trackRotation']
   private refreshing: Promise<boolean> | null = null
 
   constructor(options: AuthInterceptorOptions) {
     this.tokens = options.tokens
     this.refresh = options.refresh
     this.onTokenExpired = options.onTokenExpired
+    this.handleSessionExpiry = options.handleSessionExpiry
+    this.captureSession = options.captureSession
+    this.trackRotation = options.trackRotation
     this.publicPaths =
       options.publicPaths ??
       [
@@ -59,6 +69,14 @@ export class AuthInterceptor implements HttpInterceptor {
 
   async onRequest(ctx: RequestContext): Promise<void> {
     if (this.isPublicPath(ctx.path)) return
+    if (this.captureSession) {
+      const session = this.captureSession()
+      const assertCurrent = ctx.assertCurrent
+      ctx.assertCurrent = () => {
+        session()
+        assertCurrent?.()
+      }
+    }
     const token = await this.tokens.getAccessToken(ctx.assertCurrent)
     if (token) ctx.headers['Authorization'] = `Bearer ${token}`
   }
@@ -68,11 +86,7 @@ export class AuthInterceptor implements HttpInterceptor {
     _response: TransportResponse,
     resend: (headers: Record<string, string>) => Promise<TransportResponse>,
   ): Promise<TransportResponse | null> {
-    // A 401 from the refresh endpoint itself is unrecoverable.
-    if (ctx.path.includes(`${apiPrefix}/auth/refresh`)) {
-      await this.expire()
-      return null
-    }
+    if (this.isPublicPath(ctx.path)) return null
     const refreshed = await this.refreshSingleFlight(ctx.assertCurrent)
     ctx.assertCurrent?.()
     if (!refreshed) return null
@@ -94,29 +108,44 @@ export class AuthInterceptor implements HttpInterceptor {
     const refreshToken = await this.tokens.getRefreshToken(assertCurrent)
     assertCurrent?.()
     if (!refreshToken) {
-      await this.expire()
+      await this.expire(assertCurrent)
       return false
     }
     try {
-      const tokens = await this.refresh(refreshToken, assertCurrent)
-      assertCurrent?.()
-      if (!tokens?.accessToken || !tokens.refreshToken) {
-        throw new ApiError(502, 'Invalid token refresh response')
+      const rotate = async () => {
+        assertCurrent?.()
+        const tokens = await this.refresh(refreshToken, assertCurrent)
+        if (!this.trackRotation) assertCurrent?.()
+        if (!tokens?.accessToken || !tokens.refreshToken) {
+          throw new ApiError(502, 'Invalid token refresh response')
+        }
+        await this.tokens.rotateTokens(tokens)
       }
-      await this.tokens.saveTokens(tokens)
+      // The shared transition queue waits for this write before archiving
+      // the outgoing pair. The original request still cannot replay after a switch.
+      if (this.trackRotation) await this.trackRotation(rotate)
+      else await rotate()
       return true
     } catch (error) {
       assertCurrent?.()
       if (error instanceof ApiError && error.status === 401) {
-        await this.expire()
+        await this.expire(assertCurrent)
         return false
       }
       throw error
     }
   }
 
-  private async expire(): Promise<void> {
-    await this.tokens.clearTokens()
-    await this.onTokenExpired?.()
+  private async expire(assertCurrent?: () => void): Promise<void> {
+    assertCurrent?.()
+    if (this.handleSessionExpiry) {
+      await this.handleSessionExpiry()
+      return
+    }
+    try {
+      await this.tokens.clearTokens()
+    } finally {
+      await this.onTokenExpired?.()
+    }
   }
 }

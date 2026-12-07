@@ -34,13 +34,36 @@ export const useAppSessionStore = create<AppSessionState>((set) => ({
   reset: () => set({ baseUrl: appConfig.baseUrl, username: null }),
 }))
 
-// Suspend session-bound requests before changing either the endpoint or the
-// credentials. Some transitions update secure storage before updating the URL.
-export async function duringAuthTransition<T>(operation: () => Promise<T>): Promise<T> {
-  useAppSessionStore.setState(state => ({ pendingAuthTransitions: state.pendingAuthTransitions + 1 }))
-  try {
-    return await operation()
-  } finally {
-    useAppSessionStore.setState(state => ({ pendingAuthTransitions: state.pendingAuthTransitions - 1 }))
+let authTransitionVersion = 0
+let authTransitionTail = Promise.resolve()
+let tokenRotation = Promise.resolve()
+
+/** Keep the outgoing session available until an already dispatched refresh has committed its result. */
+export function trackTokenRotation<T>(operation: () => Promise<T>): Promise<T> {
+  const next = tokenRotation.then(operation)
+  tokenRotation = next.then(() => {}, () => {})
+  return next
+}
+
+export function captureAuthSession(): () => void {
+  const version = authTransitionVersion
+  return () => {
+    if (version === authTransitionVersion && useAppSessionStore.getState().pendingAuthTransitions === 0) return
+    const error = new Error('Authentication session is changing')
+    error.name = 'AbortError'
+    throw error
   }
+}
+
+// Login, logout, expiry, and profile switching all mutate the same session.
+// Suspend authenticated requests until the queued transitions have completed.
+export function duringAuthTransition<T>(operation: () => Promise<T>): Promise<T> {
+  authTransitionVersion++
+  const rotation = tokenRotation
+  const next = authTransitionTail.then(() => rotation).then(operation).finally(() => {
+    useAppSessionStore.setState(state => ({ pendingAuthTransitions: state.pendingAuthTransitions - 1 }))
+  })
+  authTransitionTail = next.then(() => {}, () => {})
+  useAppSessionStore.setState(state => ({ pendingAuthTransitions: state.pendingAuthTransitions + 1 }))
+  return next
 }

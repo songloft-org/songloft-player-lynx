@@ -1,8 +1,9 @@
 import { getSongloftStorage } from '../../../core/storage/index.js'
-import type { SongloftStorage } from '../../../core/storage/types.js'
+import type { SecureEntry, SongloftStorage } from '../../../core/storage/types.js'
 import type { Song } from '../../../models/song.js'
 import { songToJson, songSchema } from '../../../models/song.js'
 import { cachedSongIdentity, parseCachedIdentity, snapshotCachedSong } from '../domain/offline-cache.js'
+import { useAppSessionStore } from '../../../store/app-session.js'
 import {
   playlistContext,
   type PlaybackContext,
@@ -25,12 +26,16 @@ let writes: Promise<void> = Promise.resolve()
 // Store queues are immutable. Position/index updates must not re-encode or send
 // tens of thousands of unchanged songs through the native bridge every 10s.
 let savedQueue: { storage: SongloftStorage, playlist: Song[], offline: boolean } | null = null
-export function clearSavedPlaybackState(storage: SongloftStorage = getSongloftStorage()): Promise<void> {
+export function clearSavedPlaybackState(
+  storage: SongloftStorage = getSongloftStorage(),
+  commit?: (removals: readonly SecureEntry[]) => Promise<void>,
+): Promise<void> {
   writes = writes.catch(() => {}).then(async () => {
+    const keys = [PREF_PLAYBACK_QUEUE, PREF_OFFLINE_PLAYBACK_QUEUE, PREF_PLAYBACK_INDEX, PREF_PLAYBACK_POSITION,
+      PREF_PLAYBACK_CONTEXT, PREF_PLAYBACK_SOURCE_PLAYLIST]
+    if (commit) await commit(keys.map(key => [key, null]))
+    else await Promise.all(keys.map(key => storage.prefs.remove(key).catch(() => {})))
     savedQueue = null
-    // PrimJS on native does not provide Promise.allSettled.
-    await Promise.all([PREF_PLAYBACK_QUEUE, PREF_OFFLINE_PLAYBACK_QUEUE, PREF_PLAYBACK_INDEX, PREF_PLAYBACK_POSITION,
-      PREF_PLAYBACK_CONTEXT, PREF_PLAYBACK_SOURCE_PLAYLIST].map(key => storage.prefs.remove(key).catch(() => {})))
   })
   return writes
 }
@@ -122,6 +127,7 @@ export interface SavePlaybackStateParams {
 }
 
 export function savePlaybackState(params: SavePlaybackStateParams): Promise<void> {
+  if (useAppSessionStore.getState().pendingAuthTransitions > 0) return Promise.resolve()
   writes = writes.catch(() => {}).then(() => writePlaybackState(params))
   return writes
 }

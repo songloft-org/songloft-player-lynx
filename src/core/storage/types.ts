@@ -19,9 +19,15 @@ export interface SongloftPrefs {
   keys(): Promise<string[]>
 }
 
+export type SecureEntry = readonly [key: string, value: string | null]
+
 export interface SongloftSecure {
   /** Set a shared value once when multiple browser tabs can initialize it. */
   getOrSet?(key: string, value: string): Promise<string>
+  /** Write or remove secure values as a single operation when supported. */
+  writeMany?(entries: readonly SecureEntry[]): Promise<void>
+  /** Read related values from the same database snapshot. */
+  readMany?(keys: readonly string[]): Promise<(string | null)[]>
   get(key: string): Promise<string | null>
   set(key: string, value: string): Promise<void>
   remove(key: string): Promise<void>
@@ -37,4 +43,11 @@ export interface SongloftStorage {
   prefs: SongloftPrefs
   secure: SongloftSecure
   paths: SongloftPaths
+  /** Commit credentials and preferences together when both share a database. */
+  writeBatch?(secure: readonly SecureEntry[], prefs: readonly SecureEntry[], requireDatabase?: boolean): Promise<void>
+  /** Independent persistence for non-secret sign-out markers when available. */
+  signOutJournal?: {
+    read(key: string): Promise<boolean>
+    write(key: string, signedOut: boolean): Promise<void>
+  }
 }

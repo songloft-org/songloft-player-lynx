@@ -6,6 +6,7 @@ import { getSharedApiBundle, getSharedTokenStore, resetSharedApiBundleForTests }
 import { ApiError, type Transport } from '../core/network/http-client.js'
 import { TokenStore } from '../core/network/token-store.js'
 import { createMemoryStorage } from '../core/storage/index.js'
+import { captureAuthSession, duringAuthTransition, trackTokenRotation, useAppSessionStore } from '../store/app-session.js'
 
 const SONGS = `${apiPrefix}/songs`
 const REFRESH = `${apiPrefix}/auth/refresh`
@@ -108,6 +109,123 @@ describe('AuthInterceptor', () => {
     expect(onTokenExpired).toHaveBeenCalledTimes(1)
     expect(await tokens.getAccessToken()).toBeNull()
     expect(await tokens.getRefreshToken()).toBeNull()
+  })
+
+  test('uses rotated credentials when saving initially fails and retries the local write', async () => {
+    const secure = createMemoryStorage().secure
+    const tokens = new TokenStore(secure)
+    await seedTokens(tokens)
+    const save = vi.fn(async (entries: ReadonlyArray<readonly [string, string | null]>) => {
+      for (const [key, value] of entries) {
+        if (value === null) await secure.remove(key)
+        else await secure.set(key, value)
+      }
+    }).mockRejectedValueOnce(new DOMException('Storage aborted', 'AbortError'))
+    secure.writeMany = save
+    const t = makeTransport()
+    const { client } = createApiClient({ transport: t.transport, tokens })
+
+    await expect(client.get(SONGS)).resolves.toMatchObject({ status: 200 })
+    await expect(client.get(SONGS)).resolves.toMatchObject({ status: 200 })
+
+    expect(t.refreshCount).toBe(1)
+    expect(await tokens.getRefreshToken()).toBe('refresh-next')
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(await secure.get('refresh_token')).toBe('refresh-next')
+  })
+
+  test('discards a refresh response from before an authentication transition', async () => {
+    await seedTokens(tokens)
+    let start!: () => void
+    let release!: () => void
+    const started = new Promise<void>(resolve => { start = resolve })
+    const response = new Promise<void>(resolve => { release = resolve })
+    const transport: Transport = async req => {
+      if (req.url.endsWith(REFRESH)) {
+        start()
+        await response
+        return { status: 200, headers: {}, body: newTokens('old-server-rotation') }
+      }
+      return { status: 401, headers: {}, body: '{}' }
+    }
+    const { client } = createApiClient({ tokens, transport, captureSession: captureAuthSession })
+    const request = expect(client.get(SONGS)).rejects.toMatchObject({ name: 'AbortError' })
+    await started
+    await duringAuthTransition(() => tokens.replaceTokens({ accessToken: 'new-server-access', refreshToken: 'new-server-refresh' }))
+    release()
+    await request
+    expect(await tokens.getAccessToken()).toBe('new-server-access')
+  })
+
+  test('a switch archives the result of a refresh already sent to the outgoing server', async () => {
+    await seedTokens(tokens)
+    let start!: () => void
+    let release!: () => void
+    const started = new Promise<void>(resolve => { start = resolve })
+    const response = new Promise<void>(resolve => { release = resolve })
+    const authorization: Array<string | undefined> = []
+    const transport: Transport = async req => {
+      if (req.url.endsWith(REFRESH)) {
+        start()
+        await response
+        return { status: 200, headers: {}, body: newTokens('rotated-outgoing-access') }
+      }
+      authorization.push(req.headers.Authorization)
+      return { status: 401, headers: {}, body: '{}' }
+    }
+    const { client } = createApiClient({ tokens, transport, captureSession: captureAuthSession, trackRotation: trackTokenRotation })
+    const request = expect(client.get(SONGS)).rejects.toMatchObject({ name: 'AbortError' })
+    await started
+    const switchServer = duringAuthTransition(async () => {
+      const outgoing = await tokens.getRefreshToken()
+      await tokens.replaceTokens({ accessToken: 'incoming-access', refreshToken: 'incoming-refresh' })
+      return outgoing
+    })
+    release()
+    await request
+    expect(await switchServer).toBe('refresh-next')
+    expect(await tokens.getRefreshToken()).toBe('incoming-refresh')
+    expect(authorization).toEqual(['Bearer old-access'])
+  })
+
+  test('post-login requests can wait for the authentication guard to lift', async () => {
+    await seedTokens(tokens)
+    const transport = vi.fn<Transport>(async () => ({ status: 200, headers: {}, body: '{}' }))
+    const { client } = createApiClient({ tokens, transport, captureSession: captureAuthSession })
+    let followup: Promise<unknown> | undefined
+    const unsubscribe = useAppSessionStore.subscribe((state, prev) => {
+      if (prev.pendingAuthTransitions && !state.pendingAuthTransitions) followup = client.get(SONGS)
+    })
+    try {
+      await duringAuthTransition(async () => { expect(transport).not.toHaveBeenCalled() })
+      await followup
+    } finally { unsubscribe() }
+    expect(transport).toHaveBeenCalledOnce()
+  })
+
+  test('runs shared expiry before the next server transition without clearing the new credentials', async () => {
+    await seedTokens(tokens)
+    let start!: () => void
+    let release!: () => void
+    const started = new Promise<void>(resolve => { start = resolve })
+    const expiry = new Promise<void>(resolve => { release = resolve })
+    const t = makeTransport({ failRefresh: true })
+    const { client } = createApiClient({
+      tokens,
+      transport: t.transport,
+      captureSession: captureAuthSession,
+      handleSessionExpiry: () => duringAuthTransition(async () => {
+        start()
+        await expiry
+        await tokens.clearTokens()
+      }),
+    })
+    const rejectedRequest = expect(client.get(SONGS)).rejects.toBeDefined()
+    await started
+    const switchServer = duringAuthTransition(() => tokens.replaceTokens({ accessToken: 'new-server-access', refreshToken: 'new-server-refresh' }))
+    release()
+    await Promise.all([rejectedRequest, switchServer])
+    expect(await tokens.getAccessToken()).toBe('new-server-access')
   })
 
   test.each([
