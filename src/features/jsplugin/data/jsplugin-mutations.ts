@@ -4,6 +4,7 @@ import { getJSPluginApi, type GithubProxyParams, type InstallFromRegistryParams 
 import type { JSPluginListResponse } from '../../../models/jsplugin.js'
 import { toast } from '../../../shared/ui/toast-store.js'
 import { endPluginPlayback } from '../../player/store/plugin-audio-effects.js'
+import { endPluginNotificationLyric } from '../../player/store/plugin-notification-lyric.js'
 import { pluginQueryKeys } from './jsplugin-query.js'
 
 /*
@@ -50,7 +51,10 @@ export function useTogglePluginMutation() {
       toast.error(_error instanceof Error ? _error.message : String(_error))
     },
     onSuccess: (plugin, { enable }) => {
-      if (!enable) endPluginPlayback(plugin.entryPath)
+      if (!enable) {
+        endPluginPlayback(plugin.entryPath)
+        void endPluginNotificationLyric(plugin.entryPath)
+      }
       void queryClient.invalidateQueries({ queryKey: pluginQueryKeys.list() })
       void queryClient.invalidateQueries({ queryKey: tabConfigKeys })
       toast.success(enable ? '插件已启用' : '插件已停用')
@@ -66,7 +70,10 @@ export function useDeletePluginMutation() {
     onSuccess: (_, { id }) => {
       const plugins = queryClient.getQueryData<JSPluginListResponse>(pluginQueryKeys.list())
       const removed = plugins?.plugins.find((plugin) => plugin.id === id)
-      if (removed) endPluginPlayback(removed.entryPath)
+      if (removed) {
+        endPluginPlayback(removed.entryPath)
+        void endPluginNotificationLyric(removed.entryPath)
+      }
       void queryClient.invalidateQueries({ queryKey: pluginQueryKeys.list() })
       void queryClient.invalidateQueries({ queryKey: tabConfigKeys })
       void queryClient.invalidateQueries({ queryKey: pluginOrderKeys })

@@ -11,6 +11,7 @@ import {
   setWebviewBridgeHandlers,
 } from '../../../native/web-webview.js'
 import { usePlayerStore } from '../../player/store/index.js'
+import { endPluginNotificationLyric } from '../../player/store/plugin-notification-lyric.js'
 import {
   handlePluginHostCall,
   playerStateToJson,
@@ -511,6 +512,7 @@ function WebPluginFrame({ src, frameKey, onBackMessage, onConnectBack, onOpenFai
 
     return () => {
       closed = true
+      void endPluginNotificationLyric(frameKey)
       replies.clear()
       unsubTheme?.()
       unsubPlayer?.()

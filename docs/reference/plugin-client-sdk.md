@@ -18,6 +18,9 @@ HTML 插件使用 `@songloft/client-sdk` / `window.SongloftPlugin`；原生 Lynx
 | `player` | `pause/togglePlay/next/prev` | 复用当前播放器动作 |
 | `player` | `seek/setVolume/setPlayMode` | 秒 / 0–100；模式支持 `order/loop/single/random/singlePlay`，未知模式回退 `order` |
 | `player` | `playPlaylistById` | 按歌单保存的排序先播 10 首，后台分页补齐；返回总数，空歌单返回 0，加载失败返回 -1 |
+| `player` | `getNotificationLyric` | 返回 `{ available, active, line, inTitle }`；只有当前拥有标题的插件能读到自己的歌词行 |
+| `player` | `setNotificationLyric` | 传 `{ line, inTitle }`，把歌词写进系统「正在播放」标题，车机蓝牙读到的就是这一行 |
+| `player` | `clearNotificationLyric` | 释放标题，恢复宿主当前歌词行或歌名 |
 | `favorite` | `refresh` | 带 `songId/isFavorited` 时更新已有收藏缓存，无缓存或无完整参数时重新加载；不重复写服务端 |
 | `cookies` | `get` | 原生 Cookie store 的 name→value 映射，含 HttpOnly；Web 明确拒绝，旧原生壳缺方法时明确拒绝 |
 
@@ -102,6 +105,29 @@ WebView 使用 `@songloft/client-sdk` 的 `player`，也可以使用 `window.Son
 Android 14 模拟器和 WebView 113 的调试包验证了插件启动播放、应用 EQ、切歌保留、清除后继续播放以及宿主 EQ 接管。AudioFlinger 在同一输出会话中报告均衡器依次关闭、启用、关闭。
 
 外链和全屏接口在 Android 14 模拟器和 Chromium 中验证。Android 打开系统浏览器，从 12 秒处切入全屏并返回原插件，播放继续。Chromium 验证了插件点击打开浏览器标签页、应用与清除 EQ、打开曲库 MV 和返回插件页。桌面宿主测试覆盖了插件临时预设及恢复用户设置。
+
+## 插件车载蓝牙歌词
+
+`host.getInfo().capabilities` 含 `player.notificationLyric` 时可用（Android / iOS / HarmonyOS；Web、桌面不提供）。宿主本来就会把当前歌词写进系统「正在播放」信息；这个接口让插件临时接管那一行，用来做独立的车载蓝牙歌词开关或自己的歌词源。
+
+| `player` 方法 | 参数及结果 |
+|---|---|
+| `getNotificationLyric` | 无参数，返回 `{ available, active, line, inTitle }`。`line` 为 `null` 表示没有插件占用；其他插件读到 `active: false`。 |
+| `setNotificationLyric` | 传 `{ line, inTitle }`。`line` 为字符串或 `null`（空串等同 `null`），`inTitle` 默认 `true`；返回实际写入的 `{ line, inTitle }`。 |
+| `clearNotificationLyric` | 无参数，返回 `{ cleared: true/false }`；先清除插件文字，再恢复宿主当前歌词行。 |
+
+标题同一时刻只归一个插件所有。第二个插件写入会被拒绝；调用页不再处于活动状态后，写入和清除都会被拒绝。插件页关闭、插件被禁用/删除、切歌、停止播放或切换投屏时，宿主自动释放标题。宿主歌词仍在手机端继续滚动，只是不再覆盖插件占用的那一行。
+
+蓝牙协议本身没有歌词字段。这里复用的是平时传歌名的标题字段，所以车机一次只显示一句；是否横向滚动由车机决定。车机若只在切歌时读取一次标题，播放中更新不会显示。
+
+```ts
+const info = await host.getInfo()
+if (!info.capabilities.includes('player.notificationLyric')) return
+
+await player.setNotificationLyric({ line: '当前歌词', inTitle: true })
+// ...插件自行按进度更新 line...
+await player.clearNotificationLyric()
+```
 
 ## 传输和平台
 

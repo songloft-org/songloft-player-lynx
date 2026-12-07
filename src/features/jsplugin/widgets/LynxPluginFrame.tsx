@@ -25,6 +25,7 @@ import {
   subscribeAppTheme,
 } from '../../../shared/theme/theme-model.js'
 import { usePlayerStore } from '../../player/store/index.js'
+import { endPluginNotificationLyric } from '../../player/store/plugin-notification-lyric.js'
 import {
   handlePluginHostCall,
   playerStateToJson,
@@ -313,6 +314,7 @@ export function LynxPluginFrame({ entryPath, isTabEntry, active, webBundleRevisi
 
     return () => {
       active = false
+      void endPluginNotificationLyric(entryPath)
       replies.clear()
       setLynxFrameBridgeHandlers(null)
       /*
