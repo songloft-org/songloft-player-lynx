@@ -1,5 +1,17 @@
 # 进展与交接（PROGRESS）
 
+<a id="android-mini-player-resume-blur"></a>
+
+## 2026-12-08 · Android 迷你播放器前台模糊恢复 / Android mini player backdrop on return to foreground
+
+Linux x86_64、JDK 21、Node 22.17.1，Lynx 基线 `f02287ad` 加本地改动，`SongloftBlurUI.kt` 的 SHA-256 前 12 位为 `594b72de2ac6`。Android 14 x86_64 模拟器上，旧测试包在后台由 `am send-trim-memory … COMPLETE` 触发临时探针，丢弃 Lynx 4.2 模糊层的 `RenderNode` 显示列表。返回后曲库文字清晰透过播放条，1 秒后仍然可见。修复后同样切换并发送内存回收通知，返回截图和停稳截图均保留模糊。普通 Debug 包也通过 HOME、锁屏唤醒和播放中 HOME 切换。复测时进程和当前歌曲保持，播放位置从 7,665 ms 增至 15,373 ms。用户真机待复测。
+
+Verification ran on Linux x86_64 with JDK 21 and Node 22.17.1, using Lynx `f02287ad` plus local changes. The SHA-256 of `SongloftBlurUI.kt` starts with `594b72de2ac6`. In the Android 14 x86_64 emulator, `am send-trim-memory … COMPLETE` triggered a temporary probe that discarded a Lynx 4.2 blur `RenderNode` display list while the baseline app was in the background. Sharp library text showed through the mini player on return and one second later. The fixed build retained blur in both captures under the same background and trim sequence. The regular Debug build also passed Home, locking and unlocking, and Home during playback. On repeat, the process and track were retained and playback advanced from 7,665 ms to 15,373 ms. Verification on the reporting device remains pending.
+
+`tsc -b`、Lynx 和 Web 生产 bundle 构建及 4,125 项 Vitest 通过。Android `./gradlew --no-daemon assembleDebug` 通过，`./gradlew --no-daemon testDebugUnitTest` 通过 76 项 JVM 测试。
+
+`tsc -b`, the production Lynx and Web bundle build, and all 4,125 Vitest tests passed. Android `./gradlew --no-daemon assembleDebug` passed and `./gradlew --no-daemon testDebugUnitTest` passed all 76 JVM tests.
+
 <a id="plugin-audio-lyric-review"></a>
 
 ## 2026-12-08 · 插件音效和车载歌词复审修复 / Plugin audio effects and car lyrics review fixes

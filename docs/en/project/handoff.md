@@ -1,5 +1,9 @@
 # Handoff (2026-10-14)
 
+## 2026-12-08 · Android mini player on return to foreground
+
+The mini player refreshes its backdrop capture before drawing when the window returns to the foreground. The Android 14 emulator comparison exercised background cache loss on the baseline and fixed builds, plus background and foreground transitions during playback. The reporting device remains to be tested. [Verification](../../project/progress.md#android-mini-player-resume-blur)
+
 ## 2026-12-08 · Plugin audio effects and car lyrics review fixes
 
 Car lyrics require the native two-layout method and the restore target follows the current host lyric. Desktop suspends or restores stereo effects based on media channel count and can switch tracks after a rejected filter write. Bluetooth head units and native desktop packages still need verification. [Verification](../../project/progress.md#plugin-audio-lyric-review)

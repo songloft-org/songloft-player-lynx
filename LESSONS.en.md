@@ -1,5 +1,10 @@
 # Lynx Client Development Lessons
 
+### Refresh Android backdrop captures when the window becomes visible
+
+- In a controlled Android 14 test of Lynx `f02287ad`, losing the blur layer's `RenderNode` display list in the background made library text show through the mini player sharply. The SDK normally refreshes when the capture source is marked dirty. A static page and unchanged bounds can leave the invalid cache in use.
+- Force a single capture at the next pre-draw when the window becomes visible. Verify over a static song list by comparing screenshots before going Home and after returning. Seen 1× (2026-12-08). [Verification](docs/project/progress.md#android-mini-player-resume-blur)
+
 ### Bind temporary playback metadata ownership to the page and track
 
 - Lynx #31 (`e7b91511`) recorded ownership after awaiting the bridge, so two concurrent requests could both succeed. Advancing the playlist left the previous owner in place. Closing a native plugin page also omitted release.

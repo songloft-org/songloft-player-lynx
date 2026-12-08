@@ -34,6 +34,7 @@ class SongloftBlurUI(context: LynxContext) : LynxUIBlurView<LifecycleBlurView>(c
     private fun refreshCapture() {
         val id = captureTargetId ?: return
         val surface = view ?: return
+        if (surface.windowVisibility != View.VISIBLE) return
         surface.getLocationOnScreen(captureLocation)
         // The SDK only refreshes a dirty source. A sheet sliding over an idle
         // page otherwise keeps its initial, off-screen transparent capture.
@@ -46,7 +47,10 @@ class SongloftBlurUI(context: LynxContext) : LynxUIBlurView<LifecycleBlurView>(c
         it.tabSource = { lynxContext.lynxView?.findViewByIdSelector("songloft-tab-backdrop") }
         it.tabSelection = { lynxContext.lynxView?.findViewByIdSelector("songloft-tab-selection") }
         it.tabLight = { lynxContext.lynxView?.findViewByIdSelector("songloft-tab-light") }
-        it.captureOnMove = { refreshCapture() }
+        it.captureBeforeFrame = { force ->
+            if (force) captureGeometry.reset()
+            refreshCapture()
+        }
     }
 
     @LynxProp(name = "songloft-glass", defaultBoolean = false)
@@ -82,6 +86,7 @@ class SongloftBlurUI(context: LynxContext) : LynxUIBlurView<LifecycleBlurView>(c
 class LifecycleBlurView(context: Context) : BlurView(context) {
     private val callbacks = BlurCallbackLifetime()
     private var captureBeforeDraw = false
+    private var recaptureOnNextDraw = false
     private var glassEnabled = false
     private var lightIntensity = 0.55f
     private var glass: GlassRefraction? = null
@@ -90,7 +95,7 @@ class LifecycleBlurView(context: Context) : BlurView(context) {
     internal var tabSource: (() -> View?)? = null
     internal var tabSelection: (() -> View?)? = null
     internal var tabLight: (() -> View?)? = null
-    internal var captureOnMove: (() -> Unit)? = null
+    internal var captureBeforeFrame: ((force: Boolean) -> Unit)? = null
     private var tabEngagement = 0f
     private var tabObserver: ViewTreeObserver? = null
     private var disposed = false
@@ -118,6 +123,15 @@ class LifecycleBlurView(context: Context) : BlurView(context) {
     override fun onDetachedFromWindow() {
         unregisterTabObserver()
         super.onDetachedFromWindow()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (!disposed && visibility == View.VISIBLE) {
+            // The renderer can discard the cached blur while the window is hidden.
+            // Rebuild it before the first visible frame, even if nothing moved.
+            recaptureOnNextDraw = true
+        }
     }
 
     private fun registerTabObserver() {
@@ -153,12 +167,13 @@ class LifecycleBlurView(context: Context) : BlurView(context) {
     }
 
     override fun onPreDraw(): Boolean {
-        if (tabLens) return true
+        if (disposed || tabLens || windowVisibility != View.VISIBLE) return true
         // SDK 4.0.0 queues capture with View.post(), one frame after the sheet
         // moves. Complete only pre-draw capture work before painting this frame.
         captureBeforeDraw = true
         try {
-            captureOnMove?.invoke()
+            captureBeforeFrame?.invoke(recaptureOnNextDraw)
+            recaptureOnNextDraw = false
             return super.onPreDraw()
         } finally {
             captureBeforeDraw = false
@@ -220,7 +235,7 @@ class LifecycleBlurView(context: Context) : BlurView(context) {
         tabSource = null
         tabSelection = null
         tabLight = null
-        captureOnMove = null
+        captureBeforeFrame = null
         if (Build.VERSION.SDK_INT >= 33) setRenderEffect(null)
         glass = null
     }
