@@ -1,5 +1,19 @@
 # 进展与交接（PROGRESS）
 
+<a id="plugin-audio-lyric-review"></a>
+
+## 2026-12-08 · 插件音效和车载歌词复审修复 / Plugin audio effects and car lyrics review fixes
+
+以合并提交 `155effd7` 加本地改动在 Linux x86_64、Node 22.17.1 上验证。`tsc -b`、Lynx 和 Web 构建、4,121 项 Vitest 和 47 项桌面测试通过。回归覆盖并发接管、页面关闭、切歌和恢复宿主歌词。桌面使用 FFmpeg 5.1.9 渲染实际滤镜，验证单声道直通、两种环绕的延迟声道和居中信号。桌面原生包和蓝牙车机尚未验证。 [音效 PR](https://github.com/songloft-org/songloft-player-lynx/pull/30) · [歌词 PR](https://github.com/songloft-org/songloft-player-lynx/pull/31)
+
+Verification used merge `155effd7` with local changes on Linux x86_64 and Node 22.17.1. `tsc -b`, the Lynx and Web builds, 4,121 Vitest tests, and 47 desktop tests passed. Regression tests cover concurrent ownership, page teardown, track changes, and host lyric restoration. Desktop filters rendered through FFmpeg 5.1.9 to verify mono passthrough, the delayed channels of both surround presets, and centred input. Native desktop packages and Bluetooth head units remain untested.
+
+复审补修以同一合并提交为基线。桌面 `loadfile` 带文件级兼容滤镜，旧曲的滤镜回执失败不会拦截切歌。`supported` 与已生效效果独立回读。回归覆盖立体声恢复失败、显式重试、旧壳能力和刷新到空歌词。libmpv 0.35.1 用实际生成的单声道滤镜图验证了在拒绝运行时滤镜写入后仍能加载音频。Windows/macOS 使用的 libmpv 0.41.0 和车机待验。
+
+The follow-up uses the same merge baseline. Desktop `loadfile` receives compatible file-local filters, so a rejected filter write on the outgoing track does not prevent switching tracks. The host reports supported and active effects separately. Regressions exercise rejected stereo restores, explicit retries, legacy shell capability, and refreshing to empty lyrics. Libmpv 0.35.1 loaded audio with the generated mono graph after a rejected live write. The Windows/macOS libmpv 0.41.0 packages and Bluetooth head units still need verification.
+
+本次补修通过 `tsc -b`、Lynx 和 Web 构建、4,125 项 Vitest 和 47 项桌面测试。The follow-up passed `tsc -b`, both Lynx and Web builds, 4,125 Vitest tests, and 47 desktop tests.
+
 <a id="playlist-import-skipped-count"></a>
 
 ## 2026-12-07 · 歌单恢复跳过数 / Skipped tracks in playlist restore

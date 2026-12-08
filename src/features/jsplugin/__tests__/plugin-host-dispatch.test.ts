@@ -5,7 +5,8 @@ import { usePlayerStore } from '../../player/store/index.js'
 import { handlePluginHostCall, playerStateToJson, pluginPlayerStateChanged, type PluginHostContext } from '../domain/plugin-host-dispatch.js'
 import { createPluginReplyGate } from '../domain/plugin-host-reply.js'
 import { pluginHostContext } from '../domain/plugin-host-context.js'
-import { getAudio } from '../../../native/audio-facade.js'
+import { getAudio, setAudioForTests } from '../../../native/audio-facade.js'
+import { NativeSongloftAudio, type SongloftAudioNativeModule } from '../../../native/native-audio.js'
 import { endPluginNotificationLyric } from '../../player/store/plugin-notification-lyric.js'
 
 const h = vi.hoisted(() => ({ playlist: vi.fn(), favorite: vi.fn() }))
@@ -481,7 +482,7 @@ test('plugin playback UI opens after the reply, stays on the same queue and reje
   const gate = createPluginReplyGate()
   expect(await handlePluginHostCall({ ns: 'host', method: 'getInfo' }, host))
     .toMatchObject({ data: { capabilities: expect.arrayContaining([
-      'player', 'player.notificationLyric', 'player.playerBar', 'player.openPlayer', 'player.openQueue',
+      'player', 'player.playerBar', 'player.openPlayer', 'player.openQueue',
     ]) } })
   expect(await invoke('openPlayer')).toMatchObject({ ok: false, error: 'no current song' })
 
@@ -554,9 +555,10 @@ test('plugin can apply a custom 10-band EQ curve through the native gains channe
 
 test('plugin can apply time-varying stereo rotation and it is rejected without the capability', async () => {
   let mask = 23 // equalizer(1) + reverb(2) + width(4) + rotation(16)
+  let appliedMask: number | undefined
   const write = vi.fn((_: string, reply: (ok: boolean) => void) => reply(true))
   vi.stubGlobal('NativeModules', { SongloftAudio: {
-    getPluginAudioEffects: (reply: (m: number) => void) => reply(mask),
+    getPluginAudioEffects: (reply: (supported: number, applied?: number) => void) => reply(mask, appliedMask),
     setPluginAudioEffects: write,
   } })
   const ownedCall = (method: string, params?: Record<string, unknown>) =>
@@ -589,6 +591,15 @@ test('plugin can apply time-varying stereo rotation and it is rejected without t
         .toMatchObject({ ok: false })
     }
     expect(write).toHaveBeenCalledTimes(1)
+
+    // Desktop can still support rotation after a failed filter restore.
+    appliedMask = 7
+    expect(await ownedCall('getAudioEffects')).toMatchObject({ data: {
+      supported: { rotation: { rate: [0.05, 2], depth: [0, 1] } }, applied: null,
+    } })
+    expect(await ownedCall('applyAudioEffects', { playbackId, effects })).toEqual({ ok: true, data: effects })
+    appliedMask = 23
+    expect(await ownedCall('getAudioEffects')).toMatchObject({ data: { applied: effects } })
 
     mask = 7
     expect(await ownedCall('applyAudioEffects', { playbackId, effects })).toMatchObject({ ok: false })
@@ -651,7 +662,9 @@ test('plugin can apply dynamics, texture and virtual surround as one native prof
 
 test('a plugin can own the Bluetooth car lyric title and only its owner can clear it', async () => {
   vi.stubGlobal('SystemInfo', { platform: 'Android' })
-  const write = vi.spyOn(getAudio(), 'updateNotificationLyric').mockResolvedValue()
+  const audio = getAudio()
+  const write = vi.fn().mockResolvedValue(undefined)
+  audio.notificationLyricWriter = write
   const owned = (method: string, params?: Record<string, unknown>) =>
     handlePluginHostCall({ ns: 'player', method, params }, {
       ...ctx, pluginEntryPath: 'car-lyrics', isPluginActive: () => true,
@@ -684,15 +697,42 @@ test('a plugin can own the Bluetooth car lyric title and only its owner can clea
       .toMatchObject({ ok: false, error: expect.stringContaining('another plugin') })
     expect(await inactive('setNotificationLyric', { line: 'stale' }))
       .toMatchObject({ ok: false })
+    expect(await inactive('getNotificationLyric'))
+      .toMatchObject({ data: { active: false, line: null } })
     expect(await inactive('clearNotificationLyric')).toMatchObject({ ok: false })
     expect(write).toHaveBeenCalledTimes(1)
 
+    write.mockRejectedValueOnce(new Error('lyric bridge refused restore'))
+    expect(await owned('clearNotificationLyric')).toMatchObject({ ok: false, error: 'lyric bridge refused restore' })
+    expect(await owned('getNotificationLyric')).toMatchObject({ data: { active: true, line: 'from plugin' } })
     expect(await owned('clearNotificationLyric')).toEqual({ ok: true, data: { cleared: true } })
-    expect(write).toHaveBeenLastCalledWith(null, false)
+    expect(write).toHaveBeenLastCalledWith(null, true)
     expect(await owned('getNotificationLyric')).toMatchObject({ data: { active: false, line: null } })
   } finally {
     await endPluginNotificationLyric()
-    write.mockRestore()
+    delete audio.notificationLyricWriter
+    vi.unstubAllGlobals()
+  }
+})
+
+test.each([true, false])('legacy lyric selector present=%s still lacks car title capability', async (legacy) => {
+  vi.stubGlobal('SystemInfo', { platform: 'iOS' })
+  const original = getAudio()
+  const legacyWrite = vi.fn()
+  const native = legacy ? { updateNotificationLyric: legacyWrite } : {}
+  setAudioForTests(new NativeSongloftAudio(native as unknown as SongloftAudioNativeModule, null))
+  const caller = { ...ctx, platform: 'ios', pluginEntryPath: 'car', isPluginActive: () => true }
+  try {
+    const info = await handlePluginHostCall({ ns: 'host', method: 'getInfo' }, caller)
+    expect(info.data).not.toMatchObject({ capabilities: expect.arrayContaining(['player.notificationLyric']) })
+    const write = await handlePluginHostCall({ ns: 'player', method: 'setNotificationLyric', params: { line: 'line' } }, caller)
+    expect(write).toMatchObject({ ok: false, error: 'notification lyrics are unavailable' })
+    expect(await handlePluginHostCall({ ns: 'player', method: 'getNotificationLyric' }, caller))
+      .toMatchObject({ data: { available: false, active: false } })
+    expect(legacyWrite).not.toHaveBeenCalled()
+  } finally {
+    await endPluginNotificationLyric()
+    setAudioForTests(original)
     vi.unstubAllGlobals()
   }
 })

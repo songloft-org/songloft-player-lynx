@@ -25,7 +25,7 @@ function validateSurround(value) {
     throw new Error('Invalid plugin spatial profile')
 }
 
-export function spatialFilters(profile) {
+export function spatialFilters(profile, stereo = true) {
   if (!profile) return ''
   const { side, dry, taps, rotation, dynamics, texture, surround } = profile
   if (!Number.isFinite(side) || side < 1 || side > 1.5 ||
@@ -44,38 +44,52 @@ export function spatialFilters(profile) {
 
   const direct = (1 + side) / 2
   const cross = (1 - side) / 2
-  const matrix = side === 1 ? '' :
+  const matrix = !stereo || side === 1 ? '' :
     `aformat=channel_layouts=stereo,pan=stereo|c0=${direct}*c0${cross}*c1|c1=${direct}*c1${cross}*c0,`
   // Equal-power pan driven by ffmpeg's time variable `t`. `pan` only accepts
   // static coefficients, so use `aeval`, whose per-channel expressions are
   // evaluated per sample. Verified with FFmpeg 8.0.1: the dominant channel
   // swaps across the rotation period.
-  const spin = rotation ? (() => {
+  const spin = stereo && rotation ? (() => {
     const phase = `2*PI*${rotation.rateHz}*t`
     const pan = `sin(${phase})*${rotation.depth}`
     const gl = `cos((${pan}+1)*PI/4)`
     const gr = `sin((${pan}+1)*PI/4)`
-    return `aeval=exprs=val(0)*${gl}|val(1)*${gr},`
+    return `aeval=exprs=val(0)*${gl}|val(1)*${gr}`
   })() : ''
+  const headroom = stereo ? 1 : side * (surround ? 1 + surround.rearGain + surround.lfeGain : 1)
   let base
   if (!taps.length) {
-    base = `${matrix}${spin}volume=${dry}`
+    base = `${matrix}volume=${dry * headroom}`
   } else {
     const rate = 48000
     const inputs = taps.map((_, index) => `[tap${index}]`).join('')
     const delayed = taps.map(({ milliseconds, gain }, index) =>
-      `[tap${index}]adelay=${Math.round(milliseconds * rate / 1000)}S:all=1,volume=${gain}[wet${index}]`,
+      `[tap${index}]adelay=${Math.round(milliseconds * rate / 1000)}S:all=1,volume=${gain * headroom}[wet${index}]`,
     )
     const wet = taps.map((_, index) => `[wet${index}]`).join('')
     base = [
       `${matrix}aresample=${rate},asplit=${taps.length + 1}[direct]${inputs}`,
-      `[direct]volume=${dry}[dry]`,
+      `[direct]volume=${dry * headroom}[dry]`,
       ...delayed,
-      `[dry]${wet}amix=inputs=${taps.length + 1}:duration=first:normalize=0${spin ? `,${spin.replace(/,$/, '')}` : ''}`,
+      `[dry]${wet}amix=inputs=${taps.length + 1}:duration=first:normalize=0`,
     ].join(';')
   }
 
   const extras = []
+  if (stereo && surround) {
+    const rear = surround.rearGain / 2
+    const lfe = surround.lfeGain / 2
+    // Match the mobile fold-down: opposite-polarity rear signals come from
+    // L - R, and the centre contributes only to the low-frequency channel.
+    extras.push([
+      'aformat=channel_layouts=stereo,asplit=3[front][rear][lfe]',
+      `[rear]pan=stereo|c0=${rear}*c1-${rear}*c0|c1=${rear}*c0-${rear}*c1,` +
+        `adelay=${surround.delayMs * 1.27}|${surround.delayMs}[rearWet]`,
+      `[lfe]pan=stereo|c0=${lfe}*c0+${lfe}*c1|c1=${lfe}*c0+${lfe}*c1,lowpass=f=470:p=1[lfeWet]`,
+      '[front][rearWet][lfeWet]amix=inputs=3:duration=first:normalize=0',
+    ].join(';'))
+  }
   if (dynamics) {
     extras.push(`acompressor=threshold=${dynamics.thresholdDb}dB:ratio=${dynamics.ratio}:` +
       `attack=${dynamics.attackMs}:release=${dynamics.releaseMs}:makeup=${dynamics.makeupDb}dB`)
@@ -88,20 +102,10 @@ export function spatialFilters(profile) {
       // aecho produces nothing on silence. Use a bounded, zero-mean random
       // component instead so vinyl/tape keep their signature texture.
       const level = texture.noise.toFixed(4)
-      extras.push(`aeval=exprs=val(0)+${level}*(random(0)*2-1)|val(1)+${level}*(random(1)*2-1)`)
+      extras.push(`aeval=exprs=val(ch)+${level}*(random(ch)*2-1):c=same`)
     }
     extras.push('alimiter=limit=0.95')
   }
-  if (surround) {
-    const rear = surround.rearGain.toFixed(3)
-    const lfe = surround.lfeGain.toFixed(3)
-    const delay = Math.round(surround.delayMs)
-    const far = Math.round(surround.delayMs * 1.27)
-    // aecho takes in_gain:out_gain:delays:decays, with multiple taps separated
-    // by `|`. Extra positional arguments are rejected by FFmpeg 8.0.1.
-    extras.push(`aecho=0.8:${rear}:${delay}|${far}:${(surround.rearGain * 0.7).toFixed(3)}|` +
-      `${(surround.rearGain * 0.45).toFixed(3)},` +
-      `pan=stereo|c0=c0+${lfe}*c1|c1=c1+${lfe}*c0`)
-  }
+  if (spin) extras.push(spin)
   return extras.length ? `${base},${extras.join(',')}` : base
 }

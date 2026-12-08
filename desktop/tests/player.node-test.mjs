@@ -92,7 +92,7 @@ test('plugin effects wait for the filter reply and failed writes preserve the pr
         pending = args[0]
         return ++request
       }
-      if (method === 'status') return { filterReply: request, filterError }
+      if (method === 'status') return { filterReply: request, filterError, generation: 0, ready: true, audioChannels: 2 }
       calls.push([method, ...args])
     } },
     network: { options: { insecureTls: false, proxy: null } },
@@ -112,7 +112,7 @@ test('plugin rotation adds a time-varying equal-power pan filter', async (t) => 
   let pending = ''
   const player = new DesktopPlayer({
     native: { player(method, ...args) {
-      if (method === 'status') return { filterReply: 1 }
+      if (method === 'status') return { filterReply: 1, generation: 0, ready: true, audioChannels: 2 }
       if (method === 'setAudioFilters') { pending = args[0]; return 1 }
     } },
     network: { options: { insecureTls: false, proxy: null } },
@@ -138,7 +138,7 @@ test('plugin dynamics, texture and surround append real audio filters', async (t
   let pending = ''
   const player = new DesktopPlayer({
     native: { player(method, ...args) {
-      if (method === 'status') return { filterReply: 1 }
+      if (method === 'status') return { filterReply: 1, generation: 0, ready: true, audioChannels: 2 }
       if (method === 'setAudioFilters') { pending = args[0]; return 1 }
     } },
     network: { options: { insecureTls: false, proxy: null } },
@@ -154,9 +154,9 @@ test('plugin dynamics, texture and surround append real audio filters', async (t
   }
   await player.command({ method: 'pluginAudioEffects', value: JSON.stringify({ gains: null, spatial }) })
   assert.match(pending, /acompressor=threshold=-18dB:ratio=4/)
-  assert.match(pending, /aeval=exprs=val\(0\)\+0\.0120\*\(random\(0\)\*2-1\)/)
-  assert.match(pending, /aecho=0\.8:0\.320:23\|29:0\.224\|0\.144/)
-  assert.match(pending, /pan=stereo\|c0=c0\+0\.180\*c1/)
+  assert.match(pending, /aeval=exprs=val\(ch\)\+0\.0120\*\(random\(ch\)\*2-1\):c=same/)
+  assert.match(pending, /adelay=29\.21\|23/)
+  assert.match(pending, /lowpass=f=470:p=1/)
   assert.match(pending, /alimiter=limit=0\.95/)
 
   pending = ''
@@ -173,7 +173,7 @@ test('host EQ edits wait for an in-flight plugin filter write', async (t) => {
   const writes = []
   const player = new DesktopPlayer({
     native: { player(method, ...args) {
-      if (method === 'status') return { filterReply: reply }
+      if (method === 'status') return { filterReply: reply, generation: 0, ready: true, audioChannels: 2 }
       if (method === 'setAudioFilters') {
         writes.push(args[0])
         return ++request
@@ -195,4 +195,64 @@ test('host EQ edits wait for an in-flight plugin filter write', async (t) => {
     await Promise.all([plugin, user])
   }
   assert.match(writes.at(-1), /equalizer=.*adelay=528S/)
+})
+
+test('the next source starts with compatible filters even when a live filter write would fail', async (t) => {
+  let generation = 0
+  let audioChannels = 0
+  let filterReply = 0
+  let filterError = ''
+  const calls = []
+  const player = new DesktopPlayer({
+    native: { player(method, ...args) {
+      if (method === 'status') return { generation, ready: true, audioChannels, filterReply, filterError }
+      calls.push([method, ...args])
+      if (method === 'load') generation = args[1]
+      if (method === 'setAudioFilters') return ++filterReply
+    } },
+    network: { options: { insecureTls: false, proxy: null } },
+  })
+  t.after(() => player.close())
+  const load = (id) => player.command({ method: 'load', value: `file:///${id}.wav`, options: { sourceId: id } })
+  const capability = () => player.command({ method: 'pluginAudioEffectsAvailable' })
+  const spatial = {
+    side: 1, dry: 1, taps: [], rotation: { rateHz: 1, depth: 1 },
+    dynamics: { thresholdDb: -18, ratio: 4, attackMs: 10, releaseMs: 160, makeupDb: 2 },
+  }
+  const apply = () => player.command({ method: 'pluginAudioEffects', value: JSON.stringify({ spatial }) })
+  await load('stereo')
+  audioChannels = 2
+  assert.equal((await capability()) & 16, 16)
+  await apply()
+  assert.match(calls.at(-1)[1], /cos\(/)
+
+  filterError = 'mpv rejected live filter replacement'
+  await load('mono')
+  audioChannels = 1
+  assert.equal(calls.at(-1)[0], 'load')
+  assert.equal(filterReply, 1)
+  assert.match(calls.at(-1)[3].af, /acompressor/)
+  assert.doesNotMatch(calls.at(-1)[3].af, /cos\(/)
+  assert.equal((await capability()) & (4 | 16 | 128), 0)
+  await assert.rejects(apply(), /require a stereo source/)
+
+  filterError = ''
+  await load('stereo-again')
+  audioChannels = 2
+  await wait(150)
+  assert.match(calls.findLast(([method]) => method === 'setAudioFilters')[1], /cos\(/)
+
+  filterError = 'mpv rejected stereo filters'
+  await load('stereo-with-filter-error')
+  const before = filterReply
+  await wait(350)
+  assert.equal(filterReply, before + 1, 'a rejected filter is not retried on every status tick')
+  const effects = () => player.command({ method: 'pluginAudioEffectsAvailable', options: { includeApplied: true } })
+  const unavailable = await effects()
+  assert.equal(unavailable.supported & 16, 16)
+  assert.equal(unavailable.applied & 16, 0)
+  filterError = ''
+  await apply()
+  assert.equal(filterReply, before + 2, 'the user can still retry explicitly')
+  assert.equal((await effects()).applied & 16, 16)
 })

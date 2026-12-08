@@ -1,5 +1,15 @@
 # Lynx Client Development Lessons
 
+### Bind temporary playback metadata ownership to the page and track
+
+- Lynx #31 (`e7b91511`) recorded ownership after awaiting the bridge, so two concurrent requests could both succeed. Advancing the playlist left the previous owner in place. Closing a native plugin page also omitted release.
+- Reserve ownership for the active page before writing. Serialize writes and restores, invalidate old work on track changes, and release only the closing page's ownership. Test track changes through the player store and use a delayed bridge reply to exercise concurrent writes and teardown. Seen 1× (2026-12-08). [Reviewed PR](https://github.com/songloft-org/songloft-player-lynx/pull/31)
+- The same review verified that the legacy iOS selector only writes comments. Plugin capability requires the two-argument layout method. Subscribe to the current host lyric line to keep the restore target up to date when a refresh finds no lyrics. Keep ownership after an explicit clear fails so the caller can retry.
+
+### Start a new track with file-local filters
+
+- The first local fix on Lynx `155effd7` awaited an update to the outgoing track's filters. Injecting an mpv rejection prevented submission of the next `loadfile` command. Pass compatible filters as the file-local `af` option and restore stereo effects when the channel count becomes available. Retry automatic filter changes when the track or channel layout changes, and allow plugins to retry explicitly. Libmpv 0.35.1 loaded a mono file with file-local `af` after rejecting a live filter write. Seen 1× (2026-12-08).
+
 ### Check attachment state before retrying a dev release
 
 - GitHub returned HTTP 502 when the `43688563` dev publisher tried to delete the old APK, leaving a draft. Handle each attachment individually, read the draft after a 5xx response, and reuse uploaded attachments with matching SHA-256 digests. Verify every asset from the current build before publishing. The replay covers failed deletion, empty assets, and lost responses after successful operations. Seen 1× (2026-12-06). [Verification](docs/project/progress.md#lynx-dev-release-recovery)

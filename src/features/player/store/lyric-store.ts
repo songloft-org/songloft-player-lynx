@@ -4,7 +4,6 @@ import { logInfo, logWarn } from '../../../core/logging/client-logger.js'
 import { apiPrefix } from '../../../core/config/app-config.js'
 import { ApiError } from '../../../core/network/http-client.js'
 import type { Song } from '../../../models/song.js'
-import { getAudio } from '../../../native/audio-facade.js'
 import { getFloatingLyricModule } from '../../../native/floating-lyric.js'
 import { isFloatingLyricOverlayEnabled } from '../../settings/domain/floating-lyric-overlay.js'
 import {
@@ -19,10 +18,7 @@ import { defaultLyricFetcher, type LyricFetcher } from '../data/lyric-source.js'
 import { cacheLyric, getCachedLyric, removeCachedLyric } from '../data/lyric-cache.js'
 import { readNotificationLyricInTitle } from '../../settings/data/settings-prefs.js'
 import { cachedSongIdentity } from '../domain/offline-cache.js'
-import {
-  hasPluginNotificationLyricOwner,
-  updatePluginNotificationLyricRestore,
-} from './plugin-notification-lyric.js'
+import { updateHostNotificationLyric } from './plugin-notification-lyric.js'
 
 export interface LyricState {
   lyrics: LyricLine[]
@@ -271,7 +267,7 @@ export const useLyricStore = create<LyricState>((set, get) => {
     },
 
     syncPosition: (positionMs) => {
-      const { lyrics, synced, currentIndex, notificationLyricInTitle } = get()
+      const { lyrics, synced, currentIndex } = get()
       if (!synced || lyrics.length === 0) return
       const next = findCurrentLine(lyrics, positionMs)
       if (next !== currentIndex) {
@@ -286,28 +282,12 @@ export const useLyricStore = create<LyricState>((set, get) => {
         if (text && isFloatingLyricOverlayEnabled()) {
           void getFloatingLyricModule().updateLyric(text, lyrics[next + 1]?.text ?? '')
         }
-        // A plugin may own the title for Bluetooth car kits. Keep its restore
-        // point current, but leave the on-screen line alone in that case.
-        updatePluginNotificationLyricRestore(text, notificationLyricInTitle)
-        if (!hasPluginNotificationLyricOwner()) {
-          void getAudio().updateNotificationLyric(text, notificationLyricInTitle)
-        }
       }
     },
 
     setNotificationLyricInTitle: (inTitle) => {
       prefSet = true
       set({ notificationLyricInTitle: inTitle })
-      const { lyrics, currentIndex } = get()
-      const text = currentIndex >= 0 && currentIndex < lyrics.length
-        ? lyrics[currentIndex]?.text ?? null
-        : null
-      if (text) {
-        updatePluginNotificationLyricRestore(text, inTitle)
-        if (!hasPluginNotificationLyricOwner()) {
-          void getAudio().updateNotificationLyric(text, inTitle)
-        }
-      }
     },
 
     clear: () => {
@@ -315,4 +295,11 @@ export const useLyricStore = create<LyricState>((set, get) => {
       set({ ...EMPTY })
     },
   }
+})
+
+useLyricStore.subscribe((state, previous) => {
+  const line = state.lyrics[state.currentIndex]?.text ?? null
+  const previousLine = previous.lyrics[previous.currentIndex]?.text ?? null
+  if (line !== previousLine || state.notificationLyricInTitle !== previous.notificationLyricInTitle)
+    updateHostNotificationLyric(line, state.notificationLyricInTitle)
 })

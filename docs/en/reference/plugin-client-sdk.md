@@ -73,7 +73,7 @@ Check `host.getInfo().capabilities` for `player.audioEffects`. Apply can fail if
 
 | `player` method | Parameters and result |
 |---|---|
-| `getAudioEffects` | Returns `{ playbackId, supported, applied }`. The ID is visible to the plugin that started this session and is `null` for other callers. Presets appear in `supported.equalizer.presets`, `supported.reverb.presets`, `supported.stereoWidth.presets`, `supported.dynamics.presets`, `supported.texture.presets`, and `supported.surround.presets`. Custom EQ ranges appear in `supported.equalizer.bands` and rotation ranges in `supported.rotation`. `applied` is `null` until a supported plugin effect takes effect, and stays hidden after a capability downgrade. |
+| `getAudioEffects` | Returns `{ playbackId, supported, applied }`. The ID is visible to the plugin that started this session and is `null` for other callers. Presets appear in `supported.equalizer.presets`, `supported.reverb.presets`, `supported.stereoWidth.presets`, `supported.dynamics.presets`, `supported.texture.presets`, and `supported.surround.presets`. Custom EQ ranges appear in `supported.equalizer.bands` and rotation ranges in `supported.rotation`. `applied` contains the plugin effects currently active, or `null` when none are active. |
 | `applyAudioEffects` | Pass `{ playbackId, effects }` to replace the plugin effects and return the applied configuration that is still supported. An unsupported effect, preset or field rejects the entire request. |
 | `clearAudioEffects` | Pass `{ playbackId }` to restore the user's effects while playback continues. Repeated clears are accepted within the same valid session. |
 
@@ -108,15 +108,15 @@ The external URL and fullscreen APIs were verified on an Android 14 emulator and
 
 ## Plugin car Bluetooth lyrics
 
-Available when `host.getInfo().capabilities` contains `player.notificationLyric` (Android / iOS / HarmonyOS; not Web or desktop). The host already writes the current lyric line into the system now-playing info. This interface lets a plugin temporarily take over that line for an independent car-kit lyrics switch or its own lyric source.
+Available when `host.getInfo().capabilities` contains `player.notificationLyric`. Android, iOS, and HarmonyOS require a native shell that supports both notification lyric layouts. The host already writes the current lyric line into the system now-playing info. This interface lets a plugin temporarily take over that line for an independent car-kit lyrics switch or its own lyric source.
 
 | `player` method | Parameters and result |
 |---|---|
-| `getNotificationLyric` | No parameters. Returns `{ available, active, line, inTitle }`. `line: null` means no plugin owns the title; other plugins see `active: false`. |
-| `setNotificationLyric` | Takes `{ line, inTitle }`. `line` is a string or `null` (blank means `null`); `inTitle` defaults to `true`. Returns the written `{ line, inTitle }`. |
-| `clearNotificationLyric` | No parameters. Returns `{ cleared: true/false }`; clears the plugin text, then restores the host's latest lyric line. |
+| `getNotificationLyric` | No parameters. Returns `{ available, active, line, inTitle }`. `active` indicates ownership by the current active page. `line` can be `null` when there is no plugin lyric text. |
+| `setNotificationLyric` | Takes `{ line, inTitle }`. `line` is a string or `null` (blank means `null`), and `inTitle` defaults to `true`. Returns the `{ line, inTitle }` submitted to the native media session. |
+| `clearNotificationLyric` | No parameters. Returns `{ cleared: true/false }`; releases the title and restores the host's current lyric line or song name. |
 
-Only one plugin owns the title at a time. A second plugin's write is rejected, and writes/clears are rejected once the calling page is no longer active. The host releases the title automatically when the plugin page closes, the plugin is disabled or removed, the song changes, playback stops, or casting starts. Host lyrics keep scrolling on the phone; they simply stop overwriting the plugin-owned line.
+One active plugin page can own the title at a time. Writes from other pages are rejected. The host releases the title when the user leaves the plugin page, the plugin is disabled or removed, the song changes, playback stops, or casting starts. A page can request ownership again after reopening or changing songs. Host lyrics keep scrolling on the phone while the plugin owns the title.
 
 Bluetooth has no dedicated lyrics field. This reuses the title field that normally carries the song name, so the car shows one line at a time; horizontal scrolling depends on the head unit. A head unit that only reads the title once per track will not show mid-song updates.
 

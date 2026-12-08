@@ -63,6 +63,7 @@ export function LynxPluginFrame({ entryPath, isTabEntry, active, webBundleRevisi
   const reportStartupFailure = useContext(StartupPluginFailure)
   const initialLoadSettled = useRef(false)
   const activeRef = useRef(active !== false)
+  const notificationLyricPage = useRef(Symbol()).current
   const desktopWindowVisible = useRef(desktopConfig()?.windowVisible !== false)
   activeRef.current = active !== false
   const frameId = useMemo(() => `frame-${entryPath}-${Date.now()}`, [entryPath])
@@ -168,6 +169,7 @@ export function LynxPluginFrame({ entryPath, isTabEntry, active, webBundleRevisi
       handlePluginHostCall(request, {
         ...frameContext,
         pluginEntryPath: entryPath,
+        notificationLyricPage,
         isPluginActive: () => connected && activeRef.current,
       }),
     )
@@ -194,7 +196,12 @@ export function LynxPluginFrame({ entryPath, isTabEntry, active, webBundleRevisi
       host.dispose()
       if (nativeHost.current === host) nativeHost.current = null
     }
-  }, [frameId, isWeb])
+  }, [frameId, isWeb, notificationLyricPage])
+
+  useEffect(() => {
+    if (isWeb || active === false) return
+    return () => { void endPluginNotificationLyric(entryPath, notificationLyricPage) }
+  }, [active, entryPath, isWeb, notificationLyricPage])
 
   useEffect(() => {
     if (!isWeb && active !== undefined)
@@ -314,7 +321,6 @@ export function LynxPluginFrame({ entryPath, isTabEntry, active, webBundleRevisi
 
     return () => {
       active = false
-      void endPluginNotificationLyric(entryPath)
       replies.clear()
       setLynxFrameBridgeHandlers(null)
       /*

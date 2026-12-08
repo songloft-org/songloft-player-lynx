@@ -73,6 +73,8 @@ Napi::Value Invoke(const Napi::CallbackInfo &info) {
                Napi::Number::New(info.Env(), ready ? state.video_width : 0));
     result.Set("videoHeight",
                Napi::Number::New(info.Env(), ready ? state.video_height : 0));
+    result.Set("audioChannels",
+               Napi::Number::New(info.Env(), ready ? state.audio_channels : 0));
     result.Set("generation", Napi::Number::New(info.Env(), engine->generation));
     result.Set("ready", Napi::Boolean::New(info.Env(), ready));
     result.Set("completed", Napi::Boolean::New(info.Env(), engine->completed));

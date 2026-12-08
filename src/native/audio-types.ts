@@ -117,6 +117,8 @@ export interface SongloftAudio {
    *   `AudioService.updateNowPlayingLyric(inTitle:)`.
    */
   updateNotificationLyric(lyric: string | null, inTitle?: boolean): Promise<void>
+  /** Present when the native host accepts both notification lyric layouts. */
+  notificationLyricWriter?: (lyric: string | null, inTitle: boolean) => Promise<void>
   /** Request the native side to emit a volumeChanged event with current system volume. */
   getVolume(): Promise<void>
 

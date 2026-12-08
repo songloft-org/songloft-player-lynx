@@ -65,6 +65,7 @@ export function HtmlPluginFrame({ entryPath, isTabEntry, active = true }: {
   }
   const webviewRef = useRef<NodesRef>(null)
   const nativePageGeneration = useRef(0)
+  const notificationLyricPage = useRef(Symbol()).current
   const nativeReplies = useRef(createPluginReplyGate()).current
   useEffect(() => {
     nativePageGeneration.current++
@@ -73,6 +74,10 @@ export function HtmlPluginFrame({ entryPath, isTabEntry, active = true }: {
       nativeReplies.clear()
     }
   }, [src, nativeReplies])
+  useEffect(() => {
+    if (isWeb || !active || !src) return
+    return () => { void endPluginNotificationLyric(entryPath, notificationLyricPage) }
+  }, [active, entryPath, isWeb, notificationLyricPage, src])
   const backBridgeRef = useRef<ReturnType<typeof createPluginBackBridge> | null>(null)
   const canPluginBackRef = useRef(false)
   const [canPluginBack, setCanPluginBack] = useState(false)
@@ -323,6 +328,7 @@ export function HtmlPluginFrame({ entryPath, isTabEntry, active = true }: {
       const generation = nativePageGeneration.current
       const callerContext = Object.create(hostContext) as PluginHostContext
       callerContext.pluginEntryPath = entryPath
+      callerContext.notificationLyricPage = notificationLyricPage
       callerContext.isPluginActive = () =>
         activeRef.current && !!node && webviewRef.current === node && generation === nativePageGeneration.current
       void handlePluginHostCall(call, callerContext).then(result => {
@@ -512,7 +518,6 @@ function WebPluginFrame({ src, frameKey, onBackMessage, onConnectBack, onOpenFai
 
     return () => {
       closed = true
-      void endPluginNotificationLyric(frameKey)
       replies.clear()
       unsubTheme?.()
       unsubPlayer?.()

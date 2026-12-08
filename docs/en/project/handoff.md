@@ -1,5 +1,9 @@
 # Handoff (2026-10-14)
 
+## 2026-12-08 · Plugin audio effects and car lyrics review fixes
+
+Car lyrics require the native two-layout method and the restore target follows the current host lyric. Desktop suspends or restores stereo effects based on media channel count and can switch tracks after a rejected filter write. Bluetooth head units and native desktop packages still need verification. [Verification](../../project/progress.md#plugin-audio-lyric-review)
+
 ## 2026-12-07 · Skipped tracks in playlist restore
 
 The import completion message displays the skipped track count returned by the server. [Verification](../../project/progress.md#playlist-import-skipped-count)

@@ -57,12 +57,12 @@ import { canLoopSegment, canSeekBy, type AbLoop, type PlayerData } from './deriv
 import { configureDlnaPlayer, useDlnaStore } from './dlna-store.js'
 import { useAppSessionStore } from '../../../store/app-session.js'
 import { endPluginPlayback, startPluginPlayback } from './plugin-audio-effects.js'
-import { endPluginNotificationLyric } from './plugin-notification-lyric.js'
+import { resetPluginNotificationLyric } from './plugin-notification-lyric.js'
 
 /** All transient plugin output (DSP + car-kit lyric title) ends together. */
-function endTransientPluginState(owner?: string) {
-  endPluginPlayback(owner)
-  void endPluginNotificationLyric(owner)
+function endTransientPluginState() {
+  endPluginPlayback()
+  resetPluginNotificationLyric()
 }
 
 /**
@@ -1987,8 +1987,11 @@ useDlnaStore.subscribe((session, previous) => {
 
 usePlayerStore.subscribe((state, previous) => {
   if (!state.currentSong && previous.currentSong) endTransientPluginState()
-  if (state.abLoop && (state.currentSong?.id !== previous.currentSong?.id ||
-    state.currentSong?.type !== previous.currentSong?.type)) state.clearAbLoop()
+  if (state.currentSong?.id !== previous.currentSong?.id ||
+    state.currentSong?.type !== previous.currentSong?.type) {
+    if (state.currentSong) resetPluginNotificationLyric()
+    if (state.abLoop) state.clearAbLoop()
+  }
 })
 
 // ── playback state persistence ───────────────────────────────────────────────

@@ -18,16 +18,16 @@ function ffmpegBinary() {
 const ffmpeg = ffmpegBinary()
 const renderTest = ffmpeg ? test : test.skip
 
-function render(profile, input, seconds) {
+function render(profile, input, seconds, stereo = true) {
   const args = [
     '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', input,
-    '-af', spatialFilters(profile), '-t', String(seconds),
-    '-ac', '2', '-ar', String(SAMPLE_RATE), '-f', 's16le', '-acodec', 'pcm_s16le', '-',
+    '-af', spatialFilters(profile, stereo), '-t', String(seconds),
+    '-ar', String(SAMPLE_RATE), '-f', 's16le', '-acodec', 'pcm_s16le', '-',
   ]
   const result = spawnSync(ffmpeg, args, { maxBuffer: 128 * 1024 * 1024 })
   assert.equal(result.status, 0, `ffmpeg rejected the filter: ${result.stderr?.toString() ?? ''}`)
   const bytes = result.stdout
-  assert.equal(bytes.length % 4, 0, 'ffmpeg must return interleaved stereo PCM16')
+  assert.equal(bytes.length % (stereo ? 4 : 2), 0, 'ffmpeg must return PCM16')
   return bytes
 }
 
@@ -36,7 +36,7 @@ function frames(bytes) {
   return Array.from({ length: count }, (_, index) => {
     const left = bytes.readInt16LE(index * 4)
     const right = bytes.readInt16LE(index * 4 + 2)
-    return [Math.abs(left), Math.abs(right), left]
+    return [Math.abs(left), Math.abs(right), left, right]
   })
 }
 
@@ -50,8 +50,7 @@ function peakIn(data, from, to, channel) {
 const tone = (amplitude, seconds) =>
   `aevalsrc=${amplitude}*sin(2*PI*1000*t)|${amplitude}*sin(2*PI*1000*t):s=${SAMPLE_RATE}:d=${seconds}`
 const silence = (seconds) => `aevalsrc=0|0:s=${SAMPLE_RATE}:d=${seconds}`
-const burst = `aevalsrc=0.5*sin(2*PI*4000*t)*exp(-500*t)|` +
-  `0.5*sin(2*PI*4000*t)*exp(-500*t):s=${SAMPLE_RATE}:d=0.2`
+const impulse = (right) => `aevalsrc=0.5*not(n)|${right}*not(n):s=${SAMPLE_RATE}:d=0.2`
 
 renderTest('rotation renders a real equal-power channel swap', () => {
   const data = frames(render(
@@ -68,19 +67,43 @@ renderTest('rotation renders a real equal-power channel swap', () => {
     `three-quarter period must favour left: ${threeQuarterLeft}/${threeQuarterRight}`)
 })
 
-renderTest('both virtual surround presets render separated delay taps', () => {
+renderTest('virtual surround delays the stereo difference in opposite channels', () => {
   for (const surround of [
     { delayMs: 23, rearGain: 0.32, lfeGain: 0.18 },
-    { delayMs: 29, rearGain: 0.24, lfeGain: 0.12 },
+    { delayMs: 31, rearGain: 0.45, lfeGain: 0.24 },
   ]) {
-    const data = frames(render({ side: 1, dry: 0.8, taps: [], surround }, burst, 0.2))
+    const profile = { side: 1, dry: 1 / (1 + surround.rearGain + surround.lfeGain), taps: [], surround }
+    const stereo = frames(render(profile, impulse(-0.5), 0.2))
+    const centre = frames(render(profile, impulse(0.5), 0.2))
     const delay = Math.round(surround.delayMs * SAMPLE_RATE / 1000)
     const far = Math.round(surround.delayMs * 1.27 * SAMPLE_RATE / 1000)
-    assert.ok(peakIn(data, delay - 30, delay + 30, 0) > 100,
-      `first delay tap missing at ${surround.delayMs} ms`)
-    assert.ok(peakIn(data, far - 30, far + 30, 1) > 100,
-      `second delay tap missing at ${far} samples`)
+    assert.ok(stereo[delay][3] > 1000)
+    assert.equal(stereo[delay][2], 0)
+    const farTap = stereo.slice(far - 1, far + 2)
+    assert.ok(farTap.some(([, , left]) => left < -1000))
+    assert.ok(farTap.every(([, , , right]) => right === 0))
+    assert.ok(centre[1][2] > 0, 'centred input still contributes to the low-pass channel')
+    assert.ok(centre.slice(delay - 2, far + 3).every(([left, right]) => left <= 1 && right <= 1),
+      'centred input must produce no delayed rear signal')
   }
+})
+
+renderTest('mono PCM is unchanged when stereo-only filters are suspended', () => {
+  const input = `aevalsrc=0.25*sin(2*PI*1000*t):s=${SAMPLE_RATE}:d=1`
+  const surround = { delayMs: 23, rearGain: 0.32, lfeGain: 0.18 }
+  const dry = 1 / (1 + surround.rearGain + surround.lfeGain)
+  const bypass = render({ side: 1, dry: 1, taps: [] }, input, 1, false)
+  const suspended = render({ side: 1, dry, taps: [], rotation: { rateHz: 1, depth: 1 }, surround }, input, 1, false)
+  assert.equal(suspended.length, SAMPLE_RATE * 2)
+  assert.deepEqual(suspended, bypass)
+})
+
+renderTest('texture noise preserves the mono layout when stereo-only filters are suspended', () => {
+  const texture = { drive: 1.1, mix: 0.18, noise: 0.012 }
+  const pcm = render({ side: 1, dry: 1, taps: [], texture, rotation: { rateHz: 1, depth: 1 } },
+    `aevalsrc=0:s=${SAMPLE_RATE}:d=0.1`, 0.1, false)
+  assert.equal(pcm.length, SAMPLE_RATE / 10 * 2)
+  assert.ok(pcm.some(byte => byte !== 0))
 })
 
 renderTest('vinyl and tube share one bounded texture contract', () => {

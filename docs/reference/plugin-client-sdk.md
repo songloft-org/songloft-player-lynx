@@ -73,7 +73,7 @@ WebView 全屏需要提供新版 `common.js` 的服务端，原生 Lynx 插件�
 
 | `player` 方法 | 参数及结果 |
 |---|---|
-| `getAudioEffects` | 返回 `{ playbackId, supported, applied }`。`playbackId` 只对发起此会话的插件可见，其他情况为 `null`。预设列表位于 `supported.equalizer.presets`、`supported.reverb.presets`、`supported.stereoWidth.presets`、`supported.dynamics.presets`、`supported.texture.presets` 和 `supported.surround.presets`；自定义曲线范围在 `supported.equalizer.bands`，旋转范围在 `supported.rotation`。未应用插件音效或能力降级后，`applied` 为 `null`。 |
+| `getAudioEffects` | 返回 `{ playbackId, supported, applied }`。`playbackId` 只对发起此会话的插件可见，其他情况为 `null`。预设列表位于 `supported.equalizer.presets`、`supported.reverb.presets`、`supported.stereoWidth.presets`、`supported.dynamics.presets`、`supported.texture.presets` 和 `supported.surround.presets`；自定义曲线范围在 `supported.equalizer.bands`，旋转范围在 `supported.rotation`。`applied` 只包含当前生效的插件音效，没有生效项时为 `null`。 |
 | `applyAudioEffects` | 传 `{ playbackId, effects }`，一次替换插件音效，返回实际应用且当前能力支持的配置。不支持的效果、预设、字段或参数使整个请求失败。 |
 | `clearAudioEffects` | 传 `{ playbackId }`，恢复用户原有音效并继续播放。同一有效会话内可以重复调用。 |
 
@@ -108,15 +108,15 @@ Android 14 模拟器和 WebView 113 的调试包验证了插件启动播放、�
 
 ## 插件车载蓝牙歌词
 
-`host.getInfo().capabilities` 含 `player.notificationLyric` 时可用（Android / iOS / HarmonyOS；Web、桌面不提供）。宿主本来就会把当前歌词写进系统「正在播放」信息；这个接口让插件临时接管那一行，用来做独立的车载蓝牙歌词开关或自己的歌词源。
+`host.getInfo().capabilities` 含 `player.notificationLyric` 时可用。Android、iOS 和 HarmonyOS 需要支持两种通知歌词布局的原生壳。宿主本来就会把当前歌词写进系统「正在播放」信息；这个接口让插件临时接管那一行，用来做独立的车载蓝牙歌词开关或自己的歌词源。
 
 | `player` 方法 | 参数及结果 |
 |---|---|
-| `getNotificationLyric` | 无参数，返回 `{ available, active, line, inTitle }`。`line` 为 `null` 表示没有插件占用；其他插件读到 `active: false`。 |
-| `setNotificationLyric` | 传 `{ line, inTitle }`。`line` 为字符串或 `null`（空串等同 `null`），`inTitle` 默认 `true`；返回实际写入的 `{ line, inTitle }`。 |
-| `clearNotificationLyric` | 无参数，返回 `{ cleared: true/false }`；先清除插件文字，再恢复宿主当前歌词行。 |
+| `getNotificationLyric` | 无参数，返回 `{ available, active, line, inTitle }`。`active` 表示当前活动页面是否拥有标题。`line` 可为 `null`，表示当前没有插件歌词。 |
+| `setNotificationLyric` | 传 `{ line, inTitle }`。`line` 为字符串或 `null`（空串等同 `null`），`inTitle` 默认 `true`。返回已提交给原生媒体会话的 `{ line, inTitle }`。 |
+| `clearNotificationLyric` | 无参数，返回 `{ cleared: true/false }`；释放标题，恢复宿主当前歌词行或歌名。 |
 
-标题同一时刻只归一个插件所有。第二个插件写入会被拒绝；调用页不再处于活动状态后，写入和清除都会被拒绝。插件页关闭、插件被禁用/删除、切歌、停止播放或切换投屏时，宿主自动释放标题。宿主歌词仍在手机端继续滚动，只是不再覆盖插件占用的那一行。
+标题同一时刻只归一个活动插件页面所有，其他页面的写入会被拒绝。离开插件页、禁用或删除插件、切歌、停止播放或切换投屏时，宿主自动释放标题。再次进入插件页或切歌后可重新申请接管。接管期间，手机端继续滚动宿主歌词。
 
 蓝牙协议本身没有歌词字段。这里复用的是平时传歌名的标题字段，所以车机一次只显示一句；是否横向滚动由车机决定。车机若只在切歌时读取一次标题，播放中更新不会显示。
 

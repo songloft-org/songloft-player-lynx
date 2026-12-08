@@ -7,6 +7,9 @@ import { getAudio } from '../../../native/index.js'
 import type { MockSongloftAudio } from '../../../native/mock-audio.js'
 import type { AudioEvent, AudioLoadOptions } from '../../../native/audio-types.js'
 import { songUrl } from '../store/player-store.js'
+import {
+  endPluginNotificationLyric, getPluginNotificationLyric, setPluginNotificationLyric, updateHostNotificationLyric,
+} from '../store/plugin-notification-lyric.js'
 import { resetVideoModuleForTests } from '../../../native/video.js'
 import { executeRemotePlaybackAction, resetLoadedSongForTests, restorePlaybackState, usePlayerStore } from '../store/player-store.js'
 
@@ -932,6 +935,27 @@ describe('togglePlay when the engine holds nothing (cold start, auto-resume off)
  * itself (any setter triggers it) plus the restore path end to end.
  */
 describe('lyrics follow the current song', () => {
+  test('playNext releases the plugin title without restoring the previous song line', async () => {
+    vi.stubGlobal('SystemInfo', { platform: 'Android' })
+    const audio = getAudio()
+    const write = vi.fn().mockResolvedValue(undefined)
+    audio.notificationLyricWriter = write
+    try {
+      await usePlayerStore.getState().playPlaylist([song(7, 300), song(8, 300)], 0)
+      await setPluginNotificationLyric('car', 'plugin', true, () => true)
+      updateHostNotificationLyric('old lyric', true)
+      await usePlayerStore.getState().playNext()
+      await flush()
+      expect(usePlayerStore.getState().currentSong?.id).toBe(8)
+      expect(getPluginNotificationLyric('car', true)).toMatchObject({ active: false, line: null })
+      expect(write.mock.calls).toEqual([['plugin', true], [null, true]])
+    } finally {
+      await endPluginNotificationLyric()
+      delete audio.notificationLyricWriter
+      vi.unstubAllGlobals()
+    }
+  })
+
   test('a song set by any path loads lyrics — the restore path included', () => {
     const restored = song(9, 300)
     // Exactly what restorePlaybackState leaves behind with autoResume=false.

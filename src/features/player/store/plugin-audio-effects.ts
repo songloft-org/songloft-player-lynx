@@ -12,10 +12,15 @@ import {
 import { EQ_CENTER_FREQS } from '../../../native/audio-types.js'
 
 interface NativePluginEffects {
-  getPluginAudioEffects?: (callback: (mask: number) => void) => void
+  getPluginAudioEffects?: (callback: (mask: number, applied?: number) => void) => void
   setPluginAudioEffects?: (profile: string, callback: (applied: boolean) => void) => void
   getPluginEqualizerAvailable?: (callback: (available: boolean) => void) => void
   setPluginEqualizer?: (profile: string, callback: (applied: boolean) => void) => void
+}
+
+interface EffectMasks {
+  supported: number
+  applied?: number
 }
 
 interface AudioEffects {
@@ -44,14 +49,17 @@ function playbackAdapter() {
     (readNativeModules()?.SongloftAudio as NativePluginEffects | undefined)
   if (typeof audio?.getPluginAudioEffects === 'function' && typeof audio.setPluginAudioEffects === 'function') {
     return {
-      capabilities: () => nativeResult<number>(reply => audio.getPluginAudioEffects!(reply)),
+      capabilities: () => nativeResult<EffectMasks>(reply =>
+        audio.getPluginAudioEffects!((supported, applied) => reply({ supported, applied }))),
       write: (effects: AudioEffects | null, userEqBands?: readonly number[]) =>
         nativeResult<boolean>(reply => audio.setPluginAudioEffects!(nativeProfile(effects, userEqBands), reply)),
     }
   }
   if (typeof audio?.getPluginEqualizerAvailable === 'function' && typeof audio.setPluginEqualizer === 'function') {
     return {
-      capabilities: async () => (await nativeResult<boolean>(reply => audio.getPluginEqualizerAvailable!(reply))) ? 1 : 0,
+      capabilities: async () => ({
+        supported: (await nativeResult<boolean>(reply => audio.getPluginEqualizerAvailable!(reply))) ? 1 : 0,
+      }),
       write: (effects: AudioEffects | null) => {
         const eq = effects?.equalizer
         const preset = eq && 'preset' in eq ? eq.preset : undefined
@@ -123,8 +131,7 @@ export function hasPluginAudioEffects() {
   return playbackAdapter() !== undefined
 }
 
-async function availableEffects(audio: ReturnType<typeof playbackAdapter>) {
-  const mask = await audio?.capabilities().catch(() => 0) ?? 0
+function effectsForMask(mask: number) {
   return {
     ...(mask & 1 ? {
       equalizer: {
@@ -142,15 +149,18 @@ async function availableEffects(audio: ReturnType<typeof playbackAdapter>) {
 }
 
 export async function getPluginAudioEffects(owner: string | undefined, localOutput: boolean) {
-  const supported = await availableEffects(localOutput ? playbackAdapter() : undefined)
+  const audio = localOutput ? playbackAdapter() : undefined
+  const masks = await readEffectMasks(audio)
+  const supported = effectsForMask(masks.supported)
+  const activeSupport = masks.applied === undefined ? supported : effectsForMask(masks.supported & masks.applied)
   const current = localOutput && owner !== undefined && session?.owner === owner ? session : undefined
   const applied = current?.applied
   // Filter by the effect *variant* that is currently supported: a custom
   // 10-band curve must not be reported as applied when only presets remain.
   const active = applied && Object.fromEntries(
     Object.entries(applied).filter(([key, effect]) => {
-      if (!Object.keys(supported).includes(key)) return false
-      const eq = supported.equalizer
+      if (!Object.keys(activeSupport).includes(key)) return false
+      const eq = activeSupport.equalizer
       if (key === 'equalizer' && effect && 'bands' in effect)
         return Boolean(eq && 'bands' in eq)
       return true
@@ -163,7 +173,11 @@ export async function getPluginAudioEffects(owner: string | undefined, localOutp
   }
 }
 
-type SupportedEffects = Awaited<ReturnType<typeof availableEffects>>
+async function readEffectMasks(audio: ReturnType<typeof playbackAdapter>): Promise<EffectMasks> {
+  return await audio?.capabilities().catch(() => ({ supported: 0 })) ?? { supported: 0 }
+}
+
+type SupportedEffects = ReturnType<typeof effectsForMask>
 
 function parseEffects(value: unknown): AudioEffects | null {
   if (!value || typeof value !== 'object' || Array.isArray(value))
@@ -220,7 +234,7 @@ export async function setPluginAudioEffects(
     throw new Error('playback session is no longer available')
   const applied = parseEffects(effects)
   const write = pendingWrite.then(async () => {
-    if (applied) checkSupported(applied, await availableEffects(audio))
+    if (applied) checkSupported(applied, effectsForMask((await readEffectMasks(audio)).supported))
     if (current !== session || !canWrite()) throw new Error('playback session is no longer available')
     if (applied === null && !current.nativeTouched) return null
     current.nativeTouched = true

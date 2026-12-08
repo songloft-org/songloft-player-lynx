@@ -2,6 +2,8 @@ import { EventEmitter } from 'node:events'
 import { spatialFilters } from './spatial-effects.mjs'
 
 const frequencies = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
+const monoEffects = 1 | 2 | 8 | 32 | 64 // EQ, reverb, custom bands, dynamics, texture
+const stereoEffects = 4 | 16 | 128 // width, rotation, surround
 const finite = (value, min, max) => {
   if (!Number.isFinite(value) || value < min || value > max)
     throw new Error('Invalid player value')
@@ -22,7 +24,9 @@ export class DesktopPlayer extends EventEmitter {
   #eq = false
   #bands = frequencies.map(() => 0)
   #pluginBands = null
-  #pluginSpatial = ''
+  #pluginProfile = null
+  #pluginSpatial = { filters: '', stereo: false }
+  #observedStereo = false
   #pendingFilterWrite = Promise.resolve()
   #metadata = {}
   constructor({ native, network, media = null }) {
@@ -59,6 +63,14 @@ export class DesktopPlayer extends EventEmitter {
       if (!this.#ready && Date.now() > this.#deadline)
         throw new Error('Source preparation timed out')
       if (this.#ready) {
+        const stereo = this.#isStereo(status)
+        if (stereo !== this.#observedStereo) {
+          this.#observedStereo = stereo
+          if (this.#pluginProfile) {
+            void this.#refreshSpatialFilters()
+              .catch(error => console.warn('Could not update plugin audio filters', error))
+          }
+        }
         this.#setState(
           status.completed ? 'completed' : status.paused ? 'paused' : 'playing',
         )
@@ -108,13 +120,24 @@ export class DesktopPlayer extends EventEmitter {
           'http-proxy': settings.proxy ?? '',
           cookies: 'no',
         }
-        ++this.#generation
+        const generation = ++this.#generation
         this.#sourceId = id
         this.#ready = false
         this.#intent = options.autoplay === true
         this.#deadline = Date.now() + 45000
         this.#setState('loading')
-        this.native.player('load', value, this.#generation, fileOptions)
+        await this.#queueFilterOperation(() => {
+          if (generation !== this.#generation || this.#sourceId !== id) return
+          // File-local filters take effect before playback, even if replacing
+          // the previous file's live filters failed.
+          const spatial = spatialFilters(this.#pluginProfile, false)
+          this.native.player('load', value, generation, {
+            ...fileOptions,
+            af: this.#equalizerFilters(this.#pluginBands, spatial),
+          })
+          this.#pluginSpatial = { filters: spatial, stereo: false }
+          this.#observedStereo = false
+        })
         break
       }
       case 'play':
@@ -145,8 +168,12 @@ export class DesktopPlayer extends EventEmitter {
         this.#metadata.speed = finite(value, 0.5, 3)
         this.native.player('set', 'speed', String(finite(value, 0.5, 3)))
         break
-      case 'pluginAudioEffectsAvailable':
-        return 255 // EQ(1) + bands(8) + reverb(2) + width(4) + rotation(16) + dynamics(32) + texture(64) + surround(128)
+      case 'pluginAudioEffectsAvailable': {
+        const supported = monoEffects | (this.#isStereo(this.status()) ? stereoEffects : 0)
+        return options.includeApplied === true
+          ? { supported, applied: this.#pluginSpatial.stereo ? supported : monoEffects }
+          : supported
+      }
       case 'pluginEqualizerAvailable':
         return true
       case 'pluginAudioEffects':
@@ -176,7 +203,10 @@ export class DesktopPlayer extends EventEmitter {
     }
     return null
   }
-  #equalizerFilters(pluginBands = this.#pluginBands, spatial = this.#pluginSpatial) {
+  #isStereo(status) {
+    return status.ready && status.generation === this.#generation && status.audioChannels === 2
+  }
+  #equalizerFilters(pluginBands = this.#pluginBands, spatial = this.#pluginSpatial.filters) {
     const bands = pluginBands ?? this.#bands
     const eq = pluginBands !== null || this.#eq
       ? frequencies
@@ -189,8 +219,13 @@ export class DesktopPlayer extends EventEmitter {
     const filters = [eq, spatial].filter(Boolean).join(',')
     return filters ? `lavfi=[${filters}]` : ''
   }
+  #queueFilterOperation(operation) {
+    const write = this.#pendingFilterWrite.then(operation)
+    this.#pendingFilterWrite = write.catch(() => {})
+    return write
+  }
   #writeFilters(method, value, options) {
-    const write = this.#pendingFilterWrite.then(async () => {
+    return this.#queueFilterOperation(async () => {
       // Serialize all writes to mpv's single audio filter property, including
       // host EQ edits issued while a plugin write is waiting for its reply.
       if (method === 'equalizerEnabled') {
@@ -205,19 +240,34 @@ export class DesktopPlayer extends EventEmitter {
         if (gains !== null && (!Array.isArray(gains) || gains.length !== frequencies.length ||
           gains.some((gain) => typeof gain !== 'number' || !Number.isFinite(gain) || gain < -12 || gain > 12)))
           throw new Error('Invalid plugin equalizer profile')
-        const spatial = method === 'pluginAudioEffects' ? spatialFilters(profile.spatial) : ''
+        const pluginProfile = method === 'pluginAudioEffects' ? profile.spatial ?? null : null
+        const stereo = pluginProfile !== null && this.#isStereo(this.status())
+        if (!stereo && pluginProfile &&
+            (pluginProfile.rotation || pluginProfile.surround || pluginProfile.side > 1))
+          throw new Error('Plugin audio effects require a stereo source')
+        const spatial = spatialFilters(pluginProfile, stereo)
         const filters = this.#equalizerFilters(gains, spatial)
         if (method === 'pluginAudioEffects') await this.#setPluginFilters(filters)
         else this.native.player('set', 'af', filters)
         this.#pluginBands = gains
-        this.#pluginSpatial = spatial
+        this.#pluginProfile = pluginProfile
+        this.#pluginSpatial = { filters: spatial, stereo }
         return null
       }
       this.native.player('set', 'af', this.#equalizerFilters())
       return null
     })
-    this.#pendingFilterWrite = write.catch(() => {})
-    return write
+  }
+  #refreshSpatialFilters() {
+    const generation = this.#generation
+    return this.#queueFilterOperation(async () => {
+      if (!this.#pluginProfile || generation !== this.#generation || !this.#sourceId) return
+      const stereo = this.#isStereo(this.status())
+      const spatial = spatialFilters(this.#pluginProfile, stereo)
+      if (spatial === this.#pluginSpatial.filters) return
+      await this.#setPluginFilters(this.#equalizerFilters(this.#pluginBands, spatial))
+      this.#pluginSpatial = { filters: spatial, stereo }
+    })
   }
   async #setPluginFilters(filters) {
     const request = this.native.player('setAudioFilters', filters)

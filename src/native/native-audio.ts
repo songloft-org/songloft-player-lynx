@@ -188,6 +188,7 @@ function num(v: unknown): number {
  * bridging its global events into facade listeners.
  */
 export class NativeSongloftAudio implements SongloftAudio {
+  readonly notificationLyricWriter?: SongloftAudio['notificationLyricWriter']
   private loadGeneration = 0
   private sourceId: string | null = null
   private sourceVersion: Promise<number> | null = null
@@ -201,6 +202,12 @@ export class NativeSongloftAudio implements SongloftAudio {
     private readonly native: SongloftAudioNativeModule & WebAudioProgressControl,
     private readonly emitter: GlobalEventSubscriber | null,
   ) {
+    const writeLyric = native.updateNotificationLyricWithLayout
+    if (typeof writeLyric === 'function') {
+      this.notificationLyricWriter = async (line, inTitle) => {
+        writeLyric.call(native, line, inTitle)
+      }
+    }
     if (emitter) {
       for (const name of Object.values(NATIVE_EVENT)) {
         const handler = (...args: unknown[]) => {
@@ -342,8 +349,8 @@ export class NativeSongloftAudio implements SongloftAudio {
 
   async updateNotificationLyric(lyric: string | null, inTitle = true): Promise<void> {
     try {
-      if (typeof this.native.updateNotificationLyricWithLayout === 'function') {
-        this.native.updateNotificationLyricWithLayout(lyric, inTitle)
+      if (this.notificationLyricWriter) {
+        await this.notificationLyricWriter(lyric, inTitle)
       } else if (typeof this.native.updateNotificationLyric === 'function') {
         this.native.updateNotificationLyric(lyric, inTitle)
       }

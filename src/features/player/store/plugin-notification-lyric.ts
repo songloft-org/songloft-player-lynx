@@ -1,5 +1,6 @@
 import { getPlatformTarget } from '../../../native/platform-target.js'
 import { getAudio } from '../../../native/audio-facade.js'
+import type { SongloftAudio } from '../../../native/audio-types.js'
 
 /**
  * A plugin-owned override of the current "now playing" lyric line.
@@ -13,38 +14,49 @@ import { getAudio } from '../../../native/audio-facade.js'
  */
 interface PluginNotificationLyric {
   owner: string
+  page: symbol | undefined
+  write: NonNullable<SongloftAudio['notificationLyricWriter']>
+  applied?: NotificationLyric
+}
+
+interface NotificationLyric {
   line: string | null
   inTitle: boolean
-  /** Last host-driven line, restored verbatim when the override is released. */
-  restoreLine: string | null
-  restoreInTitle: boolean
 }
 
 let current: PluginNotificationLyric | undefined
+let hostLyric: NotificationLyric = { line: null, inTitle: true }
+let playbackGeneration = 0
+let pendingWrite = Promise.resolve()
 
-function supportedPlatform(): boolean {
-  return ['android', 'ios', 'harmony'].includes(getPlatformTarget())
+function enqueueWrite<T>(write: () => Promise<T>) {
+  const result = pendingWrite.then(write)
+  pendingWrite = result.then(() => {}, () => {})
+  return result
+}
+
+function notificationLyricWriter() {
+  if (['android', 'ios', 'harmony'].includes(getPlatformTarget())) {
+    return getAudio().notificationLyricWriter
+  }
 }
 
 /** Capability advertised through `host.getInfo()`. */
 export function hasPluginNotificationLyric(): boolean {
-  return supportedPlatform()
-}
-
-/** True when a plugin currently owns the title shown by the media session. */
-export function hasPluginNotificationLyricOwner(): boolean {
-  return current !== undefined
+  return notificationLyricWriter() !== undefined
 }
 
 /** Read back the override; only the owning active plugin sees a non-null line. */
-export function getPluginNotificationLyric(owner: string | undefined, localOutput: boolean) {
-  const available = supportedPlatform() && localOutput
-  const active = available && owner !== undefined && current?.owner === owner
+export function getPluginNotificationLyric(owner: string | undefined, localOutput: boolean, page?: symbol) {
+  const available = localOutput && hasPluginNotificationLyric()
+  const applied = available && current && current.owner === owner && current.page === page
+    ? current.applied
+    : undefined
   return {
     available,
-    active,
-    line: active ? current!.line : null,
-    inTitle: active ? current!.inTitle : null,
+    active: applied !== undefined,
+    line: applied?.line ?? null,
+    inTitle: applied?.inTitle ?? null,
   }
 }
 
@@ -70,56 +82,61 @@ export async function setPluginNotificationLyric(
   owner: string | undefined,
   line: unknown,
   inTitle: unknown,
-  restoreLine: string | null,
-  restoreInTitle: boolean,
   canWrite: () => boolean,
+  page?: symbol,
 ) {
-  if (!supportedPlatform()) throw new Error('notification lyrics are unavailable')
+  const write = notificationLyricWriter()
+  if (!write) throw new Error('notification lyrics are unavailable')
   if (!owner || !canWrite()) throw new Error('plugin page is no longer active')
-  if (current && current.owner !== owner)
+  if (current && (current.owner !== owner || current.page !== page))
     throw new Error('notification lyric is owned by another plugin')
   const text = normalizeLine(line)
   const title = normalizeInTitle(inTitle)
-  await getAudio().updateNotificationLyric(text, title)
-  current = {
-    owner,
-    line: text,
-    inTitle: title,
-    restoreLine,
-    restoreInTitle,
-  }
-  return { line: text, inTitle: title }
+  const lease = current ??= { owner, page, write }
+  return enqueueWrite(async () => {
+    try {
+      if (current !== lease || !canWrite()) throw new Error('plugin page is no longer active')
+      await lease.write(text, title)
+      if (current !== lease || !canWrite()) throw new Error('plugin page is no longer active')
+      lease.applied = { line: text, inTitle: title }
+      return lease.applied
+    } catch (error) {
+      if (current === lease && (!lease.applied || !canWrite())) {
+        void release().catch(() => {})
+      }
+      throw error
+    }
+  })
 }
 
 /**
- * Keep the restore target in sync with the host lyric store while a plugin is
- * in charge. Called on line boundaries; it never touches the audio facade, so
- * the plugin's own line stays on screen.
+ * Keep the restore target current while a plugin owns the title. Otherwise
+ * write the host line in the same order as plugin writes and releases.
  */
-export function updatePluginNotificationLyricRestore(line: string | null, inTitle: boolean) {
-  if (!current) return
-  current.restoreLine = line
-  current.restoreInTitle = inTitle
+export function updateHostNotificationLyric(line: string | null, inTitle: boolean) {
+  const previous = hostLyric
+  hostLyric = { line, inTitle }
+  if (!current && (line !== null || previous.line !== null)) publishHostLyric(hostLyric)
 }
 
-async function release(force: boolean) {
+function publishHostLyric(lyric: NotificationLyric) {
+  const generation = playbackGeneration
+  void enqueueWrite(async () => {
+    if (generation === playbackGeneration && hostLyric === lyric)
+      await getAudio().updateNotificationLyric(lyric.line, lyric.inTitle)
+  }).catch(() => {})
+}
+
+async function release(restoreHostLyric = true) {
   const owned = current
   if (!owned) return { cleared: false }
   current = undefined
-  // Restore the song's own metadata first, then the host's latest lyric line.
-  // A failed bridge call must not leave the override marked as released while
-  // the native side still shows the plugin text.
-  try {
-    await getAudio().updateNotificationLyric(null, owned.inTitle)
-    if (owned.restoreLine) {
-      await getAudio().updateNotificationLyric(owned.restoreLine, owned.restoreInTitle)
-    }
-  } catch (error) {
-    if (!force) {
-      current = owned
-      throw error
-    }
-  }
+  const generation = playbackGeneration
+  await enqueueWrite(async () => {
+    const { line, inTitle } = hostLyric
+    const restore = restoreHostLyric && generation === playbackGeneration
+    await owned.write(restore ? line : null, inTitle)
+  })
   return { cleared: true }
 }
 
@@ -127,18 +144,37 @@ async function release(force: boolean) {
 export async function clearPluginNotificationLyric(
   owner: string | undefined,
   canWrite: () => boolean,
+  page?: symbol,
 ) {
-  if (!owner || (current && current.owner !== owner))
+  if (!owner || (current && (current.owner !== owner || current.page !== page)))
     throw new Error('notification lyric is owned by another plugin')
   if (!canWrite()) throw new Error('plugin page is no longer active')
-  return release(false)
+  const lease = current
+  if (!lease) return { cleared: false }
+  return enqueueWrite(async () => {
+    if (current !== lease) return { cleared: false }
+    if (!canWrite()) throw new Error('plugin page is no longer active')
+    const restore = hostLyric
+    await lease.write(restore.line, restore.inTitle)
+    if (current === lease) {
+      current = undefined
+      if (hostLyric !== restore) publishHostLyric(hostLyric)
+    }
+    return { cleared: true }
+  })
 }
 
 /**
  * Lifecycle cleanup (plugin disabled/removed, song change, stop, tab teardown).
  * No activity check: these paths fire exactly because the page is going away.
  */
-export async function endPluginNotificationLyric(owner?: string) {
+export async function endPluginNotificationLyric(owner?: string, page?: symbol) {
   if (owner !== undefined && current?.owner !== owner) return { cleared: false }
-  return release(true)
+  if (page !== undefined && current?.page !== page) return { cleared: false }
+  return release().catch(() => ({ cleared: false }))
+}
+
+export function resetPluginNotificationLyric() {
+  playbackGeneration++
+  void release(false).catch(() => {})
 }

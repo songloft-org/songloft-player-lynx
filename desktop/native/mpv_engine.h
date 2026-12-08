@@ -21,6 +21,7 @@ struct PlaybackSnapshot {
   double buffered_seconds = 0;
   double volume = 100;
   int64_t video_width = 0, video_height = 0;
+  int64_t audio_channels = 0;
 };
 
 // Live operations under mutex must use only render-safe client APIs: the
@@ -75,6 +76,8 @@ public:
       Check(mpv_observe_property(player, 6, "volume", MPV_FORMAT_DOUBLE));
       Check(mpv_observe_property(player, 7, "dwidth", MPV_FORMAT_INT64));
       Check(mpv_observe_property(player, 8, "dheight", MPV_FORMAT_INT64));
+      Check(mpv_observe_property(player, 9, "audio-params/channel-count",
+                                 MPV_FORMAT_INT64));
       // This immutable capability query precedes creation of the render
       // context; live operations never synchronously wait on the mpv core.
       mpv_node decoders{};
@@ -269,6 +272,11 @@ public:
         } else if (event->reply_userdata == 6 &&
                    property->format == MPV_FORMAT_DOUBLE && property->data) {
           snapshot.volume = *static_cast<double *>(property->data);
+        } else if (event->reply_userdata == 9) {
+          snapshot.audio_channels =
+              property->format == MPV_FORMAT_INT64 && property->data
+                  ? *static_cast<int64_t *>(property->data)
+                  : 0;
         }
       }
       if (event->event_id == MPV_EVENT_END_FILE) {

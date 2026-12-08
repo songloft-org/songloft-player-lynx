@@ -12,9 +12,13 @@ import { desktopCookies } from './cef.js'
 export function desktopPluginAudioEffects() {
   if (!desktopConfig()?.capabilities?.equalizer) return undefined
   return {
-    getPluginAudioEffects(callback: (mask: number) => void) {
-      void desktopCall<number>('player.command', { method: 'pluginAudioEffectsAvailable' })
-        .then(callback, () => callback(0))
+    getPluginAudioEffects(callback: (mask: number, applied?: number) => void) {
+      void desktopCall<number | { supported: number; applied: number }>('player.command', {
+        method: 'pluginAudioEffectsAvailable', options: { includeApplied: true },
+      }).then((masks) => {
+        if (typeof masks === 'number') callback(masks)
+        else callback(masks.supported, masks.applied)
+      }, () => callback(0))
     },
     setPluginAudioEffects(profile: string, callback: (applied: boolean) => void) {
       void desktopCall('player.command', { method: 'pluginAudioEffects', value: profile })

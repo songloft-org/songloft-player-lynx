@@ -193,6 +193,16 @@ describe('NativeSongloftAudio (delegation + event bridge)', () => {
     await expect(audio.updateNotificationLyric(null)).resolves.toBeUndefined()
   })
 
+  test('the native layout writer propagates bridge errors to plugin callers', async () => {
+    const native = makeNativeModule()
+    native.updateNotificationLyricWithLayout = vi.fn(() => { throw new Error('lyric bridge failed') })
+    const audio = new NativeSongloftAudio(native, null)
+    expect(audio.notificationLyricWriter).toBeTypeOf('function')
+    await expect(audio.notificationLyricWriter?.('line', true)).rejects.toThrow('lyric bridge failed')
+    await expect(audio.updateNotificationLyric('line', true)).resolves.toBeUndefined()
+    expect(native.updateNotificationLyric).not.toHaveBeenCalled()
+  })
+
   test('HarmonyOS cannot send DSP operations to its empty EQ methods', async () => {
     ;(globalThis as { SystemInfo?: unknown }).SystemInfo = { platform: 'harmony' }
     const native = makeNativeModule()
