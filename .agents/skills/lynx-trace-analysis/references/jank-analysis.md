@@ -48,7 +48,7 @@ For each Long Task, call `query_descendants` and apply the specific logic below:
 *   **Frequent Calls**: Multiple calls to the same module in a short time.
     *   *Action:* **Batch NativeModule calls**.
 *   **Single Slow Call**: One call takes > 30ms.
-    *   *Action:* Refer to [nativemodule-analysis](./references/native-module-analysis.md) for details.
+    *   *Action:* Refer to [nativemodule-analysis](./nativemodule-analysis.md) for details.
 
 #### Phase: Cross-Instance Blocking
 **Symptom**: Long task on JS thread has a different `instance_id` than the current page.
