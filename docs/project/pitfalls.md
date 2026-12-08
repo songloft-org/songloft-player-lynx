@@ -135,7 +135,7 @@ worker 侧最终走 `listener.apply(ctx, params)`，普通对象没有 `length` 
 
 ### 拿到通知位 ≠ 通知还在栏里：被系统清掉之后没人重发（Android）
 
-`mediaNotificationOwnsSlot` 镜像的是 media3 的 `startedInForeground`，两者都只是「**发过**」的记录，不是「**还在**」的证据。HyperOS 会在连播尾巴上清掉它认为「session 已非活跃」的媒体通知，而这次清除**晚于**新卡片的重发：Issue #2 的导出日志里 `08:34:28.456` media3 交还前台位、`.519` service 补占位、`.545` media3 重新 `startForeground` 发出真卡片，`08:34:29.181` 才收到 media3 通知的 deleteIntent（`KEYCODE_MEDIA_STOP` + session URI）——**deleteIntent 只在通知真的离开通知栏时才发**，所以被清掉的是 `.545` 那张。
+`mediaNotificationOwnsSlot` 镜像的是 media3 的 `startedInForeground`，两者都只是「**发过**」的记录，不是「**还在**」的证据。部分 Android 系统会在连播尾巴上清掉它认为「session 已非活跃」的媒体通知，而这次清除**晚于**新卡片的重发：Issue #2 的导出日志里 `08:34:28.456` media3 交还前台位、`.519` service 补占位、`.545` media3 重新 `startForeground` 发出真卡片，`08:34:29.181` 才收到 media3 通知的 deleteIntent（`KEYCODE_MEDIA_STOP` + session URI）——**deleteIntent 只在通知真的离开通知栏时才发**，所以被清掉的是 `.545` 那张。
 
 于是两侧记账同时错向同一边：谁都认为卡片在，谁都不重发。stop 被自动连播守卫吃掉（否则播放会停），音频继续，通知栏空着、锁屏也没控件，直到下一次有事情去调 `onUpdateNotification`。**「偶现」的另一半在这里**：一首没有逐行歌词的曲子不产生 metadata 变化，也就不产生任何通知更新——实测空了 **77 秒**，直到用户自己回播放器切下一首。
 

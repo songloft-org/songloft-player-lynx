@@ -37,8 +37,8 @@
 
 - Baseline `34ca4217` rewrites SVG content on every selection change. Lynx Android renders it on a background thread and replaces the software drawable. Keep both tints mounted in the bottom bar and switch their opacity. Assert stable SVG nodes and markup across route changes, then inspect the transition frame by frame on a device. Seen 1× (2026-12-05). [Verification](docs/project/progress.md#lynx-android-tab-icon-tint)
 - The same day's standalone Android follow-up still reported the blue line. Verify the commit embedded in the `dev` APK, then check icon tint, moving lens mounting, and stationary bar blur individually. [Follow-up verification](docs/project/progress.md#lynx-android-tab-compositing)
-- The Redmi K40 reporter saw a line that the recording missed. Compare the same device and APK with animations enabled, disabled, then restored. Check repeated presses on the selected tab and switches to other tabs. Record what the reporter saw separately from the screen recording. [Device comparison](docs/project/progress.md#lynx-android-tab-motion-device)
-- The follow-up used a shared Lynx Motion Mini spring across Android devices. Translate the outer indicator horizontally and resize the inner rounded fill through width and height. Keep the bar glass and icons stationary, with both SVG tints mounted. Manual testing on the Redmi K40 passed at 1× animation scale. When changing this animation, verify the installed APK and tap adjacent, nonadjacent, and already selected tabs. Check deformation, settling, and the blue line by eye and supplement it with frame-by-frame review. [Verification](docs/project/progress.md#lynx-android-tab-motion-device)
+- The reporter using the test phone saw a line that the recording missed. Compare the same device and APK with animations enabled, disabled, then restored. Check repeated presses on the selected tab and switches to other tabs. Record what the reporter saw separately from the screen recording. [Device comparison](docs/project/progress.md#lynx-android-tab-motion-device)
+- The follow-up used a shared Lynx Motion Mini spring across Android devices. Translate the outer indicator horizontally and resize the inner rounded fill through width and height. Keep the bar glass and icons stationary, with both SVG tints mounted. Manual testing on the test phone passed at 1× animation scale. When changing this animation, verify the installed APK and tap adjacent, nonadjacent, and already selected tabs. Check deformation, settling, and the blue line by eye and supplement it with frame-by-frame review. [Verification](docs/project/progress.md#lynx-android-tab-motion-device)
 
 ### Keep the segmented thumb and options in one stacking context
 
@@ -138,7 +138,7 @@
 
 ### Verify Lynx Web plugin upgrades in the original browser session
 
-- The embedded Web host in Songloft v2.13.14 (`a58fe65`) loaded each plugin bundle from a fixed URL, and the server allowed browsers to cache it for a year. Chrome 121 opened MIoT v2026.12.2.2 over a LAN address before upgrading it in place to v2026.12.2.3. The server served the new bytes, yet the original session still threw `isIntercomCommand is not a function`. Clearing the HTTP cache alone restored the voice command panel in the same session. [songloft-org/songloft-plugin-miot#157](https://github.com/songloft-org/songloft-plugin-miot/issues/157#issuecomment-7352490407)
+- The embedded Web host in Songloft v2.13.14 (`a58fe65`) loaded each plugin bundle from a fixed URL, and the server allowed browsers to cache it for a year. Chrome 121 opened 智能音箱插件 v2026.12.2.2 over a LAN address before upgrading it in place to v2026.12.2.3. The server served the new bytes, yet the original session still threw `isIntercomCommand is not a function`. Clearing the HTTP cache alone restored the voice command panel in the same session. [songloft-org/songloft-plugin-miot#157](https://github.com/songloft-org/songloft-plugin-miot/issues/157#issuecomment-7352490407)
 - Use the installed plugin's `zip_hash` in the Web frame's bundle URL. Both URL regression tests failed at Lynx baseline `80fc7717`. With the updated Web build, repeating the upgrade in one browser session requested the new hash, expanded the voice command panel, and switched back to conversation monitoring.
 - Changing the old frame's URL when reopening the plugin in the same document raised runtime errors. Use the existing disposal path and wait for it to finish before creating a new frame. The new lifecycle regression found the old element with the previous implementation and passed after the change. Seen 1× (2026-12-03).
 
@@ -160,7 +160,7 @@
 ### Test startup probes with the installed Android HTTP bridge
 
 - Lynx baseline `02cd2c9d` used `HEAD` to probe a plugin ordered first. The installed Android HTTP bridge attached an empty request body, and OkHttp 4.9.0 rejected the request before sending it. The client then treated the plugin as unavailable. The same OkHttp version reproduced the rejection on the JVM, and the regression tests failed on the old client. [songloft-org/songloft#598](https://github.com/songloft-org/songloft/issues/598)
-- Use the existing `GET` path for native Android startup probes and send `Range: bytes=0-0` for a Lynx bundle. An Android 14 emulator running the Lynx 4.0 debug host with the updated JS received 206 and one byte from the published MIoT `2026.11.30.1` bundle and cold-started into the plugin. Removing the bundle produced the HTML fallback and opened Home. Restoring it opened MIoT on the next cold start. Seen 1× (2026-11-30).
+- Use the existing `GET` path for native Android startup probes and send `Range: bytes=0-0` for a Lynx bundle. An Android 14 emulator running the Lynx 4.0 debug host with the updated JS received 206 and one byte from the published smart speaker plugin `2026.11.30.1` bundle and cold-started into the plugin. Removing the bundle produced the HTML fallback and opened Home. Restoring it opened smart speaker plugin on the next cold start. Seen 1× (2026-11-30).
 
 ### Check browser support before injecting Web startup styles
 
@@ -227,7 +227,7 @@
 
 ### Refresh Web compatibility layout when styles arrive
 
-- Songloft v2.13.12 Docker with MIoT v2026.11.20.1 reproduced a stacked toolbar and blocked pagination in Firefox ESR 153.6.0. CSS already declared `flex`, while `lynx-computed-display` still held `linear`. The 100-song list had a 6,644 px viewport and the same content height. A wheel gesture left `scrollTop` at zero. [songloft-org/songloft#589](https://github.com/songloft-org/songloft/issues/589)
+- Songloft v2.13.12 Docker with 智能音箱插件 v2026.11.20.1 reproduced a stacked toolbar and blocked pagination in Firefox ESR 153.6.0. CSS already declared `flex`, while `lynx-computed-display` still held `linear`. The 100-song list had a 6,644 px viewport and the same content height. A wheel gesture left `scrollTop` at zero. [songloft-org/songloft#589](https://github.com/songloft-org/songloft/issues/589)
 - Refresh compatibility layout attributes when the runtime stylesheet loads and when an app stylesheet is inserted. Use the same published plugin to verify toolbar and search geometry and real pagination requests in both the direct page and the embedded tab. Seen 1× (2026-11-21). [Verification](docs/project/progress.md#firefox-plugin-layout)
 
 ### Reuse the shared settings row layout
@@ -337,7 +337,7 @@
 
 ### PLUGIN-002: closing must cancel socket opens still waiting for credentials
 
-- Scope: MIoT Lynx parent bridge, baseline `88e00646a6c948c3497fbf32eaab3c80f04bdd82` plus this worktree.
+- Scope: smart speaker plugin Lynx parent bridge, baseline `88e00646a6c948c3497fbf32eaab3c80f04bdd82` plus this worktree.
 - Evidence: socketClose completed before secure.get, but its late result still opened a native connection. The actual parent-bridge regression failed before the fix (1 failed/2 passed).
 - Rule and Done right: register frame/socket request identity before awaiting credentials and remove it on close. Check identity after await and in finally so closed connections cannot revive and replacements cannot be cleared. Native/Web share this adapter. Record: miot `docs/en/lynx-migration.md`.
 - Seen 1× (2026-11-16). Host commits explicitly authorized this round; physical devices and iOS/HarmonyOS compilation remain Not run.
@@ -348,7 +348,7 @@
 - Evidence: frames belonged to routed pages and were recreated on library round-trips. Retaining scroll-views inside the plugin cannot preserve search across this boundary. Native-branch tests preserve the exact frame/search; an isolated active-frame-only mutation fails because the old node disappears.
 - Rule: stable Shell owns main-tab frames, hidden pages pause UI polling, and package/update identity, disabling, server scope or Shell teardown dispose instances. Web retention does not prove native retention.
 - Same-batch Web input investigation: echoing input values cannot fix bindings lost before custom-element upgrade; queue in the host and replay after definition. Use real keyboard input and verify the runtime actually served over HTTP. Copying beside the database does not update executable-relative assets. Production-method checks fail 2/3 on the old bundle and pass 3/3 after the patch.
-- Done right: all 3820 tests, 89 release checks and dual/Web builds pass; native device acceptance Not run. See the [record](docs/en/project/bili-plugin-interaction.md). Seen 1× (2026-11-15). Uncommitted/unreleased.
+- Done right: all 3820 tests, 89 release checks and dual/Web builds pass; native device acceptance Not run. See the [record](docs/en/project/media-plugin-interaction.md). Seen 1× (2026-11-15). Uncommitted/unreleased.
 
 ## Scope and Sources
 

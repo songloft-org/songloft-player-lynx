@@ -11,9 +11,9 @@
 
 > Web 侧受 web-core 使用的 `import.meta`、`Worker`、`OffscreenCanvas`、`AudioContext` 等特性约束；未做低版本浏览器矩阵。
 
-## Windows/macOS 候选工程
+## Windows 和 macOS
 
-`desktop/` 已补宿主、Bundle、播放、插件、安装与更新候选源码，按用户要求末尾统一验收。候选下限为 Windows x64 的 Windows 10 22H2/Windows 11、macOS arm64/x64 的 macOS 13；Mac 实测 Lynx 4.4，不升级移动 SDK。Mac 完整登录/RPC、两架构编译、后端与更新夹具已有证据，正式设备矩阵仍开放。当前[完整平台/模块记录](../project/desktop-implementation.md) / [English](../en/project/desktop-implementation.md)，旧[探针契约](desktop-probe.md)继续描述独立诊断入口。
+Windows x64 需要 Windows 10 22H2 起，macOS arm64/x64 需要 macOS 13 起。两端支持标准版和内嵌本地后端的 Bundle 版，包含原生播放、两类插件及整包更新。构建和运行依赖见[桌面文档](../../desktop/README.md)，设备覆盖见[实施记录](../project/desktop-implementation.md)。
 
 ## Android
 
@@ -53,7 +53,7 @@ OkHttp 4.9.0 和 `xelement-animax` 同时声明了 API 21 下限，构建后的�
 
 ## HarmonyOS
 
-工程实际声明 `compatibleSdkVersion` = `5.0.1(13)`（HarmonyOS NEXT 起步）。`FloatingLyric` / `LiveActivity` 当前没有宿主实现，TS 侧降级 no-op。`pages/Index.ets` 已注册 `SongloftVideo`，并用 XComponent 表面绑定共享 AVPlayer；视频不是完全缺失。2026-10-07 已用 Linux CLI `26.0.0.821` / SDK `26.0.0.105` 完成整个宿主的未签名 release HAP 编译和包内容校验，最低兼容声明保持不变，compile/target 为新 SDK；不证明 API 13 设备行为或视频验收。签名和设备行为仍开放，视频按用户要求暂缓。详细证据见 [progress](../project/progress.md)；旧[集成计划](../archive/harmony-integration-plan.md) 是历史资料，不能替代源码与验收记录。
+工程实际声明 `compatibleSdkVersion` = `5.0.1(13)`（HarmonyOS NEXT 起步）。`FloatingLyric` / `LiveActivity` 当前没有宿主实现，TS 侧降级 no-op。`pages/Index.ets` 已注册 `SongloftVideo`，并用 XComponent 表面绑定共享 AVPlayer；共享全屏播放器通过该表面显示视频。2026-10-07 已用 Linux CLI `26.0.0.821` / SDK `26.0.0.105` 完成整个宿主的未签名 release HAP 编译和包内容校验，最低兼容声明保持不变，compile/target 为新 SDK；不证明 API 13 设备行为或视频验收。设备安装取决于 HAP 签名及设备授权。设备视频表现见交接记录。详细证据见 [progress](../project/progress.md)；旧[集成计划](../archive/harmony-integration-plan.md) 是历史资料，不能替代源码与验收记录。
 
 ## 背景模糊与辅助功能
 

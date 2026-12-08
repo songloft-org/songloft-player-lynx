@@ -9,7 +9,7 @@ For a quick preview, see [getting started (Chinese)](../../getting-started.md). 
 | Tool            | Requirement                                                           |
 | --------------- | --------------------------------------------------------------------- |
 | Node            | `^20.19.0 \|\| >=22.12.0`                                             |
-| Package manager | pnpm; commit pnpm-lock.yaml                                           |
+| Package manager | pnpm 11.15.1 (the `packageManager` field in `package.json`)                                           |
 | Backend         | `http://localhost:58091`, initial `admin/admin`, API prefix `/api/v1` |
 | Android         | ANDROID_HOME, JAVA_HOME, JDK 17, Android SDK                          |
 | iOS             | macOS, Xcode, CocoaPods 1.16.2 (matching Podfile.lock)                |
@@ -125,6 +125,10 @@ The production web-core entry uses import.meta and must load via `<script type="
 The host supplies its directory through webBaseUrl before engine startup for API, Worker, asset and plugin-bridge URLs. The parent passes `--embedded --go-embed` to add a `<base href="/">` tag that Go replaces using `-base-path /xxx` or `BASE_PATH=/xxx`. Raw embedded static archives omit it to retain static subdirectory hosting. Redirect `/xxx` to `/xxx/`; navigation uses memory history.
 
 Root and subpath deployments have real isolated-browser coverage. Current core flows over ordinary HTTP do not require SAB or isolation headers; see [Web deployment](web-deployment.md) for coverage limits.
+
+## Windows and macOS
+
+Desktop development uses Node and a libmpv SDK for the target architecture, along with the native C++ toolchain. See the [desktop guide](../../../desktop/README.en.md) for building the app bundle, native modules, and desktop host.
 
 ## Related
 

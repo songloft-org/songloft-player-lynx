@@ -369,7 +369,7 @@ export interface SheetViewProps extends ComponentBasicProps {
   /**
    * If you want to render the Sheet outside of the LynxView, set this property.
    * The values 'spark', 'bullet', and 'bulletPopup' are names of native containers.
-   * For example, on TikTok it should be 'spark', and on Douyin it should be 'bullet'.
+   * Select the container name registered by the host.
    * On iOS, this prop can also be any native view controller that should host the Sheet.
    * Use it to place the Sheet in the correct native layer.
    * @Android
@@ -378,7 +378,7 @@ export interface SheetViewProps extends ComponentBasicProps {
    * @docTypeFallback 'spark' | 'bullet' | 'bulletPopup' | (string & {})
    * @zh 如果需要将 Sheet 渲染到 LynxView 外部，请设置此属性。
    * `'spark'`、`'bullet'` 和 `'bulletPopup'` 都是原生容器名称。
-   * 例如在 TikTok 中通常应设置为 `'spark'`，在抖音中通常应设置为 `'bullet'`。
+   * 请选择宿主实际注册的容器名称。
    * 在 iOS 上，这个属性也可以是任意一个用于承载 Sheet 的原生视图控制器。
    * 通过它可以将 Sheet 放到正确的原生层级中。
    */

@@ -97,9 +97,9 @@ useBackHandler(open, () => { setOpen(false); return true })
 
 已安装插件列表打开插件时附带 `?from=manager`（songloft-org/songloft#489）。UI 返回箭头经统一路由策略直接回到 `/settings/plugins`；系统返回键先处理插件内部历史，耗尽后经同一策略回到管理列表。首页网格仍返回最近的首页/曲库，`?tab=true` 的导航 Tab 入口仍执行 Tab 退出策略。路由仅接受固定的 `manager` 来源值，不接受任意返回 URL。
 
-支持返回桥接的插件（如 MIoT）使用与 Flutter 一致的可取消 `songloft-back` DOM 事件。原生 WebView 用 `eval` 派发连接和请求，插件经 `window.postMessage` / `bindmessage` 回传；Web iframe 使用父子窗口消息，因此跨域部署无需访问插件 DOM，也无需新增原生模块方法。
+支持返回桥接的插件（如智能音箱插件）使用与 Flutter 一致的可取消 `songloft-back` DOM 事件。原生 WebView 用 `eval` 派发连接和请求，插件经 `window.postMessage` / `bindmessage` 回传；Web iframe 使用父子窗口消息，因此跨域部署无需访问插件 DOM，也无需新增原生模块方法。
 
-- 每次加载、重新进入保活页面时发送 `songloft-back-connect`，创建新会话。插件回传 `songloft-back-state` 的 `canBack`；只在该值为真时将页面内部状态注册到 LIFO 返回栈，宿主覆盖层仍在它之上。MIoT 按实际状态变化报告，根页不挂一层永久返回拦截。
+- 每次加载、重新进入保活页面时发送 `songloft-back-connect`，创建新会话。插件回传 `songloft-back-state` 的 `canBack`；只在该值为真时将页面内部状态注册到 LIFO 返回栈，宿主覆盖层仍在它之上。智能音箱插件按实际状态变化报告，根页不挂一层永久返回拦截。
 - 返回键发送带会话和序号的 `songloft-back-request`。插件先派发可取消事件，再通过 `songloft-back-result` 明确回复 `consumed` 和新的 `canBack`。`eval` 成功仅证明调用成功，不能当作已消费返回。
 - 等待回执时合并重复按键，1 秒超时降级到既有历史 / 路由返回；不匹配或重复的结果、旧加载会话和卸载后的结果不再处理。离页清理定时器，不触发过期返回。
 - 异步回退先重新检查当前覆盖层，跳过发起请求的插件自身，避免等待期间打开的弹层被路由返回越过；历史看门狗也复用该回退顺序。

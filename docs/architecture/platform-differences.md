@@ -1,6 +1,6 @@
 # 平台差异
 
-Songloft Player 一套 ReactLynx 代码跑四个宿主：Android（Kotlin + ExoPlayer）、iOS（Swift + AVPlayer）、HarmonyOS（ArkTS + AVPlayer）、Web（`@lynx-js/web-core`，业务代码在真 Worker 里）。四端**不是**同一套能力的四份实现，差异有三个不同来源：
+ReactLynx 业务代码运行在 Android（ExoPlayer）、iOS 和 HarmonyOS（AVPlayer）、Web（`@lynx-js/web-core`）及 Windows 和 macOS（Lynxtron、libmpv）。下表覆盖移动端和 Web，桌面能力见[桌面宿主文档](../../desktop/README.md)。平台差异有三个来源。
 
 1. **平台交互不同** —— iOS 没有 Android 式硬件返回键；悬浮歌词和 Live Activity 也不能直接把一个平台的 API 搬到其他宿主，需要分别设计实现与降级。
 2. **同一个 OS 概念的实现语义不同** —— iOS 的 `addPeriodicTimeObserver(forInterval:)` 按**媒体时间**计间隔，Android 的 `postDelayed` 按**墙钟**计。两者都"每 500ms 上报一次进度"，变速时行为分叉。
@@ -22,19 +22,19 @@ Songloft Player 一套 ReactLynx 代码跑四个宿主：Android（Kotlin + ExoP
 | 悬浮歌词 `floatingLyric` | ✅ overlay 窗口 | ⛔ 无模块 | ⛔ 无等价 API | ⛔ 无模块 | `SongloftFloatingLyric` 模块存在 |
 | Live Activity `liveActivity` | ⛔ 无模块 | ✅ 灵动岛/锁屏 | ⛔ 无等价 API | ⛔ 无模块 | `SongloftLiveActivity` 模块存在 |
 | DLNA 投屏 `dlna` | ✅ | ✅ | ✅ | ⛔ 无模块 | `SongloftDlna` 模块存在 |
-| 全屏视频 `video` | ✅ 借用同一播放器 | ✅ 借用同一播放器 | ⚠️ 已注册模块与 XComponent 表面，待编译/设备验证 | ✅ 主线程 `<video>`（镜像正在播的音频流） | `SongloftVideo` 模块存在 |
+| 全屏视频 `video` | ✅ 借用同一播放器 | ✅ 借用同一播放器 | ⚠️ 使用 XComponent 表面，设备验证范围见交接页 | ✅ 主线程 `<video>`（镜像正在播的音频流） | `SongloftVideo` 模块存在 |
 | 单曲离线缓存 `songCache` | ✅ | ✅ | ✅ | ⛔ 无模块 | `SongloftSongCache.getCacheInfo` **方法**存在 |
 | 数据导入/导出 `dataTransfer` | ✅ | ✅ | ✅ | ✅ P4 JSON 文本文件桥 | 原生要求 openURL/pickAndUploadFile，Web 要求 pickTextFile/saveTextFile/cancelTextFile |
 | 文件交付 `fileExport` | ✅ 系统分享面板 | ✅ 系统分享面板 | ✅ 系统分享面板 | ✅ **浏览器下载** | `SongloftPlatform.shareFile` **方法**存在 |
-| 原生文件选择 `nativeFilePicker` | ✅ | ✅ | ✅ | ✅ 但可能不弹框（见下） | `SongloftPlatform` 模块存在 |
+| 原生文件选择 `nativeFilePicker` | ✅ | ✅ | ✅ | ✅ 受浏览器激活约束（见下） | 桌面读取宿主能力，移动端和 Web 检测 `SongloftPlatform` |
 | Bundle 本地模式 `bundleMode` | ✅（含 Bundle 后端的 APK） | ✅（含 Bundle 后端的 IPA） | ⛔ | ⛔ | Android/iOS 通过 `SongloftBundle.start` 方法探测；桌面单独依赖宿主能力标记 |
-| 系统托盘 `systemTray` | ✅（同探测） | ✅（同探测） | ✅（同探测） | ⛔ 显式 `isWeb` 关闭 | `!isWeb && SongloftPlatform`，**全库暂无消费点** |
+| 系统托盘 `systemTray` | ⛔ | ⛔ | ⛔ | ⛔ | 桌面读取宿主能力，其他宿主检测 `SongloftPlatform.setTrayEnabled` |
 | 原生日志打包 `fastLogExport` | ✅ | ✅ | ✅ | ⛔ 走 JS 打包 + 浏览器下载 | `SongloftPlatform.shareLogArchive` **方法**存在；Web 有真 JIT，JS 路径本就合适 |
 | 后台保活引导 `backgroundKeepAlive` | ✅ | ⛔ 无此概念 | ⛔ 无此概念 | ⛔ 无此概念 | `SongloftAudio.openManufacturerWhitelist` **方法**存在（厂商自启动白名单） |
 
 四处刻意用**方法级**而非模块级探测（`fileExport` / `fastLogExport` / `songCache` / `backgroundKeepAlive`）：JS bundle 可以热更到旧原生壳上，那时模块在、方法不在，而「点了才报错的死按钮」正是这个模块存在的理由。`songCache` 键在 `getCacheInfo` 而非 `download` 上，因为后者改过 arity —— 旧壳仍有 `download`，会声称支持缓存然后被喂进绑不上的参数。
 
-`bundleMode` 已被登录页、设置页和会话恢复流程消费；原生模块存在只表示当前安装包暴露后端入口，完整设备行为仍按项目交接记录验收。`systemTray` 目前没有消费点。桌面宿主使用单独的逐项能力标记，不能从移动平台探测结果推断。
+`bundleMode` 已被登录页、设置页和会话恢复流程消费；原生模块存在只表示当前安装包暴露后端入口，完整设备行为仍按项目交接记录验收。桌面宿主向 UI 提供单独的逐项能力标记。
 
 ### B. 由原生模块存在性定义的能力（契约闸门 `modules` 表）
 
@@ -45,7 +45,7 @@ Songloft Player 一套 ReactLynx 代码跑四个宿主：Android（Kotlin + ExoP
 | `SongloftPlatform` 打开 URL / 剪贴板 | ✅ | ✅ 源码，当前回调待编译/设备回归 | ⚠️ Pasteboard 源码/确认回调已接，待 SDK/设备验收 | ✅ | P6a 新调用等待 `setClipboardWithResult` 确认；旧壳与失败不显示已复制 |
 | `SongloftNavigation` 返回键拦截 | ✅ 真拦截 + 双击退出 | ⛔ **无返回键可拦** | ✅ 手势返回拦截 | ✅ 主线程 sentinel history | iOS 侧 TS facade 降级为惰性桩 |
 | `SongloftWebview` 插件页 | ⛔ 用原生 `<webview>` | ⛔ 用原生 `<webview>` | ⛔ 用原生 `<webview>` | ✅ **Web 独有**（iframe） | iframe 必须挂进 `lynxView.shadowRoot`，z-index 50 |
-| `SongloftVideo` 全屏视频 | ✅ | ✅ | ⚠️ 已注册，待编译/设备验证 | ✅ **Web 有独立表面**（主线程 `<video>`） | 同 A 表 `video`；源码存在不等于设备验收 |
+| `SongloftVideo` 全屏视频 | ✅ | ✅ | ⚠️ 已注册，设备验证范围见交接页 | ✅ **Web 有独立表面**（主线程 `<video>`） | 同 A 表 `video`；源码存在不等于设备验收 |
 | `SongloftSongCache` 离线缓存 | ✅ | ✅ | ✅ | ⛔ | 同 A 表 `songCache` |
 | `SongloftDlna` 投屏 | ✅ | ✅ | ✅ | ⛔ | 同 A 表 `dlna` |
 

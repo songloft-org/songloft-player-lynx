@@ -1,6 +1,6 @@
 # Songloft Player (Lynx)
 
-A ReactLynx + TypeScript rewrite of the Songloft Flutter client, targeting Android, iOS, HarmonyOS, and Web.
+A ReactLynx + TypeScript rewrite of the Songloft Flutter client, available for Android, iOS, HarmonyOS, Web, Windows, and macOS.
 
 Learn about the underlying technology: [Lynx official website](https://lynxjs.org/) · [ReactLynx documentation](https://lynxjs.org/react/).
 
@@ -14,9 +14,11 @@ Native device caching now has identity/track-variant indexes, whole-playlist/sel
 
 The Android Bundle includes FFmpeg and FFprobe for three ABIs. The iOS Bundle links FFmpeg into the Go backend so probing and transcoding run inside the app. Windows and macOS Bundles use FFmpeg assets verified by the same backend release workflow.
 
-Web supports playlist JSON import/export with file selection, authenticated refresh, downloads and cancellation. Expired browser activation falls back to main-thread controls. Chrome standalone and root-path embedded flows were exercised; Firefox/Safari remain unverified. See [Web deployment](docs/en/guides/web-deployment.md#playlist-json-import-and-export).
+Data management supports playlist JSON import and export and reports skipped tracks on completion. On Web, it supports file selection, authenticated refresh, downloads and cancellation. Expired browser activation falls back to main-thread controls. Chrome standalone and root-path embedded flows were exercised; Firefox/Safari remain unverified. See [Web deployment](docs/en/guides/web-deployment.md#playlist-json-import-and-export).
 
 Web playback settings also provide a persisted keyboard-shortcut switch: Space toggles playback and Ctrl/⌘ + arrows change tracks or volume. See [Shortcuts](docs/en/guides/web-deployment.md#playback-keyboard-shortcuts) for input/overlay/plugin focus protection and the Chrome validation scope.
+
+Select an artist or album name in the library or full-screen player to open its detail page. For songs with several credited artists, select the artist you want to view.
 
 The library supports combined filters for local tracks, remote tracks, and radio. Select several stations to set Automatic, HLS, HTTP-FLV, or Audio only in one action. Library Play All excludes radio and tracks in hidden or audiobook playlists.
 

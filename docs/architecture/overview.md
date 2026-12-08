@@ -1,11 +1,11 @@
 # 架构总览
 
-一页看懂这个客户端怎么组织的。**为什么会有某些反直觉的约束** → [Lynx 约束](./lynx-constraints.md)；**四端差异** → [平台差异](./platform-differences.md)。
+一页看懂这个客户端怎么组织的。**为什么会有某些反直觉的约束** → [Lynx 约束](./lynx-constraints.md)；**平台差异** → [平台差异](./platform-differences.md)。
 
 ## 分层
 
 ```
-┌─ 宿主（Android Kotlin / iOS Swift / HarmonyOS ArkTS / Web 主线程脚本）
+┌─ 宿主（Android Kotlin / iOS Swift / HarmonyOS ArkTS / Web 主线程脚本 / Windows 和 macOS Lynxtron）
 │    10 个契约模块 + 平台专用宿主服务与系统能力注入
 ├─ src/native/            原生模块的 TS facade（callback → Promise）
 ├─ src/core/              网络（api-client / auth-interceptor）· 存储 · 配置

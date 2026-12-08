@@ -28,11 +28,11 @@ For every user request, you MUST follow this **Think-Plan-Act** loop:
 **Global Formatting Rule (CRITICAL)**
 Whenever you reference a specific trace event in the text (Summary, Overview, Suggestions), you **MUST** retain its identity using the format:
 `[EventName]({id})`
-*Example: "[layout](103)"
+*Example: `[layout](103)`
 
 **1. Executive Summary**
 A 2-3 sentence conclusion identifying the primary bottleneck or root cause.
-*Example: "Update rendering took 1080ms. The main bottleneck is trigger latency (800ms) caused by a slow [NativeModule](1000) request before `diffVdom` started."*
+*Example: "Update rendering took 1080ms. The main bottleneck is trigger latency (800ms) caused by a slow `[NativeModule](1000)` request before `diffVdom` started."*
 
 **2. Data Evidence & Breakdown Table**
 Create a Markdown table presenting the core data that supports your conclusion. Adapt the columns based on the analysis type:

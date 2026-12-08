@@ -1,6 +1,6 @@
 # Songloft Player (Lynx)
 
-Songloft Player 的 Lynx 客户端，从 Flutter 版整体重写为 ReactLynx + TypeScript。支持 Android / iOS / HarmonyOS / Web 四端。
+Songloft Player 的 Lynx 客户端，从 Flutter 版整体重写为 ReactLynx + TypeScript。支持 Android、iOS、HarmonyOS、Web、Windows 和 macOS。
 
 了解底层技术：[Lynx 官网](https://lynxjs.org/) · [ReactLynx 官方文档](https://lynxjs.org/react/)。
 
@@ -12,9 +12,11 @@ Songloft Player 的 Lynx 客户端，从 Flutter 版整体重写为 ReactLynx + 
 
 原生设备缓存已有身份/音轨变体索引、整歌单/多选批量任务和本地管理/断网播放入口；过期登录保留仅本地访问，显式退出隐藏旧身份，详见[设备缓存](docs/reference/device-cache.md)。Android 有实际文件/界面验证，iOS/HarmonyOS 的编译与设备验收仍开放。
 
-Web 已提供歌单 JSON 导入/导出，支持选择文件、认证刷新、下载和取消；浏览器点击权限过期时提供主线程控件。Chrome standalone/embedded 根路径已实测，Firefox/Safari 待验，见 [Web 部署](docs/guides/web-deployment.md#歌单-json-导入与导出)。
+数据管理支持歌单 JSON 导入和导出，完成后显示跳过的曲目数。Web 支持选择文件、认证刷新、下载和取消，浏览器点击权限过期时提供主线程控件。Chrome standalone/embedded 根路径已实测，Firefox/Safari 待验，见 [Web 部署](docs/guides/web-deployment.md#歌单-json-导入与导出)。
 
 Web 播放设置另有可持久保存的键盘快捷键开关，支持空格播放/暂停、Ctrl/⌘ + 方向键切歌及音量调整。输入/覆盖层/插件焦点保护和 Chrome 实测范围见 [快捷键说明](docs/guides/web-deployment.md#播放键盘快捷键)。
+
+在曲库或全屏播放器中点击歌手或专辑名称，可查看对应详情。歌曲有多位署名歌手时，可选择其中一位。
 
 曲库支持组合筛选本地歌曲、网络歌曲与电台。多选电台后可批量设置自动、HLS、HTTP-FLV 或仅音频播放模式。曲库的「播放全部」排除电台和隐藏、有声书歌单中的歌曲。
 
@@ -88,7 +90,7 @@ pnpm run test:release # 发版脚本、版本与真实 Web 产物回归（先 bu
 
 > 以上覆盖 JS 与发版工具检查；不替代 Kotlin/Swift/ArkTS 真编译或浏览器渲染。改了 `ios/`、`android/`、`harmony/`、`web/` 必须另跑对应平台验证。
 
-**完整步骤 → [docs/getting-started.md](./docs/getting-started.md)** · **四平台构建与环境坑 → [docs/guides/build-and-run.md](./docs/guides/build-and-run.md)**
+**完整步骤 → [docs/getting-started.md](./docs/getting-started.md)** · **移动端、Web 和桌面构建 → [docs/guides/build-and-run.md](./docs/guides/build-and-run.md)**
 
 ## 项目结构
 

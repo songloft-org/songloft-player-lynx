@@ -1,4 +1,4 @@
-# MIoT re-entry and cover flicker (2026-11-17)
+# smart speaker plugin re-entry and cover flicker (2026-11-17)
 
 ## Confirmed mechanisms
 

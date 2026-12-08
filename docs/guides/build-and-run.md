@@ -10,7 +10,7 @@
 | 项        | 要求                                                                     |
 | --------- | ------------------------------------------------------------------------ |
 | Node      | `^20.19.0 \|\| >=22.12.0`（`package.json` 的 `engines`）                 |
-| 包管理    | pnpm（`pnpm-lock.yaml` 必须提交）                                        |
+| 包管理    | pnpm 11.15.1（`package.json` 的 `packageManager`）                                        |
 | 后端      | `http://localhost:58091`，账号 `admin/admin`，接口前缀 `/api/v1`         |
 | Android   | `ANDROID_HOME` + `JAVA_HOME`（本机已有 openjdk 17，见下方 Android 一节） |
 | iOS       | macOS + Xcode + CocoaPods 1.16.2（与 Podfile.lock 一致）                 |
@@ -127,6 +127,10 @@ pnpm run build:web-embedded  # 同上 + --embedded：供后端嵌入（父仓库
 
 - **验证 Web 改动至少跑一次 `build:web` 并真的在浏览器里打开产物**。`web:dev` 只起静态服务、不构建，所以「`web:dev` 能跑」证明不了产物是新的。（2026-08 这条吃过两次亏，当时两者取的静态资源目录不同：`web:dev` 读 dev-middleware 的 IIFE 入口，产物用 `client_prod` 的 ESM 入口；现在 `web:sync` / `build:web` 已是同一条命令。）
 - 宿主脚本必须用 `<script type="module">`：`client_prod` 入口用了 `import.meta`，当作传统脚本加载会抛 `Cannot use 'import.meta' outside a module`，而这个异常**不进 `console.error`**（只走 `pageerror`），表现是「资源全 200、零 console 错误、`<lynx-view>` 就是不 upgrade、整页纯黑」。现有 vitest 闸门锁住了「index.html 每个本地引用都存在」+「入口以 module 加载」。
+
+## Windows 和 macOS
+
+桌面开发需要本机架构的 Node、C++ 编译工具链和 libmpv SDK。构建业务 bundle、原生模块和应用的步骤见[桌面指南](../../desktop/README.md)。
 
 ## 子路径部署
 

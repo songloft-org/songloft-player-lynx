@@ -428,15 +428,15 @@ Android 宿主以 `SongloftBlurUI` 替换 XElement 列表中的 blur-view，沿�
 ### 2.14 `AppLifecycle`（不是 NativeModules 模块，三端源码接入）
 
 - `MainActivity.onResume` 通过 `sendGlobalEvent('SongloftLifecycle.resumed', [{}])` 通知根 LynxView，事件名必须与 TS `APP_RESUMED_EVENT` 一致。
-- `PluginWebViewPage` 在后台线程的 `useEffect` 中订阅；原生 `<webview>` 通过现有 [eval](https://lynxjs.org/next/api/elements/built-in/webview.html) 在其浏览器下一帧派发 `visibilitychange`，让 MIoT 等插件恢复连接与状态。不重载页面，也不新增原生方法。
+- `PluginWebViewPage` 在后台线程的 `useEffect` 中订阅；原生 `<webview>` 通过现有 [eval](https://lynxjs.org/next/api/elements/built-in/webview.html) 在其浏览器下一帧派发 `visibilitychange`，让智能音箱插件等插件恢复连接与状态。不重载页面，也不新增原生方法。
 - 卸载或更换页面 URL 时取消订阅，已排队的回调也会因订阅失效而跳过。缺少完整事件接口时降级为无操作。
 - P6c：iOS SceneDelegate 的 active/inactive 回调送到所属 ViewController，根 LynxView 首屏就绪前保留待发通知、离开活跃取消待发，重复 active 不重发；首屏回调弱捕获并核对当前 view，scene 断开清窗口。HarmonyOS Ability 进入前台/后台驱动 AppLifecycle，Index 的 onCreate 绑定上下文、LynxViewClient.onFirstScreen 放行通知，onDestroy/aboutToDisappear 按实例移除，旧 view 的迟到 ready/detach 不影响新 view。
 - 原生 WebView 与 Lynx frame 消费点分开：WebView 下一浏览器帧派发 visibilitychange；LynxPluginFrame 通过 `native-plugin-host.ts` 注册/注销四方法父桥、过滤 frameId、回复宿主 RPC 并推送 `SongloftPluginBridge.push` 的 `event: 'lifecycle', data: '{"state":"resumed"}'`。播放器/主题提供首帧快照和后续推送，迟到 RPC 回复与卸载回调被抑制，不重载插件。
 - 子插件 SDK 的事件订阅独立注册子 frame，并在 push listener 就绪后以已有 hostCall 通道发送 `lifecycle.ready`；父桥合并准备前的最新快照/恢复通知，就绪后提供初始恢复通知，此后恢复前台继续推送。旧插件要用更新的 `@songloft/lynx-plugin-sdk` 重新构建才能获得 ready 逻辑；源码在 `plugins/toolchain` 独立仓库，未发布 npm 包，不改变必需热更新能力清单。
 - 与 P6c 前的 `50b8131` 核对：原生 Lynx frame 原先只有 globalProps 初始快照，播放器变化订阅仅用于 Web，父桥 RPC/状态推送尚未接入；新增 ready 门控不能据此视为破坏了既有原生推送。旧 SDK 的业务 RPC 可继续走当前父桥，但不会解锁新增原生状态/恢复推送，插件需重建。Web 既有播放器推送不受 ready 门控；普通 RPC 不代替订阅就绪信号，避免通知先于 listener 安装。此为源码兼容性核查，未代替设备回归。
 - Web iframe 继续浏览器可见性；嵌套 Lynx frame 由主线程 `lynx-frame-host.js` 在 document 从 hidden 回 visible、保活插件重新进入时推送同义 lifecycle 事件，只送当前活跃且 ready 的子 frame。隐藏的保活子 frame 不收到恢复通知，切页保持已有 worker/state，不 detach。
-- 2026-10-07 官方 Firefox 134 / geckodriver 的真实标签页测试完成 6 次 hidden→visible，12 个事件均 isTrusted=true；本地 SDK 子插件计数验证一次通知、活跃过滤、隐藏保活、同元素重入和关闭后新元素重新就绪，无捕获到的页面异常。宿主入口为测试夹具，不覆盖已安装插件 UI、MIoT 长后台/断网重连或原生系统恢复，证据见 progress。
-- 闸门覆盖三端生命周期注册、四方法父桥、实际 HOS 控制器适配器、订阅/清理、WebView 执行脚本、native frame 消费点和 Web 保活恢复。SDK 另有独立事件/RPC 注册回归。Android `9bfd35c` 已完成真实安装插件的初始、五次 HOME、A/B 退出/重入；这是短周期计数插件证据。HarmonyOS 已补模板 fetcher 并通过新一轮 clean HAP 编译，原 `e09592b` 包未改；iOS 已补远程模板接线源码，其编译及两端 frame 设备恢复及 MIoT 长后台/断网重连继续，不以源码/夹具替代。依据：[Apple scene lifecycle](https://developer.apple.com/documentation/uikit/uiscenedelegate)、[OpenHarmony UIAbility](https://github.com/openharmony/interface_sdk-js/blob/OpenHarmony-5.0.0-Release/api/%40ohos.app.ability.UIAbility.d.ts)、[Lynx 4.0.1 ViewClient](https://github.com/lynx-family/lynx/blob/4.0.1/platform/harmony/lynx_harmony/src/main/ets/tasm/LynxViewClient.ets)。
+- 2026-10-07 官方 Firefox 134 / geckodriver 的真实标签页测试完成 6 次 hidden→visible，12 个事件均 isTrusted=true；本地 SDK 子插件计数验证一次通知、活跃过滤、隐藏保活、同元素重入和关闭后新元素重新就绪，无捕获到的页面异常。宿主入口为测试夹具，不覆盖已安装插件 UI、智能音箱插件长后台/断网重连或原生系统恢复，证据见 progress。
+- 闸门覆盖三端生命周期注册、四方法父桥、实际 HOS 控制器适配器、订阅/清理、WebView 执行脚本、native frame 消费点和 Web 保活恢复。SDK 另有独立事件/RPC 注册回归。Android `9bfd35c` 已完成真实安装插件的初始、五次 HOME、A/B 退出/重入；这是短周期计数插件证据。HarmonyOS 已补模板 fetcher 并通过新一轮 clean HAP 编译，原 `e09592b` 包未改；iOS 已补远程模板接线源码，其编译及两端 frame 设备恢复及 智能音箱插件长后台/断网重连继续，不以源码/夹具替代。依据：[Apple scene lifecycle](https://developer.apple.com/documentation/uikit/uiscenedelegate)、[OpenHarmony UIAbility](https://github.com/openharmony/interface_sdk-js/blob/OpenHarmony-5.0.0-Release/api/%40ohos.app.ability.UIAbility.d.ts)、[Lynx 4.0.1 ViewClient](https://github.com/lynx-family/lynx/blob/4.0.1/platform/harmony/lynx_harmony/src/main/ets/tasm/LynxViewClient.ets)。
 
 ---
 

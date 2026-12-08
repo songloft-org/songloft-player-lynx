@@ -176,7 +176,7 @@ Apple fill 用于「内容之上的小形状」：搜索框底、滑轨、分段
 
 | 角色 | 目标 | 依据 |
 |---|---|---|
-| 主标题下的次级元数据（歌手/专辑/计数/时长） | `--font-footnote`(13) | Apple Music 曲目行副标题 |
+| 主标题下的次级元数据（歌手/专辑/计数/时长） | `--font-footnote`(13) | 曲目行副标题 |
 | 表单标签、独立次级正文、错误提示 | `--font-subhead`(15) | Apple 表单标签 |
 | 分组标题 | `--font-footnote`(13) | Apple 分组表头 |
 | 工具栏/按钮文字 | `--font-subhead`(15) | Apple 工具栏 |
@@ -356,7 +356,7 @@ Apple 的四级 label 不是「同一种文字的深浅」，而是**重要性�
 
 | 项 | 现状 | 目标 | 位置 |
 |---|---|---|---|
-| 行高 | 12+48+12+1 = **73px** | padding `--space-2`(8) 上下 → **64px**（Apple Music 曲目行形态） | `SongRow.css:29` |
+| 行高 | 12+48+12+1 = **73px** | padding `--space-2`(8) 上下 → **64px**（含封面与上下内边距） | `SongRow.css:29` |
 | 封面 | 48×48，`--radius-sm`(8px) | 48×48 保留，圆角改 `--radius-xs`(6px) | `SongRow.css:57-59` |
 | 标题 | `--font-callout`(16) | `--font-body`(17) `--weight-regular` | `SongRow.css:78` |
 | 副标题 | `--font-sm`(14) `--content-muted` | `--font-footnote`(13) `--secondary-label` | `SongRow.css:116-117` |
@@ -437,7 +437,7 @@ Apple 的四级 label 不是「同一种文字的深浅」，而是**重要性�
 |---|---|---|---|
 | 全屏封面圆角 | `--radius-xl`(28) | `--radius-md`(12) | `FullPlayerPage.css:174,212` |
 | 曲名 | `--font-title1`(28) `--weight-bold` | `--font-title2`(22) `--weight-bold` | `FullPlayerPage.css:273-274` |
-| 歌手 | `--font-callout`(16) `--content-2` | `--font-title2`(22) `--weight-regular` `--accent`（Apple Music 形态） | `FullPlayerPage.css:280` |
+| 歌手 | `--font-callout`(16) `--content-2` | `--font-title2`(22) `--weight-regular` `--accent` | `FullPlayerPage.css:280` |
 | 专辑（顶栏） | `--font-sm`(14) | `--font-footnote`(13) `--secondary-label` | `FullPlayerPage.css:124` |
 | eyebrow | `--font-caption1`(12) `--weight-bold` | `--font-caption1` + `--weight-semibold` | `FullPlayerPage.css:116-117` |
 | 播放/暂停主按钮 | 仅字形 `--font-title1`(28) | 按钮 48×48 + 字形随之 | `PlayControls.css:53` |
@@ -547,7 +547,7 @@ pnpm test           # 约 2208 用例 / 199 文件
 
 1. **P8b 是否做**（Apple alert 几何）。不做的代价是对话框按钮排布仍非 Apple 形态；做的代价是触碰 124/168 魔数与 `confirm-dialog-overlay.test.ts`。**建议：先不做**，P8a 已对齐配色。
 2. **抽屉圆角 28 → 10** 是否接受（视觉变化明显，且我无法验证 iOS 准确值）。**建议：先改到 `--radius-lg`(20) 作为中间值**，等真机确认后再决定是否继续降到 10。
-3. **全屏播放器歌手行改 22px + accent 蓝**（Apple Music 形态）是否接受——这是 P6 里视觉变化最大的一条。
+3. **全屏播放器歌手行改 22px + accent 蓝**是否接受——这是 P6 里视觉变化最大的一条。
 4. **`--accent-2` 是否保留**。P4 若把统计带改成 secondary 背景，它可能失去唯一消费方，届时应删除而非留成死令牌。
 5. **阶段顺序**。当前排序按「视觉收益 ÷ 风险」：P1 设置（收益最大）→ P2 列表行（影响面最广）→ P3 导航 → P4 首页 → P5 歌单 → P6 播放器 → P7 登录 → P8a 浮层 → P9 硬编码 → P10 收口。可按需调整，P0 必须最先、P10 必须最后。
 
@@ -830,7 +830,7 @@ Apple 自己的设置图标在浅色下 Green/Orange/Teal 配白字都过不了 
 
 ## 64px 行高与排版
 
-- 行 padding `--space-3`(12) → `--space-2`(8)，8+48+8 = 64（Apple Music 曲目行）。分隔线移到 `__content` 后不再给行高加 1px。
+- 行 padding `--space-3`(12) → `--space-2`(8)，8+48+8 = 64。分隔线移到 `__content` 后不再给行高加 1px。
 - 标题 `--font-callout`(16) → `--font-body`(17) `--weight-regular`，色 `--content`→`--label`。
 - 副标题/时长 `--font-sm`(14) → `--font-footnote`(13)，色 `--content-muted`→`--secondary-label`。
 - `margin-top: 2px` → `var(--space-half)`(2px)——值未变，但去掉硬编码像素。
@@ -989,7 +989,7 @@ P2 把副标题基线迁到 `--secondary-label` 后，二级与主级 `--label` 
 
 - 封面圆角 `--radius-xl`(28) → `--radius-md`(12)（`.full-player__cover` + `__cover-img`）。
 - 曲名 `--font-title1`(28) → `--font-title2`(22) bold。
-- 歌手 `--font-callout`(16) `--content-2` → `--font-title2`(22) `--weight-regular` **`--accent`**：Apple Music 形态——歌手是可点链接（跳艺人页），不是暗淡次级文字，故用强调色 + 与曲名同字号、降字重。
+- 歌手 `--font-callout`(16) `--content-2` → `--font-title2`(22) `--weight-regular` **`--accent`**：歌手是可点链接（跳艺人页），不是暗淡次级文字，故用强调色 + 与曲名同字号、降字重。
 - 专辑（顶栏）`--font-sm`(14) → `--font-footnote`(13) `--secondary-label`；eyebrow 字重 `--weight-bold` → `--weight-semibold`。
 - 视频徽标/注释的 `8px`/`14px`/`12px` 硬编码令牌化：`8px`→`--space-2`、`14px`→`--font-sm`、`12px`→`--font-caption1`。
 - 空态副标题 `--font-sm`→`--font-footnote`，按钮文字 `--font-sm`→`--font-subhead`（按角色）。
@@ -1250,7 +1250,7 @@ P10 之后、真机体验之前的一轮收尾。目标：把「编码绿」尽�
 
 1. **motion 裸值收敛**：UI 一次性过渡（AppSwitch/ConfirmDialog/ToastHost/FullPlayer）裸 ms/ease 全改 `var(--duration-*)`/`var(--ease-*)`，reduce-motion 类才真正管得到。两个装饰循环（eq-bounce 错峰 / indeterminate 线性）刻意保留 bespoke 并注释。新增 `motion-tokens-consumer.test.ts` 消费侧 gate（扫裸值、白名单仅两个循环文件）。
 2. **DuplicateCheckPage 硬编码收尾**：最后 3 处裸 `font-size`（13→footnote、11→caption2）+ badge 4px/2px6px 收进 token，**全仓排版 100% token 化**；5 个全宽按钮补 `min-height: var(--tap-target)`。
-3. **44pt 触控审计**：`scripts/tap-gap-diag.mjs` 列出 203 个无 height 的 tappable，分类后补 11 个孤立居中主操作按钮的 `min-height: var(--tap-target)`；列表行/卡片（内容撑高）、密集 chip/行内图标/返回键（Apple Music 式刻意紧凑）不强撑。
+3. **44pt 触控审计**：`scripts/tap-gap-diag.mjs` 列出 203 个无 height 的 tappable，分类后补 11 个孤立居中主操作按钮的 `min-height: var(--tap-target)`；列表行/卡片（内容撑高）、密集 chip/行内图标/返回键（紧凑布局）不强撑。
 4. **6 tint iOS-26 复核**：联网确认现值即 Apple UIColor 运行时值、2025-06 修订只动 blue/red、iOS-26 未列这六者；Apple 不公布动态系统色精确 hex。provenance 注释改「已复核」，保留「下次 OS 发版复核」flag（runtime-only，Lynx 无 API）。
 5. **ConfirmDialog alert 几何**：title/message 居中、两按钮等宽配对（flex:1+gap，双按钮 alert 平衡感）；保留玻璃 pill 按钮语言（与 PromptDialog/sheet/popover 一致、iOS-26 本即玻璃 pill），刻意不改经典全幅 hairline。
 
@@ -1262,7 +1262,7 @@ P10 之后、真机体验之前的一轮收尾。目标：把「编码绿」尽�
 
 - 选中态全圆角 **pill(999)→圆角矩形 `--radius-grouped`(10px)**（iPadOS 侧栏是圆角矩形，pill 是 iOS tab-bar 语言）。
 - 项间距 8px→4px（iPad 选中矩形近乎相接）。
-- 选中填充按用户选「灰底圆角矩形+accent 文字」：淡 accent wash→`--system-gray5`（#e5e5ea 浅/#2c2c2e 深），图标+文字走 accent。注：accent 在 gray5 上对比 2.8，与 Apple Music iPad 侧栏（红字/同款灰，亦 ~2.8）一致，属 Apple 值原样落地的既有取舍。品牌块（Songloft）按用户要求保留。
+- 选中填充按用户选「灰底圆角矩形+accent 文字」：淡 accent wash→`--system-gray5`（#e5e5ea 浅/#2c2c2e 深），图标+文字走 accent。注：accent 在 gray5 上对比 2.8。品牌块（Songloft）按用户要求保留。
 
 ## Docker Chrome 登录打通（可复现）
 

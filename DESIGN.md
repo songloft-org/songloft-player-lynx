@@ -827,7 +827,7 @@ HIG 还提供四大类主题的详细子页面，以下列出其完整目录，�
 | NFC | 近场通信 |
 | Photo editing | 照片编辑 |
 | SharePlay | 共享播放 |
-| ShazamKit | 音乐识别 |
+| 系统音乐识别框架 | 音乐识别 |
 | Sign in with Apple | 通过 Apple 登录 |
 | Siri | 智能助手 |
 | Tap to Pay on iPhone | iPhone 轻触支付 |

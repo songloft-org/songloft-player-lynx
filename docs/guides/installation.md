@@ -4,7 +4,7 @@
 
 ## 选择版本
 
-标准版从 [Lynx 正式 Release](https://github.com/songloft-org/songloft-player-lynx/releases/latest) 或滚动 [Lynx dev Release](https://github.com/songloft-org/songloft-player-lynx/releases/tag/dev) 下载，Bundle 版从后端的 [正式 Release](https://github.com/songloft-org/songloft/releases/latest) 或 [dev Release](https://github.com/songloft-org/songloft/releases/tag/dev) 下载。dev 为预览构建，代码推送到 `main` 后自动打包；纯文档修改不触发构建。启用桌面发布后，Windows 和 macOS 安装包也会放在这两个下载入口。
+标准版从 [Lynx 正式 Release](https://github.com/songloft-org/songloft-player-lynx/releases/latest) 或滚动 [Lynx dev Release](https://github.com/songloft-org/songloft-player-lynx/releases/tag/dev) 下载，Bundle 版从后端的 [正式 Release](https://github.com/songloft-org/songloft/releases/latest) 或 [dev Release](https://github.com/songloft-org/songloft/releases/tag/dev) 下载。dev 为预览构建，代码推送到 `main` 后自动打包；纯文档修改不触发构建。Windows 和 macOS 的标准版和 Bundle 也从各自的发布入口下载。
 
 | 文件                                  | 用途                                     |
 | ------------------------------------- | ---------------------------------------- |
@@ -49,24 +49,23 @@ adb install -r songloft-lynx-android.apk
 hdc install songloft-lynx-harmony.hap
 ```
 
-签名 HAP 能否在目标设备安装，还取决于维护者使用的证书与 profile 是否授权该设备。CI 签名成功不代表 profile 可用于任意设备。HarmonyOS 当前为实验性支持，全屏视频未实现，其余欠账见[交接页](../project/handoff.md)。
+签名 HAP 能否在目标设备安装，还取决于维护者使用的证书与 profile 是否授权该设备。CI 签名成功不代表 profile 可用于任意设备。HarmonyOS 为实验性支持。全屏视频由原生表面与共享播放器提供，设备验收范围见[交接页](../project/handoff.md)。
 
 ## Web
 
 解压 standalone 包到静态服务根目录，打开站点并填写后端地址。服务器需提供 JS modules、Worker、WASM 的正确 MIME；当前核心流程不强制 SAB 或隔离头，普通 HTTP 可用，HTTPS 用于剪贴板和常亮等安全上下文能力。跨源后端需允许 API 请求；宿主主动启用 COEP 时还需兼容 CORP 资源加载。先在常青浏览器中验证。
 
-embedded 包隐藏 API 地址输入，使用同源后端。它是静态资源包，不会自动替换 Songloft 后端的 Flutter 内嵌资源；要使用它，需要明确配置后端构建嵌入路径或反向代理的静态目录。当前宿主中含根路径资源 URL，**子路径部署尚未完成验证**。
-
-embedded 同样需要以上响应头，不能仅替换 Go 内嵌资源就假设部署完成。具体部署方式见[Web 部署](web-deployment.md)。
+embedded 包隐藏 API 地址输入，使用同源后端。Songloft 完整版默认内置 Lynx Web。单独部署该静态包时，将资源和 API 配置到同一站点，支持站点根路径和 `/songloft/` 这类子路径。具体配置和浏览器验证范围见 [Web 部署](web-deployment.md#子路径部署)。
 
 ## 本地模式与远程模式
 
-Android 和 iOS 的 Bundle 安装包包含由后端仓库 Release CI 从同一次发布的固定后端提交编译的 Go 后端。同一 Bundle 安装包可在本地模式和远程服务器间切换，标准版只连接远程服务器；首次启动没有额外的模式选择弹窗。
+Android、iOS、Windows 和 macOS 的 Bundle 安装包由后端 Release 工作流构建，使用本轮发布固定的后端和客户端提交。同一 Bundle 安装包可在本地模式和远程服务器间切换，标准版只连接远程服务器；首次启动没有额外的模式选择弹窗。
 
 - **Android Bundle**：首次启用本地模式时通过系统文件夹选择器选音乐目录并授予读取权限。后端启动后自动选择端口，客户端完成健康检查并使用本地生成的管理员凭据登录。
 - **iOS Bundle**：首次启用本地模式时使用应用 Documents 目录，不显示外部目录选择器；可通过系统“文件”应用把音乐放入该目录。
+- **Windows/macOS Bundle**：首次启用本地模式时选择曲库目录。桌面宿主会启动随包提供的本地后端并等待健康检查。
 - **HarmonyOS 与 Web**：安装包不含本地后端，需连接远程服务器。
 
 远程模式填写完整服务器 URL、用户名和密码。后端默认端口为 `58091`；新安装后端的初始账号为 `admin/admin`。手机上的 `localhost` 指手机本身，连接开发机需用其可达地址；Android 开发调试可用 `adb reverse tcp:58091 tcp:58091`。
 
-切换到远程模式会停止本地后端但保留本地曲库数据。关于页的版本包含客户端构建信息和服务器版本。「后端更新」升级远程服务器；客户端更新目前通过重新下载安装包完成。
+切换到远程模式会停止本地后端但保留本地曲库数据。「设置 → 关于与更新」分别检查客户端和后端。支持热更新的移动安装包可下载兼容的客户端 bundle，下次冷启动生效。桌面端下载并安装整个应用，Web 提供对应的静态部署包。详情见[客户端更新协议](../reference/client-updates.md)。

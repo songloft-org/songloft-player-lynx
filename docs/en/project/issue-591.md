@@ -28,7 +28,7 @@ With conversation monitoring off, the test cloned the real status socket's initi
 - Returning false from only `isProfileRecording()` in the Web main thread and worker also prevented accumulation. After 121 frames in 120 seconds, the worker retained zero marks and one measure. Worker CPU was 0.7%, and the four final panel switches took 48–88 ms.
 - In the five-minute comparison with a frame every six seconds, both runs received 50 frames. The original build accumulated 28,163 marks and 70,311 measures, and the final panel switches took 92–240 ms. The run with tracing disabled had zero entries and final switches of 44–73 ms.
 - With conversation monitoring enabled, a two-second poll interval, debug logging on, and no injected status frames, the original nested page received only 13 status frames and one conversation snapshot over 15 minutes. All 64 clicks switched panels, with final switches taking 70–136 ms. The slowdown did not appear with this idle fixture.
-- The source of repeated renders in the reporter's environment still needs a trace. Actual Edge, a real Xiaomi account, and physical speakers were not tested. The experiment replaced Web assets in the isolated deployment. Repository runtime code has yet to change.
+- The source of repeated renders in the reporter's environment still needs a trace. Actual Edge, a real speaker service account, and physical speakers were not tested. The experiment replaced Web assets in the isolated deployment. Repository runtime code has yet to change.
 
 Upstream shipped the profiling fix in web-core 0.26.8. Its `isProfileRecording()` returns true only when the view explicitly enables tracing and the browser provides User Timing. The image used for the follow-up pinned `0.23.1`. [Upstream fix](https://github.com/lynx-family/lynx-stack/pull/4330) · [web-core 0.26.8](https://github.com/lynx-family/lynx-stack/releases/tag/@lynx-js%2Fweb-core@0.26.8)
 
@@ -44,7 +44,7 @@ Both Docker Chrome 121 runs received 91 changing status frames. At 90 seconds, t
 
 The Lynx client baseline was `37f6d43b0bc9a091a63bd0b2b2951153670d5a22`. The local candidate updated the Lynx npm dependencies in the shared client and sample plugin, including Web Core 0.26.9, ReactLynx 0.129.4, Rspeedy 0.19.0, and Lynx UI 3.143.0. It ported the input, slider, sortable, and Web Core patches. The Web Core patch routes `blur-view` through Songloft's moving lens subclass.
 
-Docker Chrome 121 on Linux amd64 opened the rebuilt embedded Web client, used a keyboard to sign in, and opened the released smart speaker plugin on backend `2587f78`. The fixture sent 91 changing status frames in 90 seconds. The plugin worker retained zero marks and one measure, with final panel switches of 116–223 ms. Edge, a real Xiaomi account, and physical speakers are pending.
+Docker Chrome 121 on Linux amd64 opened the rebuilt embedded Web client, used a keyboard to sign in, and opened the released smart speaker plugin on backend `2587f78`. The fixture sent 91 changing status frames in 90 seconds. The plugin worker retained zero marks and one measure, with final panel switches of 116–223 ms. Edge, a real speaker service account, and physical speakers are pending.
 
 Android moved to Lynx 4.2.0, PrimJS 4.2.1, Debug Router 0.0.22, and Serval SVG 0.3.4. Gradle 8.7 `:app:assembleDebug` passed on Linux amd64. The APK contained the expected bundle, native version metadata, and Lynx and SVG libraries for all four ABIs. The merged manifest declared `minSdk` 21.
 

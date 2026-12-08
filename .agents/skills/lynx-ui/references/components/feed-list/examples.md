@@ -34,10 +34,7 @@ function App() {
     () => (
       <list-item key='footer' item-key='footer' full-span>
         <view className='load-more-footer'>
-          <image
-            src='https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/loading.gif'
-            className='load-more-footer__spinner'
-          />
+          <text>Loading…</text>
         </view>
       </list-item>
     ),

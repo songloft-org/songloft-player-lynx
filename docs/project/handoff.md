@@ -233,7 +233,7 @@ Android x86_64 后端补验：API 34 同一测试宿主内，Flutter 2.13.12 公
 
 ## 2026-11-18 · #54 逐字歌词
 
-播放器已接入行内逐字歌词和洛雪偏移，真实 Chrome 播放验证经过旁挂文件读取及逐词高亮。全部 3,858 项共享测试通过，手机原生应用待验证。源码标识和日志见 `/tmp/songloft-54-karaoke-ZsCdTI/verification.json`。[#54](https://github.com/songloft-org/songloft-player/issues/54)
+播放器已接入行内逐字歌词和行内相对偏移，真实 Chrome 播放验证经过旁挂文件读取及逐词高亮。全部 3,858 项共享测试通过，手机原生应用待验证。源码标识和日志见 `/tmp/songloft-54-karaoke-ZsCdTI/verification.json`。[#54](https://github.com/songloft-org/songloft-player/issues/54)
 
 ## 2026-11-17 · 桌面完整候选实现
 
@@ -269,7 +269,7 @@ Lynx 现有共享歌曲菜单已提供此能力，本批补充普通/内置歌�
 
 离线协议弹窗、中英 Apache-2.0 文案、同意状态隔离和四项依赖署名已实现；新增同意/关闭/返回与依赖完整性回归，隔离旧页面会触发两项失败。基线 `888f5b88c842ea932a1f1f0b810a7f82a876f6fc`，最终工作树及验证结果见 `/tmp/songloft-license-fix-20261117/verification.json`。原生编译/设备交互 Not run；未提交、推送或发布，既有桌面预览改动不属于本批。
 
-## 2026-11-16 · MIoT Lynx 配套宿主
+## 2026-11-16 · 智能音箱插件 Lynx 配套宿主
 
 基线 `88e00646a6c948c3497fbf32eaab3c80f04bdd82`：HTTP 四方法、父上下文归属的 socket、外链、封面和返回桥，两份 Web shim 同步。本轮用户明确授权主程序提交与推送，客户端先提交，再由父仓库更新指针；miot 和 toolchain 的未提交改动不混入。旧 Docker 宿主未实现 resourceUrl，实际歌单 30 行均无封面，需更新主程序，保留直接图片请求。类型、3833 项测试、双 bundle、Web 与发布检查及平台边界见交付记录与 miot `docs/lynx-migration.md`；iOS/HarmonyOS 编译与物理设备 Not run。
 
@@ -279,9 +279,9 @@ Lynx 现有共享歌曲菜单已提供此能力，本批补充普通/内置歌�
 
 本地验证基于 `b406af75043d2c2d898b7f73b0f282248d293d33` 加本批工作树；提交前快照 `/tmp/songloft-571-snapshot.json`。类型检查、363 文件/3821 项测试、Lynx/Web 双构建通过，分类页最终 12 项通过；隔离旧页面的新回归因 added_at/desc 失败。Docker Chrome 实际导航专辑、播放全部和队列，六首双碟 MP3 顺序与音频进度通过，页面异常为零；证据 `/tmp/songloft-571-browser-queue.json` 及 PNG。原生设备、Flutter 界面 Not run。本批提交、推送与同 SHA CI 结果见 songloft-org/songloft#571 交付回复，未创建正式版本。
 
-## 2026-11-15 · Bili 主导航状态保留
+## 2026-11-15 · 媒体插件主导航状态保留
 
-原生导航插件改为 Shell 持有 frame，曲库往返保留状态；插件更新/停用清理实例，隐藏页暂停轮询。还修复 bili 标题、分 P 与大量歌单选择。验证及原生边界见[记录](bili-plugin-interaction.md)。2026-11-16 用户已授权本批提交推送及父指针同步；代码与验证对象未变，实际提交和 CI 结果以 Git/Actions 为准。
+原生导航插件改为 Shell 持有 frame，曲库往返保留状态；插件更新/停用清理实例，隐藏页暂停轮询。还修复媒体插件的标题、分 P 与大量歌单选择。验证及原生边界见[记录](media-plugin-interaction.md)。2026-11-16 用户已授权本批提交推送及父指针同步；代码与验证对象未变，实际提交和 CI 结果以 Git/Actions 为准。
 
 ## 2026-11-15 · Release emoji
 
@@ -552,13 +552,13 @@ Flutter 和 Lynx 已在本机实现播放设置中的常亮开关，默认关闭
 
 **当前批次：HarmonyOS CI 依赖安装重试已实施，未提交或推送。** run `38200636309` 因 OHPM 下载 `@lynx/lynx_http_service@4.0.1` 返回 HTTP 503 而失败。依赖安装现最多尝试 3 次，前两次失败等待 10 / 20 秒，成功继续，耗尽保留日志与最后一次退出码。真实工作流 Shell 的 4 个成功 / 失败场景、旧步骤反向验证、YAML 与 Bash 语法检查通过，证据 `/tmp/lynx-ohpm-retry-check.py`。用户已确认实施结果；提交前自审无新增问题，失败处理、退出码和后续步骤顺序正确，沿用执行验证，差异与 UTF-8 检查通过。未重跑云端 CI；真实下载及 HAP 编译待验证。等待用户确认审查结果，详情见 progress；下方为此前批次快照。
 
-用户已授权本批 Lynx、MIoT 与父仓库两个子模块指针的本地提交，尚未授权推送或 Issue 操作。暂存文件与已确认范围一致，差异及编码检查通过；实际提交结果以 Git 历史为准，下方待确认与未提交状态为此前快照。
+用户已授权本批 Lynx、智能音箱插件与父仓库两个子模块指针的本地提交，尚未授权推送或 Issue 操作。暂存文件与已确认范围一致，差异及编码检查通过；实际提交结果以 Git 历史为准，下方待确认与未提交状态为此前快照。
 
-**当前批次：MIoT 返回桥接同步到 Lynx，未提交或推送。** 原生 WebView 与跨域 Web iframe 共用会话 / 序号回执，优先让插件消费可取消的 `songloft-back`；MIoT 实时报告内部可返回状态，根页撤销拦截，保留覆盖层优先与原生双击退出。旧插件保留浏览历史 / 路由降级，回执超时、重复按键、重新加载和卸载均有保护；新增跨组件回调明确为 background only。类型检查、生产双 bundle 和 Web 部署构建、完整 **311 文件 / 3397 项**回归通过，线程边界补强后的 **28 项**定向复测通过；MIoT 类型、构建与测试通过。撤掉接入后原生 / iframe 两条回归及 MIoT 跨域回归按预期失败，已恢复。
+**当前批次：智能音箱插件返回桥接同步到 Lynx，未提交或推送。** 原生 WebView 与跨域 Web iframe 共用会话 / 序号回执，优先让插件消费可取消的 `songloft-back`；智能音箱插件实时报告内部可返回状态，根页撤销拦截，保留覆盖层优先与原生双击退出。旧插件保留浏览历史 / 路由降级，回执超时、重复按键、重新加载和卸载均有保护；新增跨组件回调明确为 background only。类型检查、生产双 bundle 和 Web 部署构建、完整 **311 文件 / 3397 项**回归通过，线程边界补强后的 **28 项**定向复测通过；智能音箱插件类型、构建与测试通过。撤掉接入后原生 / iframe 两条回归及智能音箱插件跨域回归按预期失败，已恢复。
 
 提交前自审发现并修复一处竞态：等待插件回执时打开宿主弹层，超时回退会跳过弹层直接导航。回退现重新检查当前覆盖层并跳过插件自身；新增回归在旧实现失败。修正后 **16 文件 / 192 项**相关导航回归、类型、生产双 bundle、Web 构建与线程扫描通过；完整 3397 项是自审修正前的结果，本轮未重复全量。
 
-Docker Chrome 实际运行不同端口的 Lynx 宿主与 MIoT iframe，验证弹层、歌词、封面、迷你播放器及浏览器返回，记录根页返回标志恢复为 false，页面异常为空。证据为 `/tmp/miot-121-lynx-browser-result.json` 与 `/tmp/miot-121-lynx-player.png`，API 使用隔离模拟服务，不代表真实音箱验收。当前 adb 无设备，Android/iOS/HarmonyOS 真机未验证；未修改 Kotlin/Swift/ArkTS 或新增原生模块方法。用户已确认自审、三仓库提交信息和父仓库指针范围，等待确认本地提交，完整记录见 progress；以下为此前批次快照。
+Docker Chrome 实际运行不同端口的 Lynx 宿主与智能音箱插件 iframe，验证弹层、歌词、封面、迷你播放器及浏览器返回，记录根页返回标志恢复为 false，页面异常为空。证据为 `/tmp/miot-121-lynx-browser-result.json` 与 `/tmp/miot-121-lynx-player.png`，API 使用隔离模拟服务，不代表真实音箱验收。当前 adb 无设备，Android/iOS/HarmonyOS 真机未验证；未修改 Kotlin/Swift/ArkTS 或新增原生模块方法。用户已确认自审、三仓库提交信息和父仓库指针范围，等待确认本地提交，完整记录见 progress；以下为此前批次快照。
 
 用户已授权 Shell 发版入口的提交与推送，父仓库指针同步。最终复核无新增问题，沿用本轮 72 项发布检查；实际完成状态以 Git 历史和远端为准，下方未提交状态为实施时快照。
 
@@ -584,7 +584,7 @@ Docker Chrome 实际运行不同端口的 Lynx 宿主与 MIoT iframe，验证弹
 
 用户已授权本轮 Android 透镜同步修正的提交与推送，父仓库子模块指针一并同步；提交前自审无新增问题，运行时代码未再修改，沿用本轮最终验证结果。实际提交和推送以 Git 历史及远端为准，下方「未提交/未推送」为实施时快照。K40 蓝线真机验收仍开放。
 
-**当前批次：Redmi K40 / Android 13 的录屏已分析，Android 透镜同步修正已落地，蓝线真机验收仍开放。** 已确认原生透镜与 CSS 填色不同步；Android 在 pre-draw 跟随实际胶囊变换及边缘光 alpha，取消独立原生时钟，透明内部跳过法线/采样计算。API 34 新包明暗各 30s、连续转向及减少动画录屏已复核，未看到横线；这不代表已证实 K40 蓝线的 GPU 根因或完成同设备修复。最终 **307 文件 / 3372 项**、类型、**62 项 JVM**、生产双 bundle、**70 项发布检查**及 Debug/Release APK 通过，四端生产复制已恢复关闭 TestBridge。实际回执、APK/hash 与签名边界见 progress。改动含 Android 原生代码，需要后续完整 APK 复测，JS 热更新不足。本批未提交或推送，下方为此前快照。
+**当前批次：Android 13 测试手机 的录屏已分析，Android 透镜同步修正已落地，蓝线真机验收仍开放。** 已确认原生透镜与 CSS 填色不同步；Android 在 pre-draw 跟随实际胶囊变换及边缘光 alpha，取消独立原生时钟，透明内部跳过法线/采样计算。API 34 新包明暗各 30s、连续转向及减少动画录屏已复核，未看到横线；这不代表已证实 K40 蓝线的 GPU 根因或完成同设备修复。最终 **307 文件 / 3372 项**、类型、**62 项 JVM**、生产双 bundle、**70 项发布检查**及 Debug/Release APK 通过，四端生产复制已恢复关闭 TestBridge。实际回执、APK/hash 与签名边界见 progress。改动含 Android 原生代码，需要后续完整 APK 复测，JS 热更新不足。本批未提交或推送，下方为此前快照。
 
 用户已确认曲库显隐批次的实施结果并授权本地提交；实际结果以 Git 历史为准，尚未推送。下方“待确认/未提交”和父仓库指针状态为实施时快照，指针随本次提交同步。
 
@@ -620,7 +620,7 @@ Android 胶囊修复已完成提交前自审，未发现新增问题；运行时
 
 Android 导航胶囊页面间材质差异已修复，提交与推送已获用户授权。capture target 补齐不透明采样底；底栏/迷你播放器明确 blur(-2) → tint(-1) → controls，填色与高光直接消费有效材质。首页不再漏出清晰图标/文字，其他页面保留模糊颜色响应。类型检查、81 项针对性检查、完整 **297 文件 / 3226 项**、生产双 bundle/Web、70 项发布工具与最终 APK 编译/内嵌产物核对通过。API 34 arm64 native bridge 的三页明暗实际滑动、四档画面差异、减少动画/透明度、增强对比度和真实导航/迷你播放器点击通过；用户 Android 13 真机、其他原生平台及帧率/能耗仍待验收。证据和反向验证见 progress。
 
-液态玻璃优化已提交并推送 `be1ee84`（skill `1825e34` 同步推送）；父仓库指针已提交 `1986a46`，尚未推送。MIoT 迷你播放器适配已完成验收与自审，用户授权提交：本仓库向 WebView 推送有效材质、减少透明度与增强对比度，订阅材质与辅助功能变化并在离页释放。类型检查、生产双 bundle/Web、完整 **296 文件 / 3221 项**和 **70 项**发布工具检查通过；插件自身渲染验证见 progress。Flutter 同期完成两个本机辅助功能开关与有效偏好下推，完整 **557 项**和 **6 个**浏览器联调场景通过。本批不含推送授权；实际提交状态以 Git 历史为准。以下液态玻璃待确认表述为此前阶段快照。
+液态玻璃优化已提交并推送 `be1ee84`（skill `1825e34` 同步推送）；父仓库指针已提交 `1986a46`，尚未推送。智能音箱插件迷你播放器适配已完成验收与自审，用户授权提交：本仓库向 WebView 推送有效材质、减少透明度与增强对比度，订阅材质与辅助功能变化并在离页释放。类型检查、生产双 bundle/Web、完整 **296 文件 / 3221 项**和 **70 项**发布工具检查通过；插件自身渲染验证见 progress。Flutter 同期完成两个本机辅助功能开关与有效偏好下推，完整 **557 项**和 **6 个**浏览器联调场景通过。本批不含推送授权；实际提交状态以 Git 历史为准。以下液态玻璃待确认表述为此前阶段快照。
 
 液态玻璃优化 P0/P1/P2 实施结果已确认，提交前自审完成，等待自审结果确认。运行时 SDK、宿主注册、OS 能力共同门控；系统与本机透明度/对比度作 OR，本机“降低透明度”启动恢复。P2 根节点与 blur 叶节点共享 useSurfaceAppearance，按有效快照去重、最后消费者退出时释放。未调暗菜单消费独立 fill（亮 .99、暗 .92），保留 blur/边缘高光并移除全文字面渐变，四档导航/模态材质保持原规则。全屏 scrim 使用 themed blur，紧凑 chrome 保留 regular glass；装饰层关闭 glass-interactive、不进入无障碍树，当前强 veil 播放器不启用 clear。P0 固定菜单外壳/内部滚动、P1 能力/辅助功能/capture target/销毁保护继续保留。
 
@@ -634,7 +634,7 @@ Lynx 4.0 skills 已核对官方文档并提交 `1825e34`：补齐原生玻璃属
 
 按用户确认规则，服务端明确返回 `dev` 时，所有插件跳过最低宿主版本检查；正式版和读取失败的规则不变。仅跳过版本门槛，插件校验、已安装信息检查及安装确认继续生效。
 
-社区发现已取消 Release 标签与清单版本必须相等的限制，两端兼容 `v0.17` / `0.17.0`；仍校验下载 URL 对应的实际 Release 与上传资产，以及更新清单链的版本一致性。Lynx API 34 项、类型检查和 Flutter API 11 项、静态检查通过。本地 ytdlp 清单和发布回写工作流同步修复，另两插件的空哈希分别记录在 go-music-dl#7 和 iwebplayer#9；详情见 progress。
+社区发现已取消 Release 标签与清单版本必须相等的限制，两端兼容 `v0.17` / `0.17.0`；仍校验下载 URL 对应的实际 Release 与上传资产，以及更新清单链的版本一致性。Lynx API 34 项、类型检查和 Flutter API 11 项、静态检查通过。本地媒体导入插件的清单和发布回写工作流同步修复，另两插件的空哈希分别记录在 go-music-dl#7 和 iwebplayer#9；详情见 progress。
 
 原生 GitHub 发现的「全部过滤」问题已定位并修复：PrimJS 缺少浏览器 `URL` 构造器，现改为严格公开仓库 URL 解析，缺少 `URL` 的回归测试通过；完整 3139 项测试、双 bundle 和 Android APK 构建通过。隔离 Android 模拟器真实查询显示 7 个仓库中 3 个有效、4 个过滤、0 个暂未验证；原生确认安装标签刮削 2.3.1 后，真实临时后端记录与页面已安装状态一致。详情列表隐藏残影也已补充隐藏样式，新 APK 的内嵌 bundle 与当前构建一致，覆盖安装后复验确认残影消失、已安装按钮禁用。iOS/HarmonyOS 设备未验证；初版 `06702e8` 已推送，本轮修复尚未提交。下段保留初版验收快照，最新证据见 progress。
 
@@ -666,7 +666,7 @@ Android 暂停时系统定位遗漏歌词同步已修复，源码 `1cfe401`；�
 
 Web 目录挂载已补齐：源码 `f5d00c0`、构建号 `213498463` 的 standalone/embedded 两包在 `/tmp/lynx-local-delivery/f5d00c0/`。Chrome 根路径两种模式登录、子路径两种模式登录/已安装 Lynx/WebView 夹具桥接，以及 Linux WebKit 两种子路径模式的 P4/P5 已用新包复验；实际归档/源码身份与浏览器服务目录一致。恢复 embedded 会话忽略旧服务器地址，Web 无 location 的主线程使用同一宿主目录。287 文件 / 3081 项 JS、56 项发布工具、类型、双 bundle 与 build:web 通过。旧包不修改，Android 后续新包见首段，最新 HAP 仍为下面的 `1d86b77`。自有测试服务已停止；真实 Safari、Firefox 间歇 Blob 异常及各原生未验项继续开放，不 push。哈希/回执见 progress。
 
-已为 `1d86b77` 生成含 `pluginFrame.templates.v1` 的新 APK/HAP，统一构建号 `213496964`，保存到 `/tmp/lynx-local-delivery/1d86b77/`；旧包哈希不变。42 项 Android JVM、34 个全部执行的 HarmonyOS clean HAP 任务、3063 项 JS、56 项发布工具及类型/双 bundle 通过。新 APK 的实际安装哈希与交付一致，A/B 插件初始通知、五次 HOME、退出不再推送与新标识重入复验通过。APK 为 Debug、HAP 未签名、正式更新公钥仍为 0；Apple 编译、两端设备及 MIoT 长后台/断网重连继续开放。自有测试服务已停止，不 push，详细哈希/回执见 progress。
+已为 `1d86b77` 生成含 `pluginFrame.templates.v1` 的新 APK/HAP，统一构建号 `213496964`，保存到 `/tmp/lynx-local-delivery/1d86b77/`；旧包哈希不变。42 项 Android JVM、34 个全部执行的 HarmonyOS clean HAP 任务、3063 项 JS、56 项发布工具及类型/双 bundle 通过。新 APK 的实际安装哈希与交付一致，A/B 插件初始通知、五次 HOME、退出不再推送与新标识重入复验通过。APK 为 Debug、HAP 未签名、正式更新公钥仍为 0；Apple 编译、两端设备及 智能音箱插件长后台/断网重连继续开放。自有测试服务已停止，不 push，详细哈希/回执见 progress。
 
 Android/HarmonyOS 已新增实际更新器的 RSA 签名回归，验证 bridge 3/schema 2 不变时，缺少 `pluginFrame.templates.v1` 的旧壳拒绝新版 bundle，新壳接受，旧实例快照保持不变；公共历史签名向量不改写。14 项 Android 更新器 JVM、7 项 HarmonyOS 源码适配器及 56 项发布工具测试通过；隔离副本移除能力检查后新用例按预期失败。设备与 Apple 编译边界保留，见 progress。
 
@@ -674,7 +674,7 @@ iOS 已在源码中补远程插件模板加载：同一个 `SongloftTemplateProv
 
 HarmonyOS 已补远程插件模板 fetcher，并在 `Index.ets` 的 LynxView 中注册。根模板仍由 `BundleUpdateStore` 选择后直接构造 `TemplateBundle`；远程下载采用独立 RCP session、50 MiB 流式限额、30 秒传输时限、最多五次重定向，不附账号凭据，复用用户 TLS 开关并在设置变化时取消在途请求。8 项实际源码 Node HTTP/TLS 适配器测试及真实 SDK clean HAP 编译通过，详见 progress；适配器不是设备验证。需要安装包含此修复的新原生壳，旧 `e09592b` HAP 不含本次接线且哈希未改。HarmonyOS 设备加载/恢复仍开放，iOS 后续已补远程模板接线源码，编译与设备验收仍开放。仅本地提交，不 push。
 
-Android 新增原生插件模板加载修复，源码提交 `f91d861` / `9bfd35c`。`e09592b` 真实安装插件时 frame 报 160101；仅注册新 fetcher 仍失败，现按 Lynx 4.0 当前资源模式同时接动态入口，保留根更新选择器与图片/字体路径。新 APK 在 `/tmp/lynx-local-delivery/9bfd35c/`，构建号 `213494756`；41 项 JVM、3061 项 JS、47 项发布工具、类型/双 bundle/APK 通过。真实 SDK 插件初始恢复通知、A/B 共五次 HOME 每次一次、退出后不再推送与新 frame 标识重入通过。完整证据/哈希见 progress，MIoT 长后台/断网重连、歌词卡片/锁屏、iOS 编译及两端设备验收继续。测试服务已停止，旧四种固定包哈希未变；仅本地提交，不 push。
+Android 新增原生插件模板加载修复，源码提交 `f91d861` / `9bfd35c`。`e09592b` 真实安装插件时 frame 报 160101；仅注册新 fetcher 仍失败，现按 Lynx 4.0 当前资源模式同时接动态入口，保留根更新选择器与图片/字体路径。新 APK 在 `/tmp/lynx-local-delivery/9bfd35c/`，构建号 `213494756`；41 项 JVM、3061 项 JS、47 项发布工具、类型/双 bundle/APK 通过。真实 SDK 插件初始恢复通知、A/B 共五次 HOME 每次一次、退出后不再推送与新 frame 标识重入通过。完整证据/哈希见 progress，智能音箱插件长后台/断网重连、歌词卡片/锁屏、iOS 编译及两端设备验收继续。测试服务已停止，旧四种固定包哈希未变；仅本地提交，不 push。
 
 已订正缓存、更新协议和原生模块参考页遗漏的 HarmonyOS 编译现状，中英对应页同步。剩余验收按平台/证据归组，见[计划检查表](plans/2026-10-06-feature-completion.md)。模拟器 CLI 已能查询 API 13 镜像，但华为许可仍待用户明确授权接受，尚未下载/创建/启动；宿主账号无 KVM 读写权限，独立 Android 容器内 KVM 检查和开机已通过，未改宿主权限。这不证明 HarmonyOS 运行和调试签名可用。旧 SDK 兼容性已对照 P6c 前源码核查，未发现既有原生状态推送被破坏的证据；新增推送仍须插件重建。
 
@@ -686,7 +686,7 @@ HarmonyOS 已完成 Linux CLI 的 clean release HAP 编译与包内容校验，�
 
 上一轮四种可审核包固定对应客户端 `e09592b`，位于 `/tmp/lynx-local-delivery/e09592b/`：Android 调试 APK、未签名 HarmonyOS HAP 与 standalone/embedded Web 压缩包。统一构建号 `213487589` 的类型、双产物、三端复制、Android 编译、HarmonyOS clean 编译（34 个任务全部执行）及 47 项发布工具均通过，包内版本/bundle/宿主身份一致；APK 为 debuggable，HAP/Web 通过包内容校验器。iOS 只有资源复制；原交付回执的未安装字段是当时快照，后续 Android 安装及 Web 浏览器行为证据见 progress，HAP 仍未安装。模板加载修复的新 Android 包见首段，须安装新 APK，不能只靠 bundle 热更新；旧包身份和哈希不变。
 
-P6c 已补 iOS scene 与 HarmonyOS ability 的恢复事件，等待根视图首屏、去重并清理旧上下文；原生 WebView 与 Lynx frame 均有消费点。frame 宿主按 SDK 就绪通知发送最新播放器/主题状态与恢复事件，切插件换标识，退出后丢弃迟到 RPC。SDK 已修复仅订阅事件时未注册子 frame 的问题，现有插件需重新构建；SDK 尚未发布。真实 Chrome 子 frame 完成初始/重入通知与保活；后续官方 Firefox 134 / geckodriver 在虚拟显示中完成真实标签页 hidden→visible（全部 isTrusted=true）、活跃过滤、隐藏保活和关闭重建，页面异常为空，详见 progress。测试使用 SDK 子插件和宿主入口夹具，未证明操作系统恢复或已安装 MIoT 重连。最终 286 文件 / 3061 项 JS、47 项 Node、SDK 3 项测试，以及类型/双产物/Android APK 均通过。HarmonyOS HAP 已编译；iOS 编译与 MIoT 长后台/断网重连设备验收仍开放；本轮计划的源码批次已落地，验收状态见 progress 和计划，仅本地提交，不 push。
+P6c 已补 iOS scene 与 HarmonyOS ability 的恢复事件，等待根视图首屏、去重并清理旧上下文；原生 WebView 与 Lynx frame 均有消费点。frame 宿主按 SDK 就绪通知发送最新播放器/主题状态与恢复事件，切插件换标识，退出后丢弃迟到 RPC。SDK 已修复仅订阅事件时未注册子 frame 的问题，现有插件需重新构建；SDK 尚未发布。真实 Chrome 子 frame 完成初始/重入通知与保活；后续官方 Firefox 134 / geckodriver 在虚拟显示中完成真实标签页 hidden→visible（全部 isTrusted=true）、活跃过滤、隐藏保活和关闭重建，页面异常为空，详见 progress。测试使用 SDK 子插件和宿主入口夹具，未证明操作系统恢复或已安装 智能音箱插件重连。最终 286 文件 / 3061 项 JS、47 项 Node、SDK 3 项测试，以及类型/双产物/Android APK 均通过。HarmonyOS HAP 已编译；iOS 编译与 智能音箱插件长后台/断网重连设备验收仍开放；本轮计划的源码批次已落地，验收状态见 progress 和计划，仅本地提交，不 push。
 
 P6b 已接入 HarmonyOS 队列元数据、AVSession 歌词 title/subtitle 与清空恢复，补系统播放/暂停/定位/速度参数和实际音量回报；写入按快照串行，SDK 卡片失败不阻止音频。共享歌词按方法安全降级，iOS 新布局接口保留旧单参数选择器，HarmonyOS EQ 入口/调用明确禁用。音频方法/事件/状态及空实现反例闸门已覆盖三端，源码 SDK 适配器覆盖时序、单位、故障与退出清理。最终构建和回归见 progress；HarmonyOS HAP 已编译；iOS 编译及真实媒体卡片/锁屏验证仍开放，继续 P6c，只本地提交，不 push。
 
@@ -786,4 +786,4 @@ iOS 上传请求已独立持有完成回调，避免 picker delegate 释放后�
 
 English: #545 source fix: upload requests now retain completion independently of the dismissed iOS picker delegate. All three outcomes return to JS on the main queue. Baseline ab96b325565241cc62850fba01e5efe63385754b plus uncommitted changes, Linux, 2026-10-28. Native contract checks: 317 pass; new structural check fails against isolated old Swift. TypeScript build passes. Logs: /tmp/songloft-545-{contract,negative,types}.log. Not run: Xcode build and iOS 18.6 device upload/cancel/error retry (no Apple SDK/device). Structural checks do not establish ARC timing or reproduce the reporter's device. Rebuilt native client required. No commit, push, release or Issue write.
 
-2026-11-15 bili 原生迁移公共请求支持：见 [验证记录](lynx-plugin-api.md)，本批未提交；原生 frame 和浏览器已实测保存设置。
+2026-11-15 媒体插件原生迁移公共请求支持：见 [验证记录](lynx-plugin-api.md)，本批未提交；原生 frame 和浏览器已实测保存设置。

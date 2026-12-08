@@ -66,7 +66,7 @@ location /songloft/ {
 }
 ```
 
-2026-10-07 已在严格只提供 `/songloft/` 资源的测试服务验证两种部署：Chrome 153 实际登录、应用图标、引擎/Worker、已安装 Lynx 计数插件及 WebView 插件 `host.getInfo` 往返通过；Linux WebKit 18.2 的歌单选择/入库/下载、401 刷新重试、取消/错误恢复通过。旧服务器地址夹具不会影响 embedded 请求。测试插件是隔离验收夹具，不代表 MIoT 长后台或真实 Safari 验收。此前 `e09592b` 包的 11 项 404/黑屏记录保留，该旧包未修改；新包身份与验证细节见 [progress](../project/progress.md)。
+2026-10-07 已在严格只提供 `/songloft/` 资源的测试服务验证两种部署：Chrome 153 实际登录、应用图标、引擎/Worker、已安装 Lynx 计数插件及 WebView 插件 `host.getInfo` 往返通过；Linux WebKit 18.2 的歌单选择/入库/下载、401 刷新重试、取消/错误恢复通过。旧服务器地址夹具不会影响 embedded 请求。测试插件是隔离验收夹具，不代表 智能音箱插件长后台或真实 Safari 验收。此前 `e09592b` 包的 11 项 404/黑屏记录保留，该旧包未修改；新包身份与验证细节见 [progress](../project/progress.md)。
 
 **旧包 `e09592b` 的 standalone 根路径连接带前缀后端已验证**。该交付包连接 `http://127.0.0.1:58192/songloft`，Linux WebKit 18.2 完成 JSON 导入/导出、401 刷新重试、取消/错误恢复、播放/切歌/音量快捷键与持久化；请求保留 `/songloft/api/v1/`。这不等于前端子路径挂载可用，也不覆盖真实 Safari、插件或全部资源。证据与空音频输出/输入夹具边界见 [progress](../project/progress.md)。standalone 与 embedded 仍由 `deployMode` global prop 区分（`copy-bundle-web.mjs --embedded` 剥掉该属性）。
 
@@ -136,7 +136,7 @@ Linux WebKit 18.2 也完成快捷键实际控制回归，最终 audioErrors/erro
 
 `renderEngine: "lynx"` 使用嵌套 `<lynx-view>`。P6c 主线程在浏览器恢复可见、保活插件重新进入时，通过 `SongloftPluginBridge.push` 推送 `lifecycle` / `{"state":"resumed"}`，只通知当前活跃且 ready 的插件，不重载其 worker/state。子插件需用更新的 Lynx SDK 重建：事件订阅自行注册子 frame，再发 `lifecycle.ready`，不依赖先调用 RPC。SDK 源码已更新但尚未发布 npm；旧插件缺 ready 时不会收到此新增推送。
 
-2026-10-07 官方 Firefox 134 / geckodriver 0.36.0 在临时 Xvfb 中补验真实标签页切换：6 次 hidden→visible、12 个事件均 isTrusted=true；活跃插件一次恢复一次通知，隐藏插件不增，保活重入保持同元素/计数，关闭后重建采用新元素并重新等待 SDK 就绪。日志 `/tmp/lynx-p6c-gecko-plugin-visibility-final.log`、截图 `firefox-real-plugin-visibility.png`，无捕获到的页面异常。测试通过宿主入口加载本地 SDK 测试插件，不覆盖已安装插件 UI、MIoT 长后台重连、操作系统恢复或 Safari；环境与警告边界见 [progress](../project/progress.md)。Playwright [多页面文档](https://playwright.dev/docs/pages#multiple-pages)说明其页面按活跃页面处理，不能把未产生 hidden 的自动化切页当作真实可见性验收。
+2026-10-07 官方 Firefox 134 / geckodriver 0.36.0 在临时 Xvfb 中补验真实标签页切换：6 次 hidden→visible、12 个事件均 isTrusted=true；活跃插件一次恢复一次通知，隐藏插件不增，保活重入保持同元素/计数，关闭后重建采用新元素并重新等待 SDK 就绪。日志 `/tmp/lynx-p6c-gecko-plugin-visibility-final.log`、截图 `firefox-real-plugin-visibility.png`，无捕获到的页面异常。测试通过宿主入口加载本地 SDK 测试插件，不覆盖已安装插件 UI、智能音箱插件长后台重连、操作系统恢复或 Safari；环境与警告边界见 [progress](../project/progress.md)。Playwright [多页面文档](https://playwright.dev/docs/pages#multiple-pages)说明其页面按活跃页面处理，不能把未产生 hidden 的自动化切页当作真实可见性验收。
 
 ## 相关
 

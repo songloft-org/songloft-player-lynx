@@ -4,6 +4,8 @@ This entry contains constraints that affect code changes, validation, and explor
 
 ## 1. What to read first
 
+Use generic names in documentation, examples, and screenshots. Keep third-party music platform branding and device brands marked for removal out of these materials.
+
 | Task | Authoritative entry |
 |---|---|
 | Overview | [README](README.en.md) |

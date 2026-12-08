@@ -23,7 +23,7 @@
 - [`3ab92ac`](https://github.com/songloft-org/songloft-player-lynx/commit/3ab92ac4d7aaad9ae47e36bcf37fac59eb8f9699) - **web**: 修复 Lynx 插件升级后加载旧界面 *(提交者 [@hanxi](https://github.com/hanxi))*
 - [`2ca8ed9`](https://github.com/songloft-org/songloft-player-lynx/commit/2ca8ed9ef1d87ef56f033fbd51d5717c370edd11) - **web**: 恢复旧版 WebKit 虚拟列表滚动 *(提交者 [@hanxi](https://github.com/hanxi))*
 - [`179663c`](https://github.com/songloft-org/songloft-player-lynx/commit/179663c390e826b2a4a41da4882eb00a1fbb70d7) - **audio/ux**: 消除 EQ 开关爆音 + 插件可固定到播放菜单 *(提交者 [@514475844](https://github.com/514475844))*
-- [`a0b16eb`](https://github.com/songloft-org/songloft-player-lynx/commit/a0b16eb7ca18e9726f72d5f73fe77da9f63069d7) - **ux**: 第二轮对标酷狗的 19 项使用逻辑修复 *(提交者 [@514475844](https://github.com/514475844))*
+- [`a0b16eb`](https://github.com/songloft-org/songloft-player-lynx/commit/a0b16eb7ca18e9726f72d5f73fe77da9f63069d7) - **ux**: 第二轮修复 19 项交互问题 *(提交者 [@514475844](https://github.com/514475844))*
 - [`69a0746`](https://github.com/songloft-org/songloft-player-lynx/commit/69a0746ace8f0a60cc144a8fbbc791aaf9c71afd) - **player**: 修复插件音效切换与播放菜单入口 *(提交者 [@hanxi](https://github.com/hanxi))*
 - [`d68aba8`](https://github.com/songloft-org/songloft-player-lynx/commit/d68aba8574b9cbb6c6777d6dbec3af5bf9e46107) - **ux**: 修复 PR 25 的歌词、播放与列表回归 *(提交者 [@hanxi](https://github.com/hanxi))*
 - [`ff1cc86`](https://github.com/songloft-org/songloft-player-lynx/commit/ff1cc86f1bd965cafb067efad24d085cbb7b619b) - **auth**: 刷新暂时失败时保留登录凭证 *(提交者 [@hanxi](https://github.com/hanxi))*
@@ -176,7 +176,7 @@
 - [`025ed82`](https://github.com/songloft-org/songloft-player-lynx/commit/025ed82319233c8b64e734cb4c6cdbca84da9833) - **settings**: 修复备份兼容与更新说明表情渲染 *(提交者 [@hanxi](https://github.com/hanxi))*
 - [`b406af7`](https://github.com/songloft-org/songloft-player-lynx/commit/b406af75043d2c2d898b7f73b0f282248d293d33) - **jsplugin**: 保留主导航插件状态并修复Web输入事件 *(提交者 [@hanxi](https://github.com/hanxi))*
 - [`88e0064`](https://github.com/songloft-org/songloft-player-lynx/commit/88e00646a6c948c3497fbf32eaab3c80f04bdd82) - **library**: 专辑默认按碟号和音轨号排序 *(提交者 [@hanxi](https://github.com/hanxi))*
-- [`02b1dba`](https://github.com/songloft-org/songloft-player-lynx/commit/02b1dba82bfada8c6c1567f8858bef455433a11f) - **plugin**: 补齐 MIoT Lynx 封面与交互宿主能力 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`02b1dba`](https://github.com/songloft-org/songloft-player-lynx/commit/02b1dba82bfada8c6c1567f8858bef455433a11f) - **plugin**: 补齐智能音箱插件 Lynx 封面与交互宿主能力 *(提交者 [@hanxi](https://github.com/hanxi))*
 
 ### :memo: 文档更新
 - [`42604e0`](https://github.com/songloft-org/songloft-player-lynx/commit/42604e0329863f74150a10da6c0112870607a8f3) - **changelog**: 更新 v2.13.10 变更记录 *(提交者 [@github-actions[bot]](https://github.com/apps/github-actions))*
@@ -665,7 +665,7 @@
 - [`222686d`](https://github.com/songloft-org/songloft-player-lynx/commit/222686df0a2cfa25af1aba52b490a292ee8c2919) - **auth**: 登录页改全屏白底无卡（Apple 登录式）
 - [`e08496c`](https://github.com/songloft-org/songloft-player-lynx/commit/e08496cffa1002990defa9ea393ded35814da2d9) - **settings**: iOS 勾选列表选中项只留对勾、去掉背景色填充
 - [`2750d36`](https://github.com/songloft-org/songloft-player-lynx/commit/2750d363fa991979a19b69fa004f5c847c53175d) - **ui**: Icon PALETTES 剩余值全部校到 Apple(完成迁移遗漏)
-- [`fc62677`](https://github.com/songloft-org/songloft-player-lynx/commit/fc6267759eb45da4bdc500e7f9e7437a1661a875) - **audio**: 通知栏被系统清掉后自动重发（HyperOS 后台播放） *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`fc62677`](https://github.com/songloft-org/songloft-player-lynx/commit/fc6267759eb45da4bdc500e7f9e7437a1661a875) - **audio**: 通知栏被系统清掉后自动重发（采用严格后台管理策略的 Android 系统 后台播放） *(提交者 [@hanxi](https://github.com/hanxi))*
 - [`1037760`](https://github.com/songloft-org/songloft-player-lynx/commit/10377602fdf80465fc5ae813d0cffcc73178a9e1) - **ui**: 多行截断改走 text-maxline，构建剥离警告归零 *(提交者 [@hanxi](https://github.com/hanxi))*
 - [`58a1fee`](https://github.com/songloft-org/songloft-player-lynx/commit/58a1fee8bf4ce0d176823ec3d1237c4e766c2e03) - **testing**: JSX 扫描器改注释感知，并订正上一批的影响判断 *(提交者 [@hanxi](https://github.com/hanxi))*
 - [`fe58222`](https://github.com/songloft-org/songloft-player-lynx/commit/fe58222a37a22e5421607031e30513411743dd07) - **settings**: 修复设置页三处布局与交互问题 *(提交者 [@hanxi](https://github.com/hanxi))*
