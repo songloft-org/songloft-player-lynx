@@ -73,6 +73,8 @@ export function resolveAudio(): SongloftAudio {
       const mod = (
         nativeModules as { SongloftAudio: SongloftAudioNativeModule }
       ).SongloftAudio
+      // Pass the module bag through unchanged: `setFadeVolume` (the cross-fade
+      // knob) is part of the same object, so no extra wiring is needed here.
       return new NativeSongloftAudio(mod, readGlobalEventEmitter())
     } catch {
       // Any failure constructing the native binding → fall back to the mock.

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 
 import { getFloatingLyricModule } from '../../../native/floating-lyric.js'
 import { getPlatformCapabilities } from '../../../native/platform-capabilities.js'
-import { setAudioQualityCache, setNormalizeEnabled, usePlayerStore } from '../../player/store/player-store.js'
+import { setAudioQualityCache, setCrossfadeCache, setNormalizeEnabled, usePlayerStore } from '../../player/store/player-store.js'
 import { remotePlayer, setRemotePlayerEnabled } from '../../player/data/remote-player.js'
 import { useLyricStore } from '../../player/store/lyric-store.js'
 import { resetShortcutBindings, webShortcuts } from '../../player/data/web-shortcuts.js'
@@ -19,6 +19,7 @@ import {
   type FloatingLyricOpacity,
   readAudioQuality,
   readAutoEnterLyrics,
+  readCrossfade,
   readAutoResume,
   readFloatingLyricEnabled,
   readFloatingLyricFontSize,
@@ -29,6 +30,7 @@ import {
   readNotificationLyricInTitle,
   writeAudioQuality,
   writeAutoEnterLyrics,
+  writeCrossfade,
   writeAutoResume,
   writeFloatingLyricFontSize,
   writeFloatingLyricLocked,
@@ -42,6 +44,8 @@ import {
   enableFloatingLyricOverlay,
   syncFloatingLyricOverlay,
 } from '../domain/floating-lyric-overlay.js'
+import { readSpectrumPrefs, writeSpectrumPrefs, type SpectrumPrefs } from '../../player/data/use-spectrum.js'
+import type { SpectrumPalette } from '../../player/data/spectrum-codec.js'
 import { SegmentedControl } from '../widgets/SegmentedControl.js'
 import { SettingsRow } from '../widgets/SettingsRow.js'
 import { SettingsSection } from '../widgets/SettingsSection.js'
@@ -87,6 +91,15 @@ export function PlaybackPage() {
   const [audioQuality, setAudioQuality] = useState<AudioQuality>('original')
   const [autoResume, setAutoResume] = useState(false)
   const [normalize, setNormalize] = useState(false)
+  const [spectrumPrefs, setSpectrumPrefs] = useState<SpectrumPrefs>({ enabled: false, palette: 'color' })
+  useEffect(() => { void readSpectrumPrefs().then(setSpectrumPrefs) }, [])
+  const [crossfade, setCrossfade] = useState(true)
+  useEffect(() => {
+    void readCrossfade().then((v) => {
+      setCrossfade(v)
+      setCrossfadeCache(v)
+    })
+  }, [])
   const { enabled: remoteEnabled, status: remoteStatus } = useSyncExternalStore(remotePlayer.subscribe, remotePlayer.getState)
   useEffect(() => {
     let alive = true
@@ -188,6 +201,45 @@ export function PlaybackPage() {
           onChange={(next) => { void changeSongTitleScrolling(next) }}
           testId='settings-song-title-scrolling'
         />
+        <SwitchRow
+          icon='music'
+          title={t('settings.spectrum')}
+          subtitle={t('settings.spectrumSubtitle')}
+          checked={spectrumPrefs.enabled}
+          onChange={(next) => {
+            const updated = { ...spectrumPrefs, enabled: next }
+            setSpectrumPrefs(updated)
+            void writeSpectrumPrefs(updated)
+          }}
+          testId='settings-spectrum'
+        />
+        <SwitchRow
+          icon='music'
+          title={t('settings.crossfade')}
+          subtitle={t('settings.crossfadeSubtitle')}
+          checked={crossfade}
+          onChange={(next) => {
+            setCrossfade(next)
+            setCrossfadeCache(next)
+            void writeCrossfade(next)
+          }}
+          testId='settings-crossfade'
+        />
+        {spectrumPrefs.enabled
+          ? <view className='settings-section__padded'>
+              <SegmentedControl
+                options={['mono', 'color'] as SpectrumPalette[]}
+                selected={spectrumPrefs.palette}
+                onSelect={(palette) => {
+                  const updated = { ...spectrumPrefs, palette }
+                  setSpectrumPrefs(updated)
+                  void writeSpectrumPrefs(updated)
+                }}
+                labelFor={(option) => t(`settings.spectrum${option === 'mono' ? 'Mono' : 'Color'}`)}
+                testId='spectrum-palette'
+              />
+            </view>
+          : null}
         <SwitchRow
           icon='music'
           title={t('settings.autoResume')}

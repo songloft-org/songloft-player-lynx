@@ -74,6 +74,8 @@ vi.mock('../../player/store/player-store.js', async () => {
 })
 
 vi.mock('../data/settings-prefs.js', () => ({
+  readCrossfade: vi.fn(async () => true),
+  writeCrossfade: vi.fn(async () => {}),
   readAudioQuality: vi.fn(async () => 'original'),
   writeAudioQuality: vi.fn(async () => {}),
   readAutoResume: vi.fn(async () => false),

@@ -83,6 +83,14 @@ export interface SongloftAudioNativeModule {
   stop(): void
   seek(positionMs: number): void
   setVolume(volume: number): void
+  /**
+   * Cross-fade knob: a temporary 0..1 multiplier applied *on top of* the user's
+   * volume. It must never write to the user volume itself (on Android that is
+   * the system stream volume, which is a completely different thing). Hosts
+   * that have no separate player-volume control may omit it; the facade then
+   * skips the fade instead of silently changing the user's level.
+   */
+  setFadeVolume?(multiplier: number): void
   setSpeed(rate: number): void
   setQueue(items: unknown[], startIndex: number): void
   next(): void
@@ -194,6 +202,13 @@ export class NativeSongloftAudio implements SongloftAudio {
   private sourceVersion: Promise<number> | null = null
   private negotiatedVersion = 0
   private progressUpdatesSlowed = false
+  /** Cross-fade state. Only one fade may be active for a given source. */
+  private fadeTimers: ReturnType<typeof setTimeout>[] = []
+  private pendingFadeIn: { generation: number; fadeInMs: number } | null = null
+  /** True from the start of `load()` until the native source has been handed off. */
+  private loadInFlight = false
+  /** `play()` issued while a load/fade was in flight: replay it once handed off. */
+  private pendingPlay = false
   private readonly listeners = new Map<AudioEventType, Set<AudioEventListener>>()
   /** Bound global-event handlers kept for removal on dispose. */
   private readonly bridged: Array<[string, (...args: unknown[]) => void]> = []
@@ -227,6 +242,20 @@ export class NativeSongloftAudio implements SongloftAudio {
             const sourceEvent = event.type === 'progress' || event.type === 'stateChanged' || event.type === 'error' || event.type === 'sourceReady'
             if (sourceEvent && this.sourceId !== null && event.sourceId !== this.sourceId) return
             if (sourceEvent && this.sourceId === null && event.sourceId) return
+            // A source is audible only once it is ready. Start the fade-in HERE
+            // (not in `load`) so a slow network never leaves the track muted or
+            // ramps it in while the outgoing source is still buffering.
+            if (event.type === 'sourceReady' && this.pendingFadeIn) {
+              const { generation: fadeGeneration, fadeInMs } = this.pendingFadeIn
+              this.pendingFadeIn = null
+              if (fadeGeneration === this.loadGeneration) {
+                this.rampFade(0, 1, fadeInMs, fadeGeneration)
+              }
+            }
+            // A failed source never reaches `sourceReady`, so the queued
+            // fade-in would never run and the multiplier would stay at 0
+            // (permanent silence). Restore it on error instead.
+            if (event.type === 'error') this.restoreFadeVolume()
             this.dispatch(event)
           }
         }
@@ -261,41 +290,120 @@ export class NativeSongloftAudio implements SongloftAudio {
     return this.sourceVersion
   }
 
+  /** Cancel every outstanding fade step; leaves the user's own volume alone. */
+  private clearFade(): void {
+    for (const timer of this.fadeTimers) clearTimeout(timer)
+    this.fadeTimers = []
+    this.pendingFadeIn = null
+  }
+
+  /** Abandon a fade and put the multiplier back to 1 (failure paths). */
+  private restoreFadeVolume(): void {
+    this.clearFade()
+    try { this.native.setFadeVolume?.(1) } catch { /* best effort */ }
+  }
+
+  /**
+   * Move the dedicated player-volume multiplier from `from` to `to` over
+   * `durationMs`. Hosts write their *player* volume (never the user / system
+   * volume), so restoring 1 leaves the listener's level unchanged. A
+   * superseded generation stops the remaining steps.
+   */
+  private rampFade(from: number, to: number, durationMs: number, generation: number): void {
+    const setFadeVolume = this.native.setFadeVolume
+    if (typeof setFadeVolume !== 'function' || durationMs <= 0) return
+    const steps = Math.max(2, Math.ceil(durationMs / 16))
+    const startedAt = Date.now()
+    for (let step = 1; step <= steps; step++) {
+      const timer = setTimeout(() => {
+        if (generation !== this.loadGeneration) return
+        const ratio = Math.min(1, (Date.now() - startedAt) / durationMs)
+        try {
+          setFadeVolume.call(this.native, from + (to - from) * ratio)
+        } catch {
+          // Cosmetic effect: a broken knob must never break a track switch.
+        }
+      }, Math.max(0, Math.round((durationMs * step) / steps)))
+      this.fadeTimers.push(timer)
+    }
+  }
+
   async load(url: string, opts?: AudioLoadOptions): Promise<void> {
     const generation = ++this.loadGeneration
+    this.clearFade()
+    this.loadInFlight = true
     if (!opts?.sourceId) cancelSourceLoad(this)
-    const version = await this.getSourceLoadVersion()
-    if (generation !== this.loadGeneration) return
-    // Only forward defined keys: passing `undefined` values across the bridge
-    // can surface as a present-but-null key, which the native `getBoolean` /
-    // `getMap` reads would choke on. `durationMs` is mock-only and dropped here.
-    //
-    // Always an object, **never `null`** — even though the store's usual call
-    // carries no options at all. iOS builds the ObjC invocation from the method
-    // signature and reports a `LynxError` for every object parameter that
-    // arrives nil (`lynx_module_darwin.mm`: "NativeModule: sub class of
-    // NSObject"), so a null here would log an engine error on each track change.
-    // An empty map costs nothing and both hosts read it as "no options".
-    const nativeOpts: AudioLoadOptions = {}
-    if (opts?.hls != null) nativeOpts.hls = opts.hls
-    if (opts?.headers != null) nativeOpts.headers = opts.headers
-    if (opts?.sourceId != null) {
-      if (this.negotiatedVersion !== 1) throw new Error('Source load contract unavailable')
-      nativeOpts.sourceId = opts.sourceId
-      nativeOpts.initialPositionMs = opts.initialPositionMs ?? 0
-      nativeOpts.autoplay = opts.autoplay ?? false
-    } else if (version === 1) {
-      // Ordinary songs also receive an identity, so their late events cannot
-      // overwrite a subsequent track switch (or vice versa).
-      nativeOpts.sourceId = `audio-${generation}`
-      nativeOpts.initialPositionMs = 0
-      nativeOpts.autoplay = false
+    const fadeOutMs = Math.max(0, opts?.fadeOutMs ?? 0)
+    const fadeInMs = Math.max(0, opts?.fadeInMs ?? 0)
+    // Only an explicit opt-in (a normal track switch) fades. Live streams and
+    // cast targets omit both durations. Hosts without the dedicated knob just
+    // load directly — they must never fall back to changing the user's volume.
+    const canFade = fadeOutMs > 0 && fadeInMs > 0 && typeof this.native.setFadeVolume === 'function'
+    if (!canFade) {
+      try { this.native.setFadeVolume?.(1) } catch { /* best effort */ }
     }
-    this.sourceId = nativeOpts.sourceId ?? null
-    this.native.load(url, nativeOpts)
+    try {
+      if (canFade) {
+        this.rampFade(1, 0, fadeOutMs, generation)
+        await new Promise<void>((resolve) => {
+          this.fadeTimers.push(setTimeout(resolve, fadeOutMs))
+        })
+      }
+      if (generation !== this.loadGeneration) return
+      const version = await this.getSourceLoadVersion()
+      if (generation !== this.loadGeneration) return
+      // Only forward defined keys: passing `undefined` values across the bridge
+      // can surface as a present-but-null key, which the native `getBoolean` /
+      // `getMap` reads would choke on. `durationMs` is mock-only and dropped here.
+      //
+      // Always an object, **never `null`** — even though the store's usual call
+      // carries no options at all. iOS builds the ObjC invocation from the method
+      // signature and reports a `LynxError` for every object parameter that
+      // arrives nil (`lynx_module_darwin.mm`: "NativeModule: sub class of
+      // NSObject"), so a null here would log an engine error on each track change.
+      // An empty map costs nothing and both hosts read it as "no options".
+      const nativeOpts: AudioLoadOptions = {}
+      if (opts?.hls != null) nativeOpts.hls = opts.hls
+      if (opts?.headers != null) nativeOpts.headers = opts.headers
+      if (opts?.sourceId != null) {
+        if (this.negotiatedVersion !== 1) throw new Error('Source load contract unavailable')
+        nativeOpts.sourceId = opts.sourceId
+        nativeOpts.initialPositionMs = opts.initialPositionMs ?? 0
+        nativeOpts.autoplay = opts.autoplay ?? false
+      } else if (version === 1) {
+        // Ordinary songs also receive an identity, so their late events cannot
+        // overwrite a subsequent track switch (or vice versa).
+        nativeOpts.sourceId = `audio-${generation}`
+        nativeOpts.initialPositionMs = 0
+        nativeOpts.autoplay = false
+      }
+      this.sourceId = nativeOpts.sourceId ?? null
+      this.pendingFadeIn = canFade ? { generation, fadeInMs } : null
+      this.native.load(url, nativeOpts)
+    } catch (error) {
+      // A rejected load never emits `sourceReady`; undo the fade-out before
+      // surfacing the error, or the player would stay muted forever.
+      if (generation === this.loadGeneration) this.restoreFadeVolume()
+      throw error
+    } finally {
+      // A newer load owns the gate; a superseded one must not release it.
+      if (generation === this.loadGeneration) {
+        this.loadInFlight = false
+        if (this.pendingPlay) {
+          this.pendingPlay = false
+          try { this.native.play() } catch { /* play is best effort */ }
+        }
+      }
+    }
   }
 
   async play(): Promise<void> {
+    // `load()` is async (fade-out + version negotiation). Without this gate a
+    // `play()` issued right after it would start the *outgoing* source.
+    if (this.loadInFlight) {
+      this.pendingPlay = true
+      return
+    }
     this.native.play()
   }
 
@@ -305,7 +413,11 @@ export class NativeSongloftAudio implements SongloftAudio {
 
   async stop(): Promise<void> {
     ++this.loadGeneration
+    this.clearFade()
+    this.loadInFlight = false
+    this.pendingPlay = false
     cancelSourceLoad(this)
+    try { this.native.setFadeVolume?.(1) } catch { /* best effort */ }
     this.native.stop()
   }
 
@@ -397,7 +509,11 @@ export class NativeSongloftAudio implements SongloftAudio {
 
   dispose(): void {
     ++this.loadGeneration
+    this.clearFade()
+    this.loadInFlight = false
+    this.pendingPlay = false
     cancelSourceLoad(this)
+    try { this.native.setFadeVolume?.(1) } catch { /* best effort */ }
     if (this.emitter) {
       for (const [name, handler] of this.bridged) {
         this.emitter.removeListener(name, handler)

@@ -60,6 +60,8 @@ vi.mock('@lynx-js/lynx-ui-switch', async () =>
 )
 
 vi.mock('../data/settings-prefs.js', () => ({
+  readCrossfade: vi.fn(async () => true),
+  writeCrossfade: vi.fn(async () => {}),
   readAudioQuality: vi.fn(async () => 'original'),
   writeAudioQuality: writeQualitySpy,
   readAutoResume: vi.fn(async () => false),
@@ -84,6 +86,7 @@ vi.mock('../data/settings-prefs.js', () => ({
 vi.mock('../../player/store/player-store.js', () => ({
   setAudioQualityCache: setQualityCacheSpy,
   setNormalizeEnabled: setNormalizeEnabledSpy,
+  setCrossfadeCache: vi.fn(),
   usePlayerStore: { getState: () => ({ reloadForQualityChange: reloadQualitySpy }) },
 }))
 vi.mock('../api/index.js', () => ({

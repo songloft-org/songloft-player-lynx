@@ -48,6 +48,13 @@ export interface AudioLoadOptions {
   sourceId?: string
   initialPositionMs?: number
   autoplay?: boolean
+  /**
+   * Cross-fade the outgoing source over this many milliseconds before the new
+   * source is loaded. Omitted / 0 disables the fade (live streams and casting).
+   */
+  fadeOutMs?: number
+  /** Fade the incoming source in over this many ms after `sourceReady`. */
+  fadeInMs?: number
 }
 
 /** One equalizer band descriptor (spec: 10 bands, 31Hz–16kHz). */
