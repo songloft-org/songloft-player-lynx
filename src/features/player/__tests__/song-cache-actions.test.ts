@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   countLimitReached: vi.fn(),
   addCachedSongId: vi.fn(),
   removeCachedSongId: vi.fn(),
+  readCachedSongIds: vi.fn(),
   songUrl: vi.fn(),
   songCacheExtOf: vi.fn(),
   player: { currentSong: null as Song | null, audioTrack: null as number | null, isAudioTrackSwitching: false },
@@ -37,6 +38,7 @@ vi.mock('../data/song-cache-prefs.js', () => ({
 vi.mock('../data/song-cache-count.js', () => ({
   addCachedSongId: mocks.addCachedSongId,
   removeCachedSongId: mocks.removeCachedSongId,
+  readCachedSongIds: mocks.readCachedSongIds,
 }))
 vi.mock('../store/player-store.js', () => ({
   songUrl: mocks.songUrl,
@@ -55,6 +57,7 @@ beforeEach(() => {
   mocks.countLimitReached.mockResolvedValue(false)
   mocks.addCachedSongId.mockResolvedValue(undefined)
   mocks.removeCachedSongId.mockResolvedValue(undefined)
+  mocks.readCachedSongIds.mockResolvedValue(new Set())
   mocks.songUrl.mockReturnValue('http://x/play')
   mocks.songCacheExtOf.mockReturnValue('mp3')
   mocks.downloadSong.mockResolvedValue(undefined)

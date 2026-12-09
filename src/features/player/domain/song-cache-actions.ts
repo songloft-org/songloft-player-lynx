@@ -7,7 +7,7 @@ import {
   SONG_CACHE_LIMIT_ERROR,
 } from '../data/song-cache.js'
 import { readLocalCacheMaxSize, countLimitReached } from '../data/song-cache-prefs.js'
-import { addCachedSongId, removeCachedSongId } from '../data/song-cache-count.js'
+import { addCachedSongId, readCachedSongIds, removeCachedSongId } from '../data/song-cache-count.js'
 import { currentCacheVariant, songCacheExtOf, songUrl, usePlayerStore } from '../store/player-store.js'
 import { cacheIndexedSong, createCacheTaskId, indexedSongCacheAvailable } from '../data/indexed-song-cache.js'
 import { captureCacheContext, currentCacheNamespace, removeCurrentIndexedSong, trackCacheDownload } from '../data/cache-context.js'
@@ -67,7 +67,10 @@ async function cacheIndexedSongToDevice(source: Song): Promise<SongCacheOutcome>
     const platform = getPlatformTarget()
     const taskId = createCacheTaskId()
     const maxBytes = await readLocalCacheMaxSize()
-    if (await countLimitReached(false)) return 'limit'
+    // 已缓存的歌重复缓存不应被首数上限挡住：native 路径传 info.cached，
+    // indexed 路径这里从 id 集合读真实状态，避免满额时误报 limit。
+    const alreadyCached = (await readCachedSongIds()).has(source.id)
+    if (await countLimitReached(alreadyCached)) return 'limit'
     const tracks = variant.track !== null ? await getSongsApi().getTracks(song.id) : undefined
     if (currentCacheNamespace() !== captured.namespace) throw new Error('cancelled')
     const request = freezeCacheDownload({ scope: captured.scope,
