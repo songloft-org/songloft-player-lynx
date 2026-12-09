@@ -317,7 +317,9 @@ export class NativeSongloftAudio implements SongloftAudio {
     for (let step = 1; step <= steps; step++) {
       const timer = setTimeout(() => {
         if (generation !== this.loadGeneration) return
-        const ratio = Math.min(1, (Date.now() - startedAt) / durationMs)
+        // 最后一步强制到终点：定时器可能早于 durationMs 触发，
+        // 用真实时间算 ratio 会卡在 <1，淡入结束音量停在 0.98 之类。
+        const ratio = step === steps ? 1 : Math.min(1, (Date.now() - startedAt) / durationMs)
         try {
           setFadeVolume.call(this.native, from + (to - from) * ratio)
         } catch {
