@@ -9,7 +9,6 @@
  * 因此对“超限”的判断是保守的：宁可少缓存，不会误超上限。
  */
 import { getSongloftStorage } from '../../../core/storage/index.js'
-import { preferenceChanged } from '../../../core/storage/user-preference-events.js'
 import type { SongloftStorage } from '../../../core/storage/types.js'
 
 export const PREF_CACHED_SONG_IDS = 'cached_song_ids'
@@ -49,7 +48,6 @@ async function writeCachedSongIds(
   storage: SongloftStorage = getSongloftStorage(),
 ): Promise<void> {
   const arr = [...ids]
-  preferenceChanged({ cached_song_ids: arr })
   try {
     await storage.prefs.set(PREF_CACHED_SONG_IDS, JSON.stringify(arr))
   } catch {

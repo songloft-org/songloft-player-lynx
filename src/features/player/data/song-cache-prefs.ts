@@ -1,5 +1,5 @@
 import { getSongloftStorage } from '../../../core/storage/index.js'
-import { preferenceChanged } from '../../../core/storage/user-preference-events.js'
+import { preferenceChanged, preferencesApplied } from '../../../core/storage/user-preference-events.js'
 import type { SongloftStorage } from '../../../core/storage/types.js'
 
 /**
@@ -44,11 +44,12 @@ export async function writeLocalCacheMaxSongs(
   storage: SongloftStorage = getSongloftStorage(),
 ): Promise<void> {
   const capped = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0
-  preferenceChanged({ local_cache_max_songs: capped })
   try {
     await storage.prefs.set(PREF_LOCAL_CACHE_MAX_SONGS, String(capped))
-  } catch {
-    // best-effort
+  } finally {
+    // 该上限是纯本地设置，不进 UserPreferences（不同步到服务端）。
+    // 直接通知 UI 刷新，复用和 local_cache_max_size 一样的 applied 通道。
+    preferencesApplied()
   }
 }
 
