@@ -1,6 +1,7 @@
 import { getSongloftStorage } from '../../../core/storage/index.js'
 import { preferenceChanged, preferencesApplied } from '../../../core/storage/user-preference-events.js'
 import type { SongloftStorage } from '../../../core/storage/types.js'
+import { readCachedSongIds } from './song-cache-count.js'
 
 /**
  * Persistence for the on-device song-cache size cap. Same best-effort pattern as
@@ -61,7 +62,7 @@ export async function countLimitReached(
   if (isAlreadyCached) return false
   const [max, ids] = await Promise.all([
     readLocalCacheMaxSongs(storage),
-    import('./song-cache-count.js').then((m) => m.readCachedSongIds(storage)),
+    readCachedSongIds(storage),
   ])
   return max > 0 && ids.size >= max
 }
