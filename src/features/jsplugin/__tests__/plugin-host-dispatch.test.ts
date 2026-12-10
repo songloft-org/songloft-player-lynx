@@ -736,3 +736,90 @@ test.each([true, false])('legacy lyric selector present=%s still lacks car title
     vi.unstubAllGlobals()
   }
 })
+
+test('a persistent effect is registered for startup only after a successful apply, and cleared on clear', async () => {
+  const { getStartupTasks, resetStartupTasksForTests, hydrateStartupTasks } =
+    await import('../../player/store/plugin-startup-tasks.js')
+  const write = vi.fn((_: string, reply: (ok: boolean) => void) => reply(true))
+  vi.stubGlobal('NativeModules', { SongloftAudio: {
+    getPluginAudioEffects: (reply: (mask: number) => void) => reply(7),
+    setPluginAudioEffects: write,
+  } })
+  resetStartupTasksForTests()
+  void hydrateStartupTasks()
+  const ownedCall = (method: string, params?: Record<string, unknown>) =>
+    handlePluginHostCall({ ns: 'player', method, params }, {
+      ...ctx, pluginEntryPath: 'persistent-fx', isPluginActive: () => true,
+    })
+  try {
+    await ownedCall('setQueue', { ids: [1, 2] })
+    const { data } = await ownedCall('getAudioEffects')
+    const { playbackId } = data as { playbackId: string }
+    const effects = { reverb: { preset: 'hall' } }
+
+    // Without the flag nothing is remembered.
+    await ownedCall('applyAudioEffects', { playbackId, effects })
+    expect(getStartupTasks()).toEqual([])
+
+    // A failed native write must never be remembered.
+    write.mockImplementationOnce((_, reply) => reply(false))
+    await ownedCall('applyAudioEffects', { playbackId, effects, persistent: true })
+    expect(getStartupTasks()).toEqual([])
+
+    await ownedCall('applyAudioEffects', { playbackId, effects, persistent: true })
+    expect(getStartupTasks()).toMatchObject([{
+      owner: 'persistent-fx', kind: 'audioEffects', effects: { reverb: { preset: 'hall' } },
+    }])
+
+    // An explicit false (the plugin's switch turned off) drops the task.
+    await ownedCall('applyAudioEffects', { playbackId, effects, persistent: false })
+    expect(getStartupTasks()).toEqual([])
+
+    await ownedCall('applyAudioEffects', { playbackId, effects, persistent: true })
+    expect(getStartupTasks()).toHaveLength(1)
+    await ownedCall('clearAudioEffects', { playbackId, persistent: true })
+    expect(getStartupTasks()).toEqual([])
+  } finally {
+    usePlayerStore.getState().clearPlaylist()
+    resetStartupTasksForTests()
+    vi.unstubAllGlobals()
+  }
+})
+
+test('turning the switch off with no live playback still cancels the startup task', async () => {
+  const { getStartupTasks, resetStartupTasksForTests, hydrateStartupTasks } =
+    await import('../../player/store/plugin-startup-tasks.js')
+  const { endPluginPlayback } = await import('../../player/store/plugin-audio-effects.js')
+  const write = vi.fn((_: string, reply: (ok: boolean) => void) => reply(true))
+  vi.stubGlobal('NativeModules', { SongloftAudio: {
+    getPluginAudioEffects: (reply: (mask: number) => void) => reply(7),
+    setPluginAudioEffects: write,
+  } })
+  resetStartupTasksForTests()
+  void hydrateStartupTasks()
+  const ownedCall = (method: string, params?: Record<string, unknown>) =>
+    handlePluginHostCall({ ns: 'player', method, params }, {
+      ...ctx, pluginEntryPath: 'persistent-fx', isPluginActive: () => true,
+    })
+  try {
+    await ownedCall('setQueue', { ids: [1, 2] })
+    const { data } = await ownedCall('getAudioEffects')
+    const { playbackId } = data as { playbackId: string }
+    await ownedCall('applyAudioEffects', {
+      playbackId, effects: { reverb: { preset: 'hall' } }, persistent: true,
+    })
+    expect(getStartupTasks()).toHaveLength(1)
+
+    // User leaves the page / playback stops: no live session remains. A native
+    // write would now fail, but cancellation must still drop the task.
+    endPluginPlayback('persistent-fx')
+    const reply = await ownedCall('clearAudioEffects', { playbackId: null, persistent: false })
+    expect(reply.ok).toBe(false) // native write rejected without a session
+    expect(getStartupTasks()).toEqual([])
+  } finally {
+    endPluginPlayback()
+    usePlayerStore.getState().clearPlaylist()
+    resetStartupTasksForTests()
+    vi.unstubAllGlobals()
+  }
+})
