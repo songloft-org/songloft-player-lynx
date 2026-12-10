@@ -19,6 +19,8 @@ import {
   usePlayerStore,
   restorePlaybackState,
   restoreVolume,
+  applyStartupTasks,
+  hydrateStartupTasks,
 } from './features/player/store/index.js'
 import { navigateAutoEnterLyricsIfNeeded } from './features/player/data/auto-enter-lyrics.js'
 import { syncFloatingLyricOverlay } from './features/settings/domain/floating-lyric-overlay.js'
@@ -162,6 +164,10 @@ void (async () => {
       allowAutoResume:
         !isDesktopLocalSession() || useAuthStore.getState().status === 'authenticated',
     })
+    // Replay plugin startup work (e.g. a remembered audio-fx preset) onto the
+    // restored playback. Hydrate first so the register/clear UI and this replay
+    // share one source of truth. Best-effort: a bad task must not stall launch.
+    void hydrateStartupTasks().then(() => applyStartupTasks()).catch(() => { })
     // Restores the overlay the user left switched on. Deliberately grant-checking
     // only (never `requestPermission`): that opens a system screen, and one that
     // answers only once the app is foregrounded again — at this point in the

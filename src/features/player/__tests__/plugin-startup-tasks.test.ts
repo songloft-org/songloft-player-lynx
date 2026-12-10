@@ -1,0 +1,179 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { getSongloftStorage } from '../../../core/storage/index.js'
+import {
+  applyStartupTasks,
+  getStartupTasks,
+  hydrateStartupTasks,
+  registerStartupTask,
+  resetStartupTasksForTests,
+  setStartupTasksPlayerReader,
+  unregisterStartupTask,
+} from '../store/plugin-startup-tasks.js'
+import { endPluginPlayback } from '../store/plugin-audio-effects.js'
+import { useDlnaStore } from '../store/dlna-store.js'
+
+const h = vi.hoisted(() => ({
+  isPlaying: false,
+  hasSong: false,
+  writes: [] as string[],
+}))
+
+const store = new Map<string, string>()
+vi.mock('../../../core/storage/index.js', () => ({
+  getSongloftStorage: () => ({
+    prefs: {
+      get: async (key: string) => store.get(key) ?? null,
+      set: async (key: string, value: string) => { store.set(key, value) },
+      remove: async (key: string) => { store.delete(key) },
+      keys: async () => [...store.keys()],
+    },
+  }),
+}))
+
+const nativeAudio = {
+  getPluginAudioEffects: (reply: (mask: number) => void) => reply(7),
+  setPluginAudioEffects: (profile: string, reply: (ok: boolean) => void) => {
+    h.writes.push(profile)
+    reply(true)
+  },
+}
+
+function flushWrites() {
+  return new Promise<void>(resolve => setTimeout(resolve, 0))
+}
+
+beforeEach(() => {
+  store.clear()
+  h.isPlaying = false
+  h.hasSong = false
+  h.writes = []
+  resetStartupTasksForTests()
+  setStartupTasksPlayerReader(() => ({ isPlaying: h.isPlaying, currentSong: h.hasSong ? { id: 1 } : undefined }))
+  vi.stubGlobal('NativeModules', { SongloftAudio: nativeAudio })
+})
+
+afterEach(() => {
+  endPluginPlayback()
+  vi.unstubAllGlobals()
+})
+
+test('register persists a task, survives re-hydration, and unregister removes it', async () => {
+  registerStartupTask({
+    owner: 'audio-fx',
+    kind: 'audioEffects',
+    effects: { reverb: { preset: 'hall' } },
+    updatedAt: 1000,
+  })
+  expect(getStartupTasks()).toHaveLength(1)
+  await flushWrites()
+  expect(store.get('plugin_startup_tasks')).toContain('audio-fx')
+
+  // Simulate a cold start: drop the in-memory cache, then read from storage.
+  resetStartupTasksForTests()
+  await hydrateStartupTasks()
+  expect(getStartupTasks()).toMatchObject([{ owner: 'audio-fx', kind: 'audioEffects' }])
+
+  unregisterStartupTask('audio-fx')
+  await flushWrites()
+  resetStartupTasksForTests()
+  await hydrateStartupTasks()
+  expect(getStartupTasks()).toEqual([])
+})
+
+test('a task is replayed only while local playback is active', async () => {
+  registerStartupTask({
+    owner: 'audio-fx',
+    kind: 'audioEffects',
+    effects: { reverb: { preset: 'hall' } },
+    updatedAt: 1000,
+  })
+
+  h.isPlaying = false
+  h.hasSong = false
+  await applyStartupTasks()
+  expect(h.writes).toHaveLength(0)
+
+  h.isPlaying = true
+  h.hasSong = true
+  await applyStartupTasks()
+  expect(h.writes.length).toBeGreaterThan(0)
+  expect(JSON.parse(h.writes.at(-1)!).spatial).toBeTruthy()
+})
+
+test('replay skips casting and does not touch native effects', async () => {
+  registerStartupTask({
+    owner: 'audio-fx',
+    kind: 'audioEffects',
+    effects: { reverb: { preset: 'hall' } },
+    updatedAt: 1000,
+  })
+  h.isPlaying = true
+  h.hasSong = true
+  useDlnaStore.setState({ activeDevice: { id: 'tv', name: 'TV' } as never })
+  try {
+    await applyStartupTasks()
+    expect(h.writes).toHaveLength(0)
+  } finally {
+    useDlnaStore.setState({ activeDevice: null })
+  }
+})
+
+test('corrupt stored data is ignored instead of breaking replay', async () => {
+  store.set('plugin_startup_tasks', '{not json')
+  resetStartupTasksForTests()
+  await hydrateStartupTasks()
+  expect(getStartupTasks()).toEqual([])
+
+  store.set('plugin_startup_tasks', JSON.stringify([
+    { owner: 'x', kind: 'unknownKind', effects: {} },
+    { owner: 'y', kind: 'audioEffects', effects: null },
+    { owner: 'z', kind: 'audioEffects', effects: { reverb: { preset: 'room' } } },
+  ]))
+  resetStartupTasksForTests()
+  await hydrateStartupTasks()
+  expect(getStartupTasks().map(task => task.owner)).toEqual(['z'])
+})
+
+test('registering the same owner twice replaces the old task', async () => {
+  registerStartupTask({
+    owner: 'audio-fx', kind: 'audioEffects', effects: { reverb: { preset: 'room' } }, updatedAt: 1,
+  })
+  registerStartupTask({
+    owner: 'audio-fx', kind: 'audioEffects', effects: { reverb: { preset: 'hall' } }, updatedAt: 2,
+  })
+  await flushWrites()
+  expect(getStartupTasks()).toHaveLength(1)
+  expect(getStartupTasks()[0].effects).toEqual({ reverb: { preset: 'hall' } })
+})
+
+test('replayed task becomes the applied effect for its owner', async () => {
+  const { hasPluginAudioEffects, getPluginAudioEffects, endPluginPlayback } =
+    await import('../store/plugin-audio-effects.js')
+  const effects = { reverb: { preset: 'hall' } }
+  registerStartupTask({
+    owner: 'audio-fx', kind: 'audioEffects', effects, updatedAt: 1000,
+  })
+  h.isPlaying = true
+  h.hasSong = true
+  await applyStartupTasks()
+
+  const { playbackId, applied } = await getPluginAudioEffects('audio-fx', true)
+  expect(playbackId).toBeTruthy()
+  expect(applied).toMatchObject(effects)
+  expect(hasPluginAudioEffects()).toBe(true)
+  endPluginPlayback()
+})
+
+test('repeat replay does not duplicate native writes while a session is live', async () => {
+  registerStartupTask({
+    owner: 'audio-fx', kind: 'audioEffects', effects: { reverb: { preset: 'room' } }, updatedAt: 1000,
+  })
+  h.isPlaying = true
+  h.hasSong = true
+  await applyStartupTasks()
+  const first = h.writes.length
+  await applyStartupTasks()
+  await applyStartupTasks()
+  // The second and third calls see a live session owned by audio-fx and skip.
+  expect(h.writes.length).toBe(first)
+})
