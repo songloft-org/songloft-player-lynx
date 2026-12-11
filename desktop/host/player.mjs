@@ -19,6 +19,7 @@ export class DesktopPlayer extends EventEmitter {
   #ready = false
   #intent = false
   #state = 'idle'
+  #volume = 1 // 用户音量，与淡入淡出临时倍率分开保存
   #timer
   #deadline = 0
   #eq = false
@@ -162,8 +163,17 @@ export class DesktopPlayer extends EventEmitter {
         ])
         break
       case 'volume':
-        this.native.player('set', 'volume', String(finite(value, 0, 1) * 100))
+        this.#volume = finite(value, 0, 1)
+        this.native.player('set', 'volume', String(this.#volume * 100))
         break
+      case 'setFadeVolume': {
+        // mpv volume is 0–100. `value` is a temporary 0–1 multiplier on top of
+        // the user's level; the facade drives it back to 1 after each fade.
+        // Do NOT touch `af` here — that property belongs to the equalizer.
+        const multiplier = finite(value, 0, 1)
+        this.native.player('set', 'volume', String(this.#volume * multiplier * 100))
+        break
+      }
       case 'speed':
         this.#metadata.speed = finite(value, 0.5, 3)
         this.native.player('set', 'speed', String(finite(value, 0.5, 3)))

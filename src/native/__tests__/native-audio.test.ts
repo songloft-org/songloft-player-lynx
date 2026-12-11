@@ -364,3 +364,101 @@ describe('facade selection (native present → native, else mock)', () => {
     expect(audio).toBeInstanceOf(NativeSongloftAudio)
   })
 })
+
+describe('cross-fade on track switch', () => {
+  function fadeableModule() {
+    const native = makeNativeModule()
+    const load = vi.fn()
+    const setFadeVolume = vi.fn()
+    ;(native as Record<string, unknown>).load = load
+    ;(native as Record<string, unknown>).setFadeVolume = setFadeVolume
+    ;(native as Record<string, unknown>).getSourceLoadVersion =
+      (callback: (version: number) => void) => callback(1)
+    return { native, load, setFadeVolume, emitter: makeEmitter() }
+  }
+
+  test('fades out, loads, then fades in on sourceReady and restores the multiplier', async () => {
+    const { native, load, setFadeVolume, emitter } = fadeableModule()
+    const audio = new NativeSongloftAudio(native, emitter)
+    const loading = audio.load('https://host/next.mp3', { fadeOutMs: 40, fadeInMs: 40 })
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect(load).toHaveBeenCalledTimes(1)
+    const opts = load.mock.calls[0][1] as { sourceId?: string }
+    expect(opts.sourceId).toMatch(/^audio-/)
+    const fadeOutCalls = setFadeVolume.mock.calls.map(([value]) => value as number)
+    expect(fadeOutCalls.length).toBeGreaterThan(1)
+    expect(Math.min(...fadeOutCalls)).toBeLessThan(0.5)
+
+    emitter.fire(NATIVE_EVENT.sourceReady, { sourceId: opts.sourceId, positionMs: 0 })
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    await loading
+    expect(setFadeVolume.mock.calls.at(-1)?.[0]).toBe(1)
+    // The user-facing volume method must never be used as a fade knob.
+    expect(native.setVolume).not.toHaveBeenCalled()
+    audio.dispose()
+  })
+
+  test('play() during an in-flight load is replayed after the new source is handed off', async () => {
+    const { native } = fadeableModule()
+    const audio = new NativeSongloftAudio(native, makeEmitter())
+    const loading = audio.load('https://host/next.mp3', { fadeOutMs: 40, fadeInMs: 40 })
+    await audio.play()
+    expect(native.play).not.toHaveBeenCalled()
+    await loading
+    expect(native.play).toHaveBeenCalledTimes(1)
+    audio.dispose()
+  })
+
+  test('a load without fade options only resets stale multipliers', async () => {
+    const { native, setFadeVolume } = fadeableModule()
+    const audio = new NativeSongloftAudio(native, makeEmitter())
+    await audio.load('https://host/live.m3u8', { hls: true })
+    expect(setFadeVolume.mock.calls.every(([value]) => value === 1)).toBe(true)
+    audio.dispose()
+  })
+
+  test('a thrown load restores the multiplier instead of leaving the player muted', async () => {
+    const { native, load, setFadeVolume } = fadeableModule()
+    load.mockImplementation(() => { throw new Error('native load failed') })
+    const audio = new NativeSongloftAudio(native, makeEmitter())
+    await expect(
+      audio.load('https://host/broken.mp3', { fadeOutMs: 30, fadeInMs: 30 }),
+    ).rejects.toThrow('native load failed')
+    const values = setFadeVolume.mock.calls.map(([value]) => value as number)
+    expect(Math.min(...values)).toBeLessThan(0.5) // the fade-out really ran
+    expect(values.at(-1)).toBe(1)
+    audio.dispose()
+  })
+
+  test('an error without sourceReady restores the multiplier (no permanent mute)', async () => {
+    const { native, load, setFadeVolume, emitter } = fadeableModule()
+    const audio = new NativeSongloftAudio(native, emitter)
+    const loading = audio.load('https://host/broken.mp3', { fadeOutMs: 30, fadeInMs: 30 })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const opts = load.mock.calls[0][1] as { sourceId?: string }
+    expect(setFadeVolume.mock.calls.at(-1)?.[0]).toBeLessThan(0.5)
+    // The web host emits `error` and never `sourceReady` on a media failure.
+    emitter.fire(NATIVE_EVENT.error, {
+      code: 'MEDIA_ERR', message: 'boom', sourceId: opts.sourceId,
+    })
+    await loading
+    expect(setFadeVolume.mock.calls.at(-1)?.[0]).toBe(1)
+    audio.dispose()
+  })
+
+  test('a superseded load does not fight the new generation for the multiplier', async () => {
+    const { native, setFadeVolume, emitter } = fadeableModule()
+    const audio = new NativeSongloftAudio(native, emitter)
+    // The superseded load's fade-out timer is cancelled by the new load, so
+    // only await the one that owns the gate.
+    void audio.load('https://host/a.mp3', { fadeOutMs: 60, fadeInMs: 60 })
+    await audio.load('https://host/b.mp3', { fadeOutMs: 60, fadeInMs: 60 })
+    // Only the live generation may write the multiplier. After the new source
+    // is ready it must end back at 1.
+    const optsB = (native.load as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[1] as { sourceId?: string }
+    emitter.fire(NATIVE_EVENT.sourceReady, { sourceId: optsB.sourceId, positionMs: 0 })
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    expect(setFadeVolume.mock.calls.at(-1)?.[0]).toBe(1)
+    audio.dispose()
+  })
+})

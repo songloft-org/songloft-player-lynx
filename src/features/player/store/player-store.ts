@@ -10,7 +10,7 @@ import {
 } from '../../../core/network/url-helper.js'
 import { getTranscodeFormat, normalizeFormat } from '../../../core/network/audio-format.js'
 import { resolveVideoSourceKind } from '../../../core/network/video-source.js'
-import { readAudioQuality, readAutoResume, readNormalize, readPlaybackSpeed, writePlaybackSpeed } from '../../settings/data/settings-prefs.js'
+import { readAudioQuality, readAutoResume, readCrossfade, readNormalize, readPlaybackSpeed, writePlaybackSpeed } from '../../settings/data/settings-prefs.js'
 import { DEFAULT_VIDEO_SCALE_MODE, readVideoScaleMode, writeVideoScaleMode } from '../data/video-prefs.js'
 import { clearSavedPlaybackState, loadPlaybackState, savePlaybackState } from '../data/playback-persistence.js'
 import { readVolume, writeVolume } from '../data/volume-prefs.js'
@@ -357,6 +357,18 @@ readNormalize().then((v) => { _normalize = v }).catch(() => {})
 
 export function setNormalizeEnabled(enabled: boolean): void {
   _normalize = enabled
+}
+
+let _crossfade = true
+readCrossfade().then((v) => { _crossfade = v }).catch(() => {})
+
+export function setCrossfadeCache(enabled: boolean): void {
+  _crossfade = enabled
+}
+
+/** 切歌淡入淡出时长；直播/投屏传空对象即可跳过（live 仍立即出声）。 */
+function fadeOpts(isLive: boolean): { fadeOutMs?: number; fadeInMs?: number } {
+  return _crossfade && !isLive ? { fadeOutMs: 80, fadeInMs: 100 } : {}
 }
 
 export function isNormalizeEnabled(): boolean {
@@ -905,7 +917,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           durationMs: durationMsOf(song), hls: source.hls, initialPositionMs, autoplay: !authorize,
         } })
       } else {
-        await audio.load(source.url, { durationMs: durationMsOf(song), hls: source.hls })
+        await audio.load(source.url, {
+          durationMs: durationMsOf(song), hls: source.hls, ...fadeOpts(song.isLive),
+        })
       }
       if (generation !== _loadGeneration) return
       if (song.isLive && _retryTimer != null) return
@@ -2246,7 +2260,9 @@ export async function restorePlaybackState({ allowAutoResume = true } = {}): Pro
     if (generation !== _loadGeneration) return
     const restored = await resolvePlaybackSource(song)
     if (generation !== _loadGeneration) return
-    await audio.load(restored.url, { durationMs: durationMsOf(song), hls: restored.hls })
+    await audio.load(restored.url, {
+      durationMs: durationMsOf(song), hls: restored.hls, ...fadeOpts(song.isLive),
+    })
     if (generation !== _loadGeneration) return
     // Record what the engine now holds: without this the first `togglePlay`
     // took the `playAtIndex` path and reloaded a media item the engine

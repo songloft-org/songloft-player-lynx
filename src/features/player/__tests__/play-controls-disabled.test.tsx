@@ -23,6 +23,8 @@ vi.mock('react-i18next', async () =>
 )
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => () => {} }))
 vi.mock('../../settings/data/settings-prefs.js', () => ({
+  readCrossfade: vi.fn(async () => true),
+  writeCrossfade: vi.fn(async () => {}),
   writeDefaultPlayMode: vi.fn(),
   readAudioQuality: vi.fn(async () => 'original'),
   readNormalize: vi.fn(async () => false),

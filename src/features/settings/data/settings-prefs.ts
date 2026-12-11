@@ -157,6 +157,23 @@ export async function writeAudioQuality(
 
 const PREF_NORMALIZE = 'volume_normalize'
 
+/** prefs key for crossfade on normal track switches (default on). */
+const PREF_CROSSFADE = 'crossfade_enabled'
+
+export async function readCrossfade(
+  storage: SongloftStorage = getSongloftStorage(),
+): Promise<boolean> {
+  const raw = await tryReadPref(storage, PREF_CROSSFADE)
+  return raw !== 'false'
+}
+
+export async function writeCrossfade(
+  enabled: boolean,
+  storage: SongloftStorage = getSongloftStorage(),
+): Promise<void> {
+  await tryWritePref(storage, PREF_CROSSFADE, String(enabled))
+}
+
 export async function readNormalize(
   storage: SongloftStorage = getSongloftStorage(),
 ): Promise<boolean> {

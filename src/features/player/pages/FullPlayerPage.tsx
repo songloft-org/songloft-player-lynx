@@ -30,6 +30,7 @@ import { PlayerTopBar } from '../widgets/PlayerTopBar.js'
 import { PlaylistDrawer } from '../widgets/PlaylistDrawer.js'
 import { ProgressBar } from '../widgets/ProgressBar.js'
 import { SleepTimerSheet } from '../widgets/SleepTimerSheet.js'
+import { SpectrumVisualizer } from '../widgets/SpectrumVisualizer.js'
 import './FullPlayerPage.css'
 
 /**
@@ -447,6 +448,7 @@ export function FullPlayerPage() {
                     : null}
                 </view>
 
+                <SpectrumVisualizer />
                 <view className='full-player__controls-enter'>
                   <ProgressBar />
                   <PlayControls
