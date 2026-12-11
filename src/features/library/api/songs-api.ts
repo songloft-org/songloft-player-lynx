@@ -253,6 +253,7 @@ export class SongsApi {
       duration?: number
       isVideo?: boolean
       radioMode?: RadioMode
+      bypassCache?: boolean
     },
   ): Promise<void> {
     const body: Record<string, unknown> = {}
@@ -264,6 +265,7 @@ export class SongsApi {
     if (data.duration !== undefined) body.duration = data.duration
     if (data.isVideo !== undefined) body.is_video = data.isVideo
     if (data.radioMode !== undefined) body.radio_mode = data.radioMode
+    if (data.bypassCache !== undefined) body.bypass_cache = data.bypassCache
     await this.client.put(`${apiPrefix}/songs/${id}`, body)
   }
 

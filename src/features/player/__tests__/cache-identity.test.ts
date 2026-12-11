@@ -23,8 +23,9 @@ test('same song IDs remain distinct across server, user, profile, track, quality
     cacheIdentity({ namespace, song, variant: { ...variant, quality: '128' }, format: 'mp3' }).key,
     cacheIdentity({ namespace, song, variant: { ...variant, normalize: true }, format: 'mp3' }).key,
     cacheIdentity({ namespace, song: { ...song, updatedAt: 'later' }, variant, format: 'flac' }).key,
+    cacheIdentity({ namespace, song: { ...song, mediaRevision: 2 }, variant, format: 'flac' }).key,
   ]
-  expect(new Set([key, ...changed]).size).toBe(8)
+  expect(new Set([key, ...changed]).size).toBe(9)
 })
 test('normalization and quality use the transcoded container while AAC track extraction ignores requested quality', () => {
   expect(plannedCacheFormat({ song, variant, platform: 'android' })).toBe('flac')

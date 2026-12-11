@@ -98,6 +98,7 @@ export function SongEditDialog({ show, song, onClose }: SongEditDialogProps) {
   const [renameFile, setRenameFile] = useState(true)
   const [isVideo, setIsVideo] = useState(false)
   const [radioMode, setRadioMode] = useState<RadioMode>('')
+  const [bypassCache, setBypassCache] = useState(false)
   const [titleError, setTitleError] = useState('')
   const [urlError, setUrlError] = useState('')
 
@@ -130,6 +131,7 @@ export function SongEditDialog({ show, song, onClose }: SongEditDialogProps) {
     setRenameFile(true)
     setIsVideo(song.isVideo)
     setRadioMode(song.radioMode ?? '')
+    setBypassCache(song.bypassCache === true)
     setTitleError('')
     setUrlError('')
   }, [show, song])
@@ -164,6 +166,7 @@ export function SongEditDialog({ show, song, onClose }: SongEditDialogProps) {
   const copying = useRef(false)
   const isRadio = song?.type === 'radio'
   const isPluginRemote = song != null && song.type === 'remote' && !song.sourceUrl
+  const canBypassCache = song?.type === 'remote' && song.bypassCache !== undefined
 
   const pageTitle = !song
     ? t('songDetail.edit')
@@ -243,6 +246,7 @@ export function SongEditDialog({ show, song, onClose }: SongEditDialogProps) {
           : parsedDuration,
         isVideo: !isRadio || radioMode !== 'audio_only' ? isVideo : false,
         radioMode: isRadio && radioMode !== (target.radioMode ?? '') ? radioMode : undefined,
+        bypassCache: canBypassCache && bypassCache !== (target.bypassCache === true) ? bypassCache : undefined,
       })
       .then(() => api.setSongArtists(target.id, artistInputs).then(() => {}))
       .then(() => {
@@ -527,6 +531,16 @@ export function SongEditDialog({ show, song, onClose }: SongEditDialogProps) {
 
                   {isRadio ? (
                     <RadioModeControl value={radioMode} onChange={setRadioMode} labelClass='song-edit__label' />
+                  ) : null}
+
+                  {canBypassCache ? (
+                    <view className='song-edit__switch-row'>
+                      <view className='song-edit__switch-body'>
+                        <text className='song-edit__switch-title'>{t('songEdit.bypassCacheTitle')}</text>
+                        <text className='song-edit__switch-subtitle'>{t('songEdit.bypassCacheSubtitle')}</text>
+                      </view>
+                      <AppSwitch checked={bypassCache} onChange={setBypassCache} />
+                    </view>
                   ) : null}
 
                   {!isLocal && (!isRadio || radioMode !== 'audio_only')

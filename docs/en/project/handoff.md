@@ -1,5 +1,9 @@
 # Handoff (2026-10-14)
 
+## 2026-12-11 · Media cache for fixed links
+
+The remote-song editor can bypass the media cache per track. Chrome verified saving the control and reading it back from the server. Native devices remain unverified. [Verification](../../project/progress.md#issue-629-cache-bypass)
+
 ## 2026-12-08 · Android mini player on return to foreground
 
 The mini player refreshes its backdrop capture before drawing when the window returns to the foreground. The Android 14 emulator comparison exercised background cache loss on the baseline and fixed builds, plus background and foreground transitions during playback. The reporting device remains to be tested. [Verification](../../project/progress.md#android-mini-player-resume-blur)

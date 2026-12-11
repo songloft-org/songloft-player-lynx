@@ -210,6 +210,7 @@ export interface PlayerState extends PlayerData {
 
 const audio = getAudio()
 let _loadGeneration = 0
+const playSessionPrefix = Date.now().toString(36) + Math.random().toString(36).slice(2)
 let _awaitingPlayback: { song: Song; generation: number } | null = null
 // A source retry/switch can happen before the first playing event. Carry its
 // pending report across that reload, then consume it once playback starts.
@@ -507,9 +508,16 @@ async function resolvePlaybackSource(song: Song): Promise<PlaybackSource> {
     return { url: entry.url, hls: false, cached: true }
   }
   const state = usePlayerStore.getState()
+  if (song.bypassCache) {
+    const source = playbackSourceFor(song)
+    if (!source.url) return source
+    const separator = source.url.includes('?') ? '&' : '?'
+    return { ...source, url: `${source.url}${separator}play_session=${playSessionPrefix}-${_loadGeneration}-${song.id}` }
+  }
   if (song.type === 'radio' && isFlvRadioPath(song.url)) return playbackSourceFor(song)
   const indexed = indexedSongCacheAvailable()
-  if (!indexed && state.currentSong?.id === song.id && (state.audioTrackPending !== undefined || state.audioTrack != null)) {
+  const trackSelected = state.currentSong?.id === song.id && (state.audioTrackPending !== undefined || state.audioTrack != null)
+  if (!indexed && (song.mediaRevision || trackSelected)) {
     return playbackSourceFor(song)
   }
   const cached = await (indexed ? getIndexedCachedPath(song, currentCacheVariant(song)) : getCachedPath(song.id)).catch(() => null)

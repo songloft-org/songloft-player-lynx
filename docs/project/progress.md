@@ -1,5 +1,13 @@
 # 进展与交接（PROGRESS）
 
+<a id="issue-629-cache-bypass"></a>
+
+## 2026-12-11 · 固定链接媒体缓存 / Media cache for fixed links
+
+曲目详情响应带 `bypass_cache` 时，编辑网络歌曲可切换「不使用媒体缓存」。开启后在线播放直接请求服务端。Linux x86_64、Node 22.17.1，Lynx 基线 `b216999f` 加本地改动。Docker Chrome 121 在曲库打开编辑，点击开关并保存，随后从后端重新读取到 `bypass_cache=true`、`duration=0`。原生设备待验。[songloft-org/songloft#629](https://github.com/songloft-org/songloft/issues/629)
+
+The remote-song editor offers **Bypass media cache** when the song response includes `bypass_cache`. Online playback requests the server when this setting is on. Verification ran on Linux x86_64 with Node 22.17.1 and Lynx baseline `b216999f` plus local changes. Docker Chrome 121 opened the library editor and saved the toggle. A subsequent backend read returned `bypass_cache=true` and `duration=0`. Native devices remain unverified.
+
 <a id="android-mini-player-resume-blur"></a>
 
 ## 2026-12-08 · Android 迷你播放器前台模糊恢复 / Android mini player backdrop on return to foreground

@@ -38,8 +38,9 @@ export function cacheIdentity(input: { namespace: string; song: Song; variant: C
   if (!Number.isSafeInteger(song.id) || song.id <= 0 || song.type === 'radio' || song.isLive ||
     variant.track !== null && (!Number.isSafeInteger(variant.track) || variant.track < 0 || variant.track > 999999) ||
     !/^[a-z0-9]{1,12}$/.test(format)) throw new Error('invalid_cache_identity')
+  const version = song.mediaRevision ? `${song.updatedAt}|v${song.mediaRevision}` : song.updatedAt || 'unknown'
   return { namespace, key: JSON.stringify([namespace, String(song.id), variant.track === null ? 'default' : String(variant.track),
-    variant.quality, variant.normalize ? '1' : '0', song.updatedAt || 'unknown', format]) }
+    variant.quality, variant.normalize ? '1' : '0', version, format]) }
 }
 export function cacheSnapshot(song: Song): CacheSnapshot {
   if (song.type === 'radio' || song.isLive) throw new Error('unsupported_media')
