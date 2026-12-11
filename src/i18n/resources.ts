@@ -391,6 +391,12 @@ export const en = {
     songsError: 'Could not load songs.',
     noSongs: 'No songs in this category',
   },
+  cache: {
+    folderAction: 'Cache folder offline',
+    folderDone: 'Cached {{count}} songs',
+    folderSkipped: 'Cached {{cached}}, {{skipped}} skipped (limit reached)',
+    folderFailed: 'Cache finished, {{count}} failed',
+  },
   playlist: {
     permanentSortTitle: 'Permanently reorder songs',
     permanentSortMessage: 'Replace this playlist’s custom order for all clients? Switch the view sort to Custom order to see it.',
@@ -763,6 +769,7 @@ export const en = {
     deviceSection: 'On-Device Song Cache',
     deviceSize: 'Used',
     deviceMaxSize: 'Size Limit',
+    deviceMaxSongs: 'Song Count Limit',
     deviceClear: 'Clear On-Device Cache',
     deviceConfirmClear: 'Confirm Clear?',
     deviceCleared: 'On-device cache cleared',
@@ -1776,6 +1783,12 @@ export const zh: TranslationTree = {
     songsError: '无法加载歌曲。',
     noSongs: '该分类下暂无歌曲',
   },
+  cache: {
+    folderAction: '缓存本目录',
+    folderDone: '已缓存 {{count}} 首',
+    folderSkipped: '已缓存 {{cached}} 首，{{skipped}} 首因达到上限跳过',
+    folderFailed: '缓存完成，{{count}} 首失败',
+  },
   playlist: {
     permanentSortTitle: '永久调整歌曲顺序',
     permanentSortMessage: '替换此歌单的自定义顺序并同步到所有客户端？切换为「自定义顺序」即可查看。',
@@ -2140,6 +2153,7 @@ export const zh: TranslationTree = {
     deviceSection: '本机歌曲缓存',
     deviceSize: '已使用',
     deviceMaxSize: '缓存上限',
+    deviceMaxSongs: '歌曲数上限',
     deviceClear: '清空本机缓存',
     deviceConfirmClear: '确认清空？',
     deviceCleared: '本机缓存已清空',

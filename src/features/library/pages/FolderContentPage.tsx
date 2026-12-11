@@ -7,6 +7,7 @@ import type { Song } from '../../../models/song.js'
 import { Icon, ICON_COLORS } from '../../../shared/ui/Icon.js'
 import { usePlayerStore } from '../../player/store/index.js'
 import { playAllWithBackgroundFill } from '../../player/data/play-all.js'
+import { cacheSongsToDevice } from '../../player/domain/song-cache-actions.js'
 import { getSongsApi } from '../api/index.js'
 import { useFoldersQuery } from '../data/folder-query.js'
 import { toast } from '../../../shared/ui/toast-store.js'
@@ -48,6 +49,45 @@ export function FolderContentPage() {
     } catch {
       toast.error(t('playlist.playFailed'))
     }
+  }
+
+  const cacheFolder = async (pathPrefix: string) => {
+    try {
+      // 分页拉全量，避免目录页首屏截断导致漏缓存。
+      const all: Song[] = []
+      let offset = 0
+      const limit = 500
+      for (;;) {
+        const res = await getSongsApi().getSongs({ pathPrefix }, { limit, offset })
+        all.push(...res.songs)
+        offset += res.songs.length
+        if (res.songs.length < limit || offset >= res.total) break
+      }
+      if (all.length === 0) {
+        toast.show(t('playlist.emptyPlaylist'))
+        return
+      }
+      const result = await cacheSongsToDevice(all)
+      if (result.failed > 0) toast.error(t('cache.folderFailed', { count: result.failed }))
+      else if (result.skipped > 0) toast.show(t('cache.folderSkipped', { cached: result.cached, skipped: result.skipped }))
+      else toast.show(t('cache.folderDone', { count: result.cached }))
+    } catch {
+      toast.error(t('cache.folderFailed', { count: 1 }))
+    }
+  }
+
+  const onCacheAllFolder = (folder: FolderInfo) => {
+    const pathPrefix = data?.musicPath
+      ? `${data.musicPath}/${folder.path}/`
+      : `${folder.path}/`
+    return cacheFolder(pathPrefix)
+  }
+
+  const onCacheAll = () => {
+    const pathPrefix = data?.musicPath
+      ? `${data.musicPath}/${folderPath}/`
+      : `${folderPath}/`
+    return cacheFolder(pathPrefix)
   }
 
   const onPlayAllFolder = (folder: FolderInfo) => {
@@ -117,8 +157,13 @@ export function FolderContentPage() {
           </view>
           {(songs.length > 0 || folders.length > 0)
             ? (
-              <view className='category-songs__play-all' bindtap={() => { void playAll() }}>
-                <text className='category-songs__play-all-text'>{t('playlist.playAll')}</text>
+              <view className='category-songs__header-actions'>
+                <view className='category-songs__play-all' bindtap={() => { void playAll() }}>
+                  <text className='category-songs__play-all-text'>{t('playlist.playAll')}</text>
+                </view>
+                <view className='category-songs__play-all' bindtap={() => { void onCacheAll() }}>
+                  <text className='category-songs__play-all-text'>{t('cache.folderAction')}</text>
+                </view>
               </view>
             )
             : null}
