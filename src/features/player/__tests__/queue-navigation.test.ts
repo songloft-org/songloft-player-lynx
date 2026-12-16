@@ -101,6 +101,18 @@ async function playedThree(): Promise<void> {
   await state().playNext()
 }
 
+test('previous switches tracks regardless of playback position', async () => {
+  await state().playPlaylist([song(1), song(2)], 1)
+  await state().seek(15000)
+
+  await state().playPrev()
+  expect(state()).toMatchObject({ currentIndex: 0, currentTime: 0 })
+
+  await state().seek(15000)
+  await state().playPrev()
+  expect(state()).toMatchObject({ currentIndex: 0, currentTime: 15000 })
+})
+
 test('random previous follows actual history beyond three seconds, then next retraces it', async () => {
   await playedThree()
   await state().seek(15000)
@@ -312,14 +324,14 @@ test('removing pending priority and invalid removals preserve valid navigation',
   expect(state().currentSong?.id).toBe(3)
 })
 
-test('batch insert keeps its given order, and order previous still restarts after three seconds', async () => {
+test('batch insert keeps its order when navigating back during playback', async () => {
   await state().playPlaylist([song(1), song(2)])
   state().insertNextInQueue([song(3), song(4)])
   expect(ids()).toEqual([1, 3, 4, 2])
   await state().playNext()
   await state().seek(15000)
   await state().playPrev()
-  expect(state().currentSong?.id).toBe(3)
+  expect(state().currentSong?.id).toBe(1)
   expect(state().currentTime).toBe(0)
   await state().playNext()
   expect(state().currentSong?.id).toBe(4)

@@ -1,5 +1,9 @@
 # Lynx Client Development Lessons
 
+### Apply the Web Core postinstall patches before isolated verification
+
+- On baseline `a864f1cb` for [songloft-org/songloft#639](https://github.com/songloft-org/songloft/issues/639), an isolated copy of the existing dependencies failed five Web Core scrolling and event binding checks. Running `node scripts/patch-web-core-client.mjs` in the isolated checkout restored all 65 checks in the two affected files, and all 4,126 tests passed on the full rerun. Run the project postinstall when reusing a dependency directory, then stage the browser assets. Seen 1× (2026-12-16). [Verification](docs/project/progress.md#issue-639-previous-track)
+
 ### Refresh Android backdrop captures when the window becomes visible
 
 - In a controlled Android 14 test of Lynx `f02287ad`, losing the blur layer's `RenderNode` display list in the background made library text show through the mini player sharply. The SDK normally refreshes when the capture source is marked dirty. A static page and unchanged bounds can leave the invalid cache in use.

@@ -1161,17 +1161,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
     playPrev: async (authorize) => {
       const s = get()
-      if (s.playlist.length === 0) return
-      // Non-random playback keeps the > 3s restart behavior.
-      if (s.playMode !== 'random' && s.currentTime > 3_000) {
-        await get().seek(0)
-        return
-      }
       const idx = _navigation.previous(s.currentIndex, s.playlist.length, true)
-      if (idx == null || idx === s.currentIndex) {
-        await get().seek(0)
-        return
-      }
+      if (idx == null || idx === s.currentIndex) return
       await playAtIndex(idx, 0, authorize)
     },
 

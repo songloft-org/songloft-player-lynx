@@ -1,5 +1,17 @@
 # 进展与交接（PROGRESS）
 
+<a id="issue-639-previous-track"></a>
+
+## 2026-12-16 · 上一首直接切歌 / Direct previous-track navigation
+
+按「上一首」会直接切回可用的上一首，随机播放沿实际历史回退。没有上一首时保留当前进度。Docker Chrome 121 在 390 和 1180 px 视口用本地后端播放两首测试曲。第二首播放到约 8.33 秒时按一次切回第一首。在顺序播放的第一首再次尝试按「上一首」后，进度仍超过 8 秒。 [songloft-org/songloft#639](https://github.com/songloft-org/songloft/issues/639)
+
+Linux x86_64、Node 22.17.1、pnpm 11.15.1，基线 `a864f1cb`，未提交源码与测试摘要 `ce116c99a165`。基线的回归用例在第二首的 15 秒处按「上一首」仍停在第二首。TypeScript 检查与 Lynx、Web 构建通过。首次全量 4,124 项通过，另两项分别因构建产物尚未生成、原测试仍要求重播而失败。更新断言并完成构建后，队列、快捷键和发布产物的 43 项定向复跑全部通过。原生设备待验。
+
+Previous skips directly to the previous available track. Shuffle follows listening history. When there's no previous track, playback continues from the current position. Docker Chrome 121 played two tracks against a local server at widths of 390 and 1180 px. One press around 8.33 seconds into track two switched to track one. Trying Previous on the first track in sequential mode left playback past eight seconds.
+
+Verification ran on Linux x86_64 with Node 22.17.1, pnpm 11.15.1, baseline `a864f1cb`, and source and test digest `ce116c99a165`. On the baseline, the regression stayed on track two after pressing Previous 15 seconds into it. TypeScript and both builds passed. The first full run passed 4,124 checks. Two failed because the build artifact was still pending and an existing assertion expected a restart. After completing the build and updating the assertion, all 43 queue, shortcut, and release artifact checks passed on rerun. Native device verification is pending.
+
 <a id="issue-629-cache-bypass"></a>
 
 ## 2026-12-11 · 固定链接媒体缓存 / Media cache for fixed links

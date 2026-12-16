@@ -1,5 +1,9 @@
 # Lynx 客户端开发经验
 
+### 隔离验证前运行 Web Core 的 postinstall 补丁
+
+- [songloft-org/songloft#639](https://github.com/songloft-org/songloft/issues/639) 基线 `a864f1cb`。复制已有依赖目录验证时，Web Core 的滚动回退及事件绑定检查共 5 项失败。在隔离目录执行 `node scripts/patch-web-core-client.mjs` 后，两个受影响的测试文件 65 项通过，全量复跑 4,126 项通过。复用依赖目录时，先执行项目的 postinstall，再复制浏览器产物。Seen 1× (2026-12-16)。 [验证记录](docs/project/progress.md#issue-639-previous-track)
+
 ### Android 模糊层回到前台时要重新采样
 
 - Lynx `f02287ad` 在 Android 14 的受控回归中，后台丢失模糊层的 `RenderNode` 显示列表后，曲库文字会清晰地透过迷你播放器。SDK 的常规刷新依赖采样源被标记为脏。同一个页面和同样的位置可以一直复用已经失效的缓存。

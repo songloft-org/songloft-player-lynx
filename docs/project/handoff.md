@@ -1,5 +1,11 @@
 # 工作交接（2026-10-14）
 
+## 2026-12-16 · 上一首直接切歌 / Direct previous-track navigation
+
+按「上一首」直接切回可用的上一首。Docker Chrome 已验证实际切歌和队列首曲的播放进度，原生设备待验。 [验证记录](progress.md#issue-639-previous-track)
+
+Previous skips directly to the previous available track. Docker Chrome verified the track change and playback position on the first track in the queue. Native device verification is pending. [Verification](progress.md#issue-639-previous-track)
+
 ## 2026-12-11 · 固定链接媒体缓存
 
 网络歌曲支持在编辑界面按曲目绕过媒体缓存。Chrome 已实际点击保存并回读服务端，原生设备待验。 [验证记录](progress.md#issue-629-cache-bypass)

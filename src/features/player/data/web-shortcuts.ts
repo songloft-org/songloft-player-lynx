@@ -61,7 +61,6 @@ export function currentPlaybackKeyState(): PlaybackKeyState {
     blocked: getBackStackDepth() > 0,
     canPlay,
     canNext: canPlay && hasNext(player),
-    // Previous can restart the current track even without a previous item.
     canPrev: canPlay,
     volume: player.volume,
     bindings: webShortcuts.getState().bindings,
