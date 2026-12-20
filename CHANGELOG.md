@@ -2,6 +2,48 @@
 
 此文件记录 Songloft Player（Lynx）的版本变更，仅提供中文版本。版本 tag 的 Release 发布成功后，由 CI 根据 Conventional Commits 分类追加记录并提交到 `main`；滚动 dev 记录见 [GitHub Releases](https://github.com/songloft-org/songloft-player-lynx/releases/tag/dev)。
 
+## [v2.13.16] - 2026-12-20
+### :sparkles: 新增功能
+- [`9ef8fe7`](https://github.com/songloft-org/songloft-player-lynx/commit/9ef8fe726bb2009b594264c8ce7d1e7d1ce5c152) - **ui**: 改进 Lynx 界面与播放体验 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`c29d3b2`](https://github.com/songloft-org/songloft-player-lynx/commit/c29d3b2399de6bdfa6723bf3583a3cbd2d9764bd) - **ui**: 优化手机曲库和桌面播放队列 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`20004b5`](https://github.com/songloft-org/songloft-player-lynx/commit/20004b58be7d71a2eb23b99c53acdb9816f2d777) - **player**: 从播放页和曲库直达歌手与专辑 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`c505ddb`](https://github.com/songloft-org/songloft-player-lynx/commit/c505ddba6f855ab1198e6ad268f6874564899d53) - **plugin-audio**: 向插件开放自定义均衡曲线与声像旋转能力 *(提交者 [@514475844](https://github.com/514475844))*
+- [`82ca147`](https://github.com/songloft-org/songloft-player-lynx/commit/82ca147869169ebfe9ae4b76c93651c3c1c439ba) - **plugin-audio**: 补齐压缩、质感和虚拟环绕音效能力 *(提交者 [@514475844](https://github.com/514475844))*
+- [`e7b9151`](https://github.com/songloft-org/songloft-player-lynx/commit/e7b915115c00554c77d70ac6f99a665fc7598e71) - **plugin**: expose car Bluetooth lyric title to plugins *(提交者 [@514475844](https://github.com/514475844))*
+- [`a864f1c`](https://github.com/songloft-org/songloft-player-lynx/commit/a864f1cb8d8212f423ebaa949022ac1e94e87325) - **player**: 支持固定链接绕过媒体缓存 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`8f4aa84`](https://github.com/songloft-org/songloft-player-lynx/commit/8f4aa847852ac564a084bab4133aa3ce2f3924cc) - **plugin**: 支持移动端插件保存文件 *(提交者 [@hanxi](https://github.com/hanxi))*
+
+### :bug: 问题修复
+- [`34ca421`](https://github.com/songloft-org/songloft-player-lynx/commit/34ca421706eeda453e5712ea9d24b7edd6ca2e56) - **android**: 修复材质选择并优化底栏胶囊切换 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`dc6ac70`](https://github.com/songloft-org/songloft-player-lynx/commit/dc6ac706d52643d862c0dbb4ea61e6d40460d3ee) - **android**: 稳定底栏胶囊切换时的图标换色 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`53781e7`](https://github.com/songloft-org/songloft-player-lynx/commit/53781e7b92247ec55b39e699c175b68f642504c2) - **android**: 底栏切换移除移动折射层 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`f6f69df`](https://github.com/songloft-org/songloft-player-lynx/commit/f6f69dfe9c199d15e65738f5be2cdd6046ecd15f) - **harmony**: 修复自动切歌及播放控制时序 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`e03ce70`](https://github.com/songloft-org/songloft-player-lynx/commit/e03ce709e705df0b6c5da5ed078facf70f95faca) - **android**: 恢复底栏胶囊弹簧形变并避免蓝线 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`cce5217`](https://github.com/songloft-org/songloft-player-lynx/commit/cce5217028a917ee10b7f4c34e7090a0dc135927) - **ci**: 稳定 Lynx dev 发布与歌单拖动测试 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`9aea760`](https://github.com/songloft-org/songloft-player-lynx/commit/9aea760841ce28e695f5c14ea7e1ebbac98a58c2) - **lynx**: 修复飞牛 Web 启动和会话恢复 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`5cb0d15`](https://github.com/songloft-org/songloft-player-lynx/commit/5cb0d1537c1a3923aa5908ddbd7aec25b3f63904) - **backup**: 显示歌单导入跳过数 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`cfbbddb`](https://github.com/songloft-org/songloft-player-lynx/commit/cfbbddbee9279ef8ed41437562633af7a1500584) - **plugin-audio**: 修复复审指出的滤镜、PCM 单位与能力校验问题 *(提交者 [@514475844](https://github.com/514475844))*
+- [`f02287a`](https://github.com/songloft-org/songloft-player-lynx/commit/f02287ad1fa3cd47f4d4ff44c19411c3bb6f2f9e) - **plugin**: 完善车载歌词接管和桌面音效切换 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`c0793ba`](https://github.com/songloft-org/songloft-player-lynx/commit/c0793bac99b8a33f81d8ca9490a8f13a0418d627) - **android**: 恢复切回前台后的迷你播放器模糊背景 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`cc0436c`](https://github.com/songloft-org/songloft-player-lynx/commit/cc0436c87ca02d9be79646f056b8880e3d4826c7) - **player**: 上一首直接切换曲目 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`40d715d`](https://github.com/songloft-org/songloft-player-lynx/commit/40d715dd087caa76694a1d06e332fa5adee766b3) - **harmony**: 保留插件模板地址错误提示 *(提交者 [@hanxi](https://github.com/hanxi))*
+
+### :zap: 性能优化
+- [`4368856`](https://github.com/songloft-org/songloft-player-lynx/commit/43688563e41f011db70744c670d1f9e28e60dcef) - **lynx**: 优化曲库滚动、播放器手势和插件列表 *(提交者 [@hanxi](https://github.com/hanxi))*
+
+### :white_check_mark: 测试
+- [`e882a79`](https://github.com/songloft-org/songloft-player-lynx/commit/e882a7947d21f581c65e1aed7c2a172228f9b801) - **android**: 修正两处旋转与质感的错误断言 *(提交者 [@514475844](https://github.com/514475844))*
+
+### :memo: 文档更新
+- [`ded3705`](https://github.com/songloft-org/songloft-player-lynx/commit/ded37055e7f1d04b893dadb5cd9274520e7fcce6) - **changelog**: 更新 v2.13.15 变更记录 *(提交者 [@github-actions[bot]](https://github.com/apps/github-actions))*
+- [`172c364`](https://github.com/songloft-org/songloft-player-lynx/commit/172c3640e03b1ab8d78bd0a5d569f10818713049) - **web**: 记录飞牛白屏真机验收 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`f9425e3`](https://github.com/songloft-org/songloft-player-lynx/commit/f9425e34635d127c5e2f65f919daa55cc94e4188) - **lynx**: 修正文档引用链接 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`b216999`](https://github.com/songloft-org/songloft-player-lynx/commit/b216999f3c5f501d767c28459d4aa326bf1402c0) - **lynx**: 更新安装与平台说明并清理品牌引用 *(提交者 [@hanxi](https://github.com/hanxi))*
+
+### :wrench: 维护工作
+- [`0bde0d0`](https://github.com/songloft-org/songloft-player-lynx/commit/0bde0d0310e59740a4045b360fd0bb0bb2651cba) - **release**: 发布 2.13.16 *(提交者 [@hanxi](https://github.com/hanxi))*
+
+
 ## [v2.13.15] - 2026-12-04
 ### :sparkles: 新增功能
 - [`032b43b`](https://github.com/songloft-org/songloft-player-lynx/commit/032b43bdb4d71a1520b3934e48fda677496929b8) - **jsplugin**: 保留移动端已访问的 HTML 插件标签页 *(提交者 [@hanxi](https://github.com/hanxi))*
@@ -954,3 +996,4 @@
 [v2.13.13]: https://github.com/songloft-org/songloft-player-lynx/compare/v2.13.12...v2.13.13
 [v2.13.14]: https://github.com/songloft-org/songloft-player-lynx/compare/v2.13.13...v2.13.14
 [v2.13.15]: https://github.com/songloft-org/songloft-player-lynx/compare/v2.13.14...v2.13.15
+[v2.13.16]: https://github.com/songloft-org/songloft-player-lynx/compare/v2.13.15...v2.13.16
