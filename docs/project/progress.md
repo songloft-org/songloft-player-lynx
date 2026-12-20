@@ -1,5 +1,13 @@
 # 进展与交接（PROGRESS）
 
+<a id="issue-642-plugin-file-save"></a>
+
+## 2026-12-20 · 插件文件保存 / Plugin file saving
+
+HTML 插件和原生 Lynx 插件都可以调用 `host.saveFile` 打开系统保存面板。Android 14 模拟器用两类插件验证了保存和取消。原生插件用带登录态的附件请求保存到「下载」目录，文件字节与源文件一致。HTTP 404 返回错误。iOS 和 HarmonyOS 设备验收待完成。 [songloft-org/songloft#642](https://github.com/songloft-org/songloft/issues/642)
+
+HTML and native Lynx plugins can call `host.saveFile` to open the system save dialog. An Android 14 emulator verified saving and cancellation for both plugin types. The native plugin downloaded an authenticated attachment to Downloads, and the saved bytes matched the source. A request returning HTTP 404 reached the plugin as an error. Device verification for iOS and HarmonyOS is pending.
+
 <a id="issue-639-previous-track"></a>
 
 ## 2026-12-16 · 上一首直接切歌 / Direct previous-track navigation

@@ -46,6 +46,12 @@ final class SongloftPlatformModule: NSObject, LynxModule {
       "shareFile": NSStringFromSelector(
         #selector(SongloftPlatformModule.shareFile(_:fileName:mimeType:callback:))
       ),
+      "savePluginFile": NSStringFromSelector(
+        #selector(SongloftPlatformModule.savePluginFile(_:fileName:callback:))
+      ),
+      "downloadPluginFile": NSStringFromSelector(
+        #selector(SongloftPlatformModule.downloadPluginFile(_:authorization:callback:))
+      ),
       "shareLogArchive": NSStringFromSelector(
         #selector(SongloftPlatformModule.shareLogArchive(_:authHeader:fileName:callback:))
       ),
@@ -286,6 +292,88 @@ final class SongloftPlatformModule: NSObject, LynxModule {
       } else {
         callback([NSNull(), NSNull()] as NSArray)
       }
+    }
+  }
+
+  @objc func downloadPluginFile(_ url: String, authorization: String, callback: @escaping LynxCallbackBlock) {
+    PluginTemplateTransfer.fetch(url, limit: 8 * 1024 * 1024, timeout: 60, fileAuthorization: authorization) { data, error in
+      if let data {
+        let base64 = data.base64EncodedString()
+        DispatchQueue.main.async { callback([NSNull(), base64] as NSArray) }
+      } else {
+        let message = error?.localizedDescription ?? ""
+        let detail = message.range(of: "^Download (HTTP [0-9]{3}|too large)$", options: .regularExpression) != nil
+          ? message : "download failed"
+        DispatchQueue.main.async { callback([detail, NSNull()] as NSArray) }
+      }
+    }
+  }
+
+  @objc func savePluginFile(_ base64: String, fileName: String, callback: @escaping LynxCallbackBlock) {
+    guard !fileName.isEmpty, fileName != ".", fileName != "..", !fileName.contains("/") else {
+      callback(["invalid download filename", false] as NSArray)
+      return
+    }
+    DispatchQueue.global(qos: .userInitiated).async {
+      let files = FileManager.default
+      let staging = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+      let file = staging.appendingPathComponent(fileName, isDirectory: false)
+      do {
+        guard let bytes = Data(base64Encoded: base64) else { throw CocoaError(.fileReadCorruptFile) }
+        try files.createDirectory(at: staging, withIntermediateDirectories: false)
+        try bytes.write(to: file)
+      } catch {
+        try? files.removeItem(at: staging)
+        DispatchQueue.main.async { callback(["could not prepare download", false] as NSArray) }
+        return
+      }
+      DispatchQueue.main.async {
+        guard let presenter = Self.topViewController(),
+              presenter.viewIfLoaded?.window?.windowScene?.activationState == .foregroundActive,
+              !presenter.isBeingPresented, !presenter.isBeingDismissed else {
+          try? files.removeItem(at: staging)
+          callback(["file picker unavailable", false] as NSArray)
+          return
+        }
+        let picker = UIDocumentPickerViewController(forExporting: [file], asCopy: true)
+        let delegate = PluginSaveDelegate(staging: staging, callback: callback)
+        picker.delegate = delegate
+        picker.presentationController?.delegate = delegate
+        objc_setAssociatedObject(picker, &PluginSaveDelegate.key, delegate, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        presenter.present(picker, animated: true)
+      }
+    }
+  }
+
+  private final class PluginSaveDelegate: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
+    static var key: UInt8 = 0
+    let staging: URL
+    var callback: LynxCallbackBlock?
+
+    init(staging: URL, callback: @escaping LynxCallbackBlock) {
+      self.staging = staging
+      self.callback = callback
+    }
+
+    deinit { try? FileManager.default.removeItem(at: staging) }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+      finish(saved: !urls.isEmpty)
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+      finish(saved: false)
+    }
+
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+      finish(saved: false)
+    }
+
+    private func finish(saved: Bool) {
+      let reply = callback
+      callback = nil
+      try? FileManager.default.removeItem(at: staging)
+      reply?([NSNull(), saved] as NSArray)
     }
   }
 

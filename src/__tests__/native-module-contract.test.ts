@@ -1303,21 +1303,16 @@ describe('shareLogArchive keeps the bytes out of JS', () => {
   const harmonyLog = read(`${HARMONY_MODULES}/platform/ClientFileLog.ets`)
 
   test('no host base64-encodes anything for the archive', () => {
-    // Exactly one decode site each: the legacy `shareFile`, which Web and older
-    // shells still use. A second one means the fast path grew a base64 payload —
-    // i.e. the ~40 MB bridge string this replaced.
-    expect(
-      hosts.platform.android.split('Base64.decode').length - 1,
-      'Base64.decode belongs only in shareFile',
-    ).toBe(1)
-    expect(
-      hosts.platform.ios.split('Data(base64Encoded:').length - 1,
-      'base64 decoding belongs only in shareFile',
-    ).toBe(1)
-    expect(
-      hosts.platform.harmony.split('decodeSync(').length - 1,
-      'base64 decoding belongs only in shareFile',
-    ).toBe(1)
+    // The archive and its helpers follow the methods that accept file bytes.
+    for (const [source, entry, base64] of [
+      [hosts.platform.android, 'fun shareLogArchive(', /Base64\.(decode|encode)/],
+      [hosts.platform.ios, 'func shareLogArchive(', /base64Encoded/],
+      [hosts.platform.harmony, 'public shareLogArchive(', /Base64Helper/],
+    ] as const) {
+      const archiveStart = source.indexOf(entry)
+      expect(archiveStart).toBeGreaterThanOrEqual(0)
+      expect(source.slice(archiveStart)).not.toMatch(base64)
+    }
   })
 
   test('each host zips natively instead of accepting a JS-built archive', () => {

@@ -70,6 +70,19 @@ class PluginTemplateLoaderTest {
         rejected("Empty plugin template", "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
     }
 
+    @Test fun fileDownloadsSendAuthorizationOnlyOnTheInitialRequest() {
+        val data = byteArrayOf(0, -128, -1)
+        val header = "HTTP/1.1 200 OK\r\nContent-Length: ${data.size}\r\nConnection: close\r\n\r\n"
+        Server(header.toByteArray() + data).use { target ->
+            val redirect = "HTTP/1.1 302 Found\r\nLocation: ${target.url}\r\nContent-Length: 0\r\n\r\n"
+            Server(redirect.toByteArray()).use { origin ->
+                assertArrayEquals(data, PluginTemplateLoader(OkHttpClient(), 16).loadFile(origin.url, "Bearer fixture"))
+                assertTrue(origin.headers.any { it == "Authorization: Bearer fixture" })
+                assertFalse(target.headers.any { it.startsWith("Authorization:", true) })
+            }
+        }
+    }
+
     @Test fun limitsDeclaredAndUnknownBodyLengths() {
         rejected("Plugin template too large", "HTTP/1.1 200 OK\r\nContent-Length: 1000000\r\n\r\n", 16)
         rejected("Plugin template too large", "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n12345678901234567", 16)

@@ -54,6 +54,13 @@ HTML 插件使用 `@songloft/client-sdk` / `window.SongloftPlugin`；原生 Lynx
 
 WebView 全屏需要提供新版 `common.js` 的服务端，原生 Lynx 插件需用支持新回执的 SDK 重新构建。
 
+## 插件保存文件
+
+Android、iOS 和 HarmonyOS 上的 HTML 与原生 Lynx 插件均可在用户点击后调用 `host.saveFile(url, filename)`，上限为 8 MiB。系统保存对话框允许用户选择位置，例如 Android 的「下载」或 iOS「文件」中的目录。成功返回 `true`，取消返回 `false`，下载或保存失败时抛出错误。
+
+- HTML 插件通过 `host.getInfo().capabilities` 检查 `plugin.saveFile`，并使用提供新版 `common.js` 的服务端。WebView 同源请求沿用页面凭据，跨源请求需允许 CORS。
+- 原生 Lynx 插件从 `@songloft/lynx-plugin-sdk` 导入 `host`，通过 `invokeHost('host', 'getInfo')` 查看 `data.capabilities`。可传绝对 HTTP(S) URL、当前插件路径（如 `./api/cover`）或当前服务器的 `/api/v1/...` 路径。宿主为同源 Songloft API 的初始请求提供认证。底层调用为 `invokeHost('plugin', 'saveFile', { url, filename }, 360000)`。
+
 ## 宿主播放栏与播放页面
 
 插件包可在 `static/songloft-ui.json` 中声明宿主播放栏。当前有歌曲时，插件 Tab 和从首页或管理页打开的插件页面会显示宿主播放栏，并为它预留空间。文件缺失或声明值不同的插件沿用原来的布局。

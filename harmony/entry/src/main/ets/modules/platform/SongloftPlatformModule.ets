@@ -9,6 +9,7 @@ import { LynxModule, LynxContext } from '@lynx/lynx'
 import { window } from '@kit.ArkUI'
 import { webview } from '@kit.ArkWeb'
 import { InsecureTls } from '../../net/InsecureTls'
+import { SongloftTemplateResourceFetcher } from '../../net/SongloftTemplateResourceFetcher'
 import { ClientFileLog } from './ClientFileLog'
 
 export class SongloftPlatformModule extends LynxModule {
@@ -206,6 +207,41 @@ export class SongloftPlatformModule extends LynxModule {
     } catch (err) {
       callback(String(err))
     }
+  }
+
+  public downloadPluginFile(url: string, authorization: string,
+    callback: (error: string | null, base64: string | null) => void): void {
+    const download = new SongloftTemplateResourceFetcher(8 * 1024 * 1024)
+    download.downloadFile(url, authorization).then((bytes: ArrayBuffer): void => {
+      callback(null, new util.Base64Helper().encodeToStringSync(new Uint8Array(bytes)))
+    }).catch((error: Error): void => {
+      const message = error.message
+      callback(/^Download (HTTP [0-9]{3}|too large)$/.test(message) ? message : 'download failed', null)
+    })
+  }
+
+  public savePluginFile(base64: string, fileName: string,
+    callback: (error: string | null, saved: boolean) => void): void {
+    this.exportPluginFile(base64, fileName).then(
+      (saved: boolean) => callback(null, saved),
+      () => callback('could not save download', false),
+    )
+  }
+
+  private async exportPluginFile(base64: string, fileName: string): Promise<boolean> {
+    const bytes = new util.Base64Helper().decodeSync(base64)
+    const documentPicker = new picker.DocumentViewPicker(this.abilityContext)
+    const options = new picker.DocumentSaveOptions()
+    options.newFileNames = [fileName]
+    const locations = await documentPicker.save(options)
+    if (locations.length === 0) return false
+    const file = fileIo.openSync(locations[0], fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC)
+    try {
+      if (fileIo.writeSync(file.fd, bytes.buffer) !== bytes.byteLength) throw new Error('incomplete file write')
+    } finally {
+      fileIo.closeSync(file.fd)
+    }
+    return true
   }
 
   /**

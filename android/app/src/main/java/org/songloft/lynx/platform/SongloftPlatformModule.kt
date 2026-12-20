@@ -9,14 +9,18 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.WindowManager
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.util.Base64
+import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import com.lynx.jsbridge.LynxModule
 import com.lynx.react.bridge.Callback
 import com.lynx.jsbridge.LynxMethod
 import com.lynx.tasm.behavior.LynxContext
+import org.songloft.lynx.PluginTemplateLoader
 import org.songloft.lynx.net.InsecureTls
+import org.songloft.lynx.net.SongloftHttpService
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.OutputStream
@@ -272,6 +276,46 @@ class SongloftPlatformModule(context: Context) : LynxModule(context) {
                 mainHandler.post { callback.invoke(e.message ?: "decode_failed") }
             }
         }.start()
+    }
+
+    @LynxMethod
+    fun downloadPluginFile(url: String, authorization: String, callback: Callback) {
+        Thread {
+            try {
+                val client = SongloftHttpService.clientFor(InsecureTls.enabled)
+                val bytes = PluginTemplateLoader(client, 8L * 1024 * 1024).loadFile(url, authorization)
+                val data = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                mainHandler.post { callback.invoke(null, data) }
+            } catch (error: Exception) {
+                val message = error.message.orEmpty()
+                val detail = if (message.matches(Regex("Download (HTTP [0-9]{3}|too large)"))) message else "download failed"
+                mainHandler.post { callback.invoke(detail, null) }
+            }
+        }.start()
+    }
+
+    @LynxMethod
+    fun savePluginFile(base64: String, fileName: String, callback: Callback) {
+        val extension = fileName.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT)
+        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "application/octet-stream"
+        mainHandler.post {
+            val opened = FilePicker.create(mContext, mime, fileName) { uri, error ->
+                if (uri == null) {
+                    callback.invoke(error, false)
+                    return@create
+                }
+                Thread {
+                    val resolver = mContext.contentResolver
+                    val result = runCatching {
+                        val bytes = Base64.decode(base64, Base64.DEFAULT)
+                        checkNotNull(resolver.openOutputStream(uri)).use { it.write(bytes) }
+                    }
+                    if (result.isFailure) runCatching { DocumentsContract.deleteDocument(resolver, uri) }
+                    mainHandler.post { callback.invoke(if (result.isSuccess) null else "could not save download", result.isSuccess) }
+                }.start()
+            }
+            if (!opened) callback.invoke("file picker unavailable", false)
+        }
     }
 
     /**

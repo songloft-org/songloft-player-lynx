@@ -1,5 +1,9 @@
 # Handoff (2026-10-14)
 
+## 2026-12-20 · Plugin file saving
+
+HTML and native Lynx plugins share the `host.saveFile` results for saving, cancellation, and errors. The Android 14 emulator passed. iOS and HarmonyOS device verification is pending. [Verification](../../project/progress.md#issue-642-plugin-file-save)
+
 ## 2026-12-11 · Media cache for fixed links
 
 The remote-song editor can bypass the media cache per track. Chrome verified saving the control and reading it back from the server. Native devices remain unverified. [Verification](../../project/progress.md#issue-629-cache-bypass)

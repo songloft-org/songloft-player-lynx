@@ -4,6 +4,7 @@ import Foundation
 final class PluginTemplateTransfer: NSObject, URLSessionDataDelegate {
   private let limit: Int
   private let timeout: TimeInterval
+  private let fileAuthorization: String?
   private let completion: (Data?, Error?) -> Void
   private let lock = NSLock()
   private var body = Data()
@@ -14,9 +15,13 @@ final class PluginTemplateTransfer: NSObject, URLSessionDataDelegate {
   private var task: URLSessionDataTask?
   private var tlsListener: UUID?
 
-  private init(limit: Int, timeout: TimeInterval, completion: @escaping (Data?, Error?) -> Void) {
+  private var label: String { fileAuthorization == nil ? "Plugin template" : "Download" }
+
+  private init(limit: Int, timeout: TimeInterval, fileAuthorization: String?,
+               completion: @escaping (Data?, Error?) -> Void) {
     self.limit = limit
     self.timeout = timeout
+    self.fileAuthorization = fileAuthorization
     self.completion = completion
     super.init()
   }
@@ -32,6 +37,7 @@ final class PluginTemplateTransfer: NSObject, URLSessionDataDelegate {
   }
 
   static func fetch(_ address: String, limit: Int = 50 * 1024 * 1024, timeout: TimeInterval = 30,
+                    fileAuthorization: String? = nil,
                     completion: @escaping (Data?, Error?) -> Void) {
     guard limit > 0, timeout.isFinite, timeout > 0, !address.unicodeScalars.contains(where: {
       $0.value <= 32 || $0.value == 92 || $0.value == 127
@@ -39,7 +45,8 @@ final class PluginTemplateTransfer: NSObject, URLSessionDataDelegate {
       completion(nil, error("Invalid plugin template URL"))
       return
     }
-    PluginTemplateTransfer(limit: limit, timeout: timeout, completion: completion).start(url)
+    PluginTemplateTransfer(limit: limit, timeout: timeout, fileAuthorization: fileAuthorization,
+                           completion: completion).start(url)
   }
 
   private func locked<T>(_ action: () -> T) -> T {
@@ -62,8 +69,11 @@ final class PluginTemplateTransfer: NSObject, URLSessionDataDelegate {
       queue.maxConcurrentOperationCount = 1
       let session = URLSession(configuration: config, delegate: self, delegateQueue: queue)
       self.session = session
-      let task = session.dataTask(with: URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData,
-                                                 timeoutInterval: timeout))
+      var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+      if let authorization = fileAuthorization, !authorization.isEmpty {
+        request.setValue(authorization, forHTTPHeaderField: "Authorization")
+      }
+      let task = session.dataTask(with: request)
       self.task = task
       return task
     }
@@ -130,11 +140,11 @@ final class PluginTemplateTransfer: NSObject, URLSessionDataDelegate {
         return false
       }
       guard (200..<300).contains(response.statusCode) else {
-        failure = Self.error("Plugin template HTTP \(response.statusCode)")
+        failure = Self.error("\(label) HTTP \(response.statusCode)")
         return false
       }
       guard response.expectedContentLength <= Int64(limit) else {
-        failure = Self.error("Plugin template too large")
+        failure = Self.error("\(label) too large")
         return false
       }
       return true
@@ -146,7 +156,7 @@ final class PluginTemplateTransfer: NSObject, URLSessionDataDelegate {
     let cancelled: Bool = locked {
       guard !completed, failure == nil else { return true }
       guard chunk.count <= limit - body.count else {
-        failure = Self.error("Plugin template too large")
+        failure = Self.error("\(label) too large")
         return true
       }
       body.append(chunk)
@@ -159,7 +169,7 @@ final class PluginTemplateTransfer: NSObject, URLSessionDataDelegate {
     lock.lock()
     guard !completed else { lock.unlock(); return }
     completed = true
-    let resultError = failure ?? error ?? (body.isEmpty ? Self.error("Empty plugin template") : nil)
+    let resultError = failure ?? error ?? (body.isEmpty && fileAuthorization == nil ? Self.error("Empty plugin template") : nil)
     let data: Data? = resultError == nil ? body : nil
     body.removeAll(keepingCapacity: false)
     let listener = tlsListener

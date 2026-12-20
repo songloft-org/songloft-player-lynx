@@ -1,5 +1,9 @@
 # 工作交接（2026-10-14）
 
+## 2026-12-20 · 插件文件保存
+
+HTML 和原生 Lynx 插件共享 `host.saveFile` 的保存、取消和失败语义。Android 14 模拟器已验收，iOS 和 HarmonyOS 设备待验。 [验证记录](progress.md#issue-642-plugin-file-save)
+
 ## 2026-12-16 · 上一首直接切歌 / Direct previous-track navigation
 
 按「上一首」直接切回可用的上一首。Docker Chrome 已验证实际切歌和队列首曲的播放进度，原生设备待验。 [验证记录](progress.md#issue-639-previous-track)

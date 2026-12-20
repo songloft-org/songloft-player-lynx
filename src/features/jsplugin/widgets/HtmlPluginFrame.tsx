@@ -5,7 +5,7 @@ import { continueHostBack } from '../../../core/navigation/back-controller.js'
 import { useBackHandler } from '../../../shared/nav/use-back-handler.js'
 import { dispatchBack } from '../../../shared/nav/back-stack.js'
 import { StartupPluginFailure } from '../../../shared/nav/startup-plugin.js'
-import { openURL } from '../../../native/native-platform.js'
+import { canSavePluginFile, openURL, savePluginFile } from '../../../native/native-platform.js'
 import {
   getWebviewModule,
   setWebviewBridgeHandlers,
@@ -331,6 +331,7 @@ export function HtmlPluginFrame({ entryPath, isTabEntry, active = true }: {
       callerContext.notificationLyricPage = notificationLyricPage
       callerContext.isPluginActive = () =>
         activeRef.current && !!node && webviewRef.current === node && generation === nativePageGeneration.current
+      if (canSavePluginFile()) callerContext.savePluginFile = savePluginFile
       void handlePluginHostCall(call, callerContext).then(result => {
         if (!node || webviewRef.current !== node || generation !== nativePageGeneration.current) return
         const reply = JSON.stringify({

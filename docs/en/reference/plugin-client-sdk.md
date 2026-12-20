@@ -54,6 +54,13 @@ External links accept absolute HTTP and HTTPS URLs. Success means the system acc
 
 For fullscreen video, WebView plugins require the updated server-provided `common.js`. Rebuild native Lynx plugins with an SDK that supports acknowledging the fullscreen reply.
 
+## Saving plugin files
+
+HTML and native Lynx plugins on Android, iOS, and HarmonyOS can call `host.saveFile(url, filename)` in response to a tap. The limit is 8 MiB. The system dialog lets the user choose a location, such as Downloads on Android or a folder in Files on iOS. The promise resolves to `true` after saving, resolves to `false` on cancellation, and rejects on download or save errors.
+
+- HTML plugins check `host.getInfo().capabilities` for `plugin.saveFile` and use a server that provides the updated `common.js`. The WebView uses the page's credentials for same-origin requests. Cross-origin downloads require CORS.
+- Native Lynx plugins import `host` from `@songloft/lynx-plugin-sdk` and check `data.capabilities` through `invokeHost('host', 'getInfo')`. Pass an absolute HTTP(S) URL, a path in the current plugin such as `./api/cover`, or a `/api/v1/...` path on the current server. The host authenticates the initial request to a same-origin Songloft API. The underlying call is `invokeHost('plugin', 'saveFile', { url, filename }, 360000)`.
+
 ## Host player bar and playback screens
 
 A plugin package can opt into the host player bar in `static/songloft-ui.json`. When a song is loaded, the host reserves space for the bar on both plugin tabs and pages opened from Home or the plugin manager. Plugins with a missing file or a different value retain their existing layout.

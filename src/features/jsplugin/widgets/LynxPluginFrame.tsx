@@ -6,7 +6,7 @@ import {
   readNativeModules,
 } from '../../../native/native-modules.js'
 import { desktopConfig } from '../../../desktop/client.js'
-import { openURL } from '../../../native/native-platform.js'
+import { canDownloadPluginFile, openURL } from '../../../native/native-platform.js'
 import { useContext, useEffect, useMemo, useRef, useState } from '@lynx-js/react'
 import { StartupPluginFailure } from '../../../shared/nav/startup-plugin.js'
 
@@ -35,6 +35,7 @@ import { createPluginReplyGate, HOST_REPLY_RECEIVED } from '../domain/plugin-hos
 import { pluginHostContext as hostContext } from '../domain/plugin-host-context.js'
 import { pluginSocketRequest } from '../domain/plugin-socket.js'
 import { pluginApiRequest } from '../domain/plugin-api-request.js'
+import { savePluginFileFromUrl } from '../domain/plugin-file-download.js'
 import {
   getLynxFrameModule,
   setLynxFrameBridgeHandlers,
@@ -165,12 +166,16 @@ export function LynxPluginFrame({ entryPath, isTabEntry, active, webBundleRevisi
   useEffect(() => {
     if (isWeb) return
     let connected = true
+    const isPluginActive = () => connected && activeRef.current
     const host = connectNativePluginHost(frameId, (request) =>
       handlePluginHostCall(request, {
         ...frameContext,
         pluginEntryPath: entryPath,
         notificationLyricPage,
-        isPluginActive: () => connected && activeRef.current,
+        isPluginActive,
+        savePluginFileFromUrl: canDownloadPluginFile()
+          ? (url, filename) => savePluginFileFromUrl(entryPath, url, filename, isPluginActive)
+          : undefined,
       }),
     )
     nativeHost.current = host

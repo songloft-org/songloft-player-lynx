@@ -7,6 +7,8 @@ interface SongloftPlatformNative {
   setKeepScreenOn(enabled: boolean): void
   openURL(url: string): void
   openExternalURL?(url: string, callback: (error: string | null) => void): void
+  savePluginFile?(base64: string, fileName: string, callback: (error: string | null, saved: boolean) => void): void
+  downloadPluginFile?(url: string, authorization: string, callback: (error: string | null, base64: string | null) => void): void
   showAirPlayPicker?(callback: (error: string | null) => void): void
   pickAndUploadFile(
     uploadUrl: string,
@@ -115,6 +117,46 @@ export function openURL(url: string): void {
 
 export function canOpenExternalURL(): boolean {
   return typeof getModule()?.openExternalURL === 'function'
+}
+
+export function canSavePluginFile(): boolean {
+  return typeof getModule()?.savePluginFile === 'function'
+}
+
+export function canDownloadPluginFile(): boolean {
+  return canSavePluginFile() && typeof getModule()?.downloadPluginFile === 'function'
+}
+
+export function downloadPluginFile(url: string, authorization: string): Promise<string> {
+  const mod = getModule()
+  const download = mod?.downloadPluginFile
+  if (!mod || typeof download !== 'function') return Promise.reject(new Error('saving plugin files is unavailable'))
+  return new Promise((resolve, reject) => {
+    download.call(mod, url, authorization, (error, base64) => {
+      if (error || typeof base64 !== 'string') reject(new Error(error || 'download failed'))
+      else resolve(base64)
+    })
+  })
+}
+
+let savingPluginFile = false
+
+export async function savePluginFile(base64: string, fileName: string): Promise<boolean> {
+  const mod = getModule()
+  const save = mod?.savePluginFile
+  if (!mod || !save) throw new Error('saving plugin files is unavailable')
+  if (savingPluginFile) throw new Error('a file save is already in progress')
+  savingPluginFile = true
+  try {
+    return await new Promise<boolean>((resolve, reject) => {
+      save.call(mod, base64, fileName, (error, saved) => {
+        if (error) reject(new Error(error))
+        else resolve(saved === true)
+      })
+    })
+  } finally {
+    savingPluginFile = false
+  }
 }
 
 /** Open a plugin link and receive the result of handing it to the OS. */

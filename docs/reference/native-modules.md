@@ -143,6 +143,8 @@ HarmonyOS 的两个 EQ 方法仍无 DSP 实现：新增 `equalizer` 能力位为
 | `logWrite` | `logWrite(line: String)` | `logWrite(_:)` | 写 |
 | `logRead` | `logRead(callback: Callback)` | `logRead(_:)` | Callback `(error, content)` |
 | `shareFile` | `shareFile(base64: String, fileName: String, mimeType: String, callback: Callback)` | `shareFile(_:fileName:mimeType:callback:)` | Callback `(error)` |
+| `savePluginFile` | `savePluginFile(base64: String, fileName: String, callback: Callback)` | `savePluginFile(_:fileName:callback:)` | Callback `(error, saved)`。Android、iOS 和 HarmonyOS 使用系统文档保存对话框 |
+| `downloadPluginFile` | `downloadPluginFile(url: String, authorization: String, callback: Callback)` | `downloadPluginFile(_:authorization:callback:)` | Callback `(error, base64)`。Android、iOS 和 HarmonyOS 下载最多 8 MiB，重定向时移除 Authorization |
 | `shareLogArchive` | `shareLogArchive(backendLogUrl: String, authHeader: String, fileName: String, callback: Callback)` | `shareLogArchive(_:authHeader:fileName:callback:)` | Callback `(error, resultJson)` |
 | `showAirPlayPicker` | — | `showAirPlayPicker(_:)` | iOS 可选方法，Callback `(error)` |
 

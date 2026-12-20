@@ -426,6 +426,42 @@ test('the external URL call waits for the OS handoff and reports unsupported and
     .toEqual({ ok: false, error: 'could not open external URL' })
 })
 
+test('file save is scoped to the active supported plugin and returns the picker result', async () => {
+  const savePluginFile = vi.fn(async () => false)
+  const android = { ...ctx, savePluginFile, isPluginActive: () => true }
+  const request = (filename: string, base64 = 'AP+AKg==') => ({
+    ns: 'plugin', method: 'saveFile', params: { filename, base64 },
+  })
+  const info = { ns: 'host', method: 'getInfo' }
+  expect((await handlePluginHostCall(info, android)).data).toMatchObject({
+    capabilities: expect.arrayContaining(['plugin.saveFile']),
+  })
+  expect((await handlePluginHostCall(info, ctx)).data).toMatchObject({ capabilities: ['player'] })
+  expect(await handlePluginHostCall(request('cover.png'), ctx)).toMatchObject({ ok: false })
+  expect(await handlePluginHostCall(request('cover.png'), { ...android, isPluginActive: () => false }))
+    .toMatchObject({ ok: false })
+  expect(await handlePluginHostCall(request('../cover.png'), android)).toMatchObject({ ok: false })
+  expect(await handlePluginHostCall(request('cover.png', 'bad!'), android)).toMatchObject({ ok: false })
+  expect(savePluginFile).not.toHaveBeenCalled()
+  expect(await handlePluginHostCall(request('封面.png'), android)).toEqual({ ok: true, data: false })
+  expect(savePluginFile).toHaveBeenCalledWith('AP+AKg==', '封面.png')
+  savePluginFile.mockResolvedValueOnce(true)
+  expect(await handlePluginHostCall(request('封面.png'), android)).toEqual({ ok: true, data: true })
+})
+
+test('native Lynx frames use URL saves and advertise the capability', async () => {
+  const savePluginFileFromUrl = vi.fn(async () => true)
+  const native = { ...ctx, savePluginFileFromUrl, isPluginActive: () => true }
+  const request = { ns: 'plugin', method: 'saveFile', params: { url: './api/cover', filename: '封面.png' } }
+  expect((await handlePluginHostCall({ ns: 'host', method: 'getInfo' }, native)).data).toMatchObject({
+    capabilities: expect.arrayContaining(['plugin.saveFile']),
+  })
+  expect(await handlePluginHostCall(request, native)).toEqual({ ok: true, data: true })
+  expect(savePluginFileFromUrl).toHaveBeenCalledWith('./api/cover', '封面.png')
+  expect(await handlePluginHostCall({ ...request, params: { filename: 'cover.png', base64: '' } }, native))
+    .toMatchObject({ ok: false, error: 'invalid download URL' })
+})
+
 test('fullscreen waits for the correlated plugin receipt and preserves the current video position', async () => {
   vi.stubGlobal('SystemInfo', { platform: 'Android' })
   vi.stubGlobal('NativeModules', { SongloftVideo: {} })
