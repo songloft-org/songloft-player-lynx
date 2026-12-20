@@ -1,5 +1,13 @@
 # 进展与交接（PROGRESS）
 
+<a id="issue-646-registry-install"></a>
+
+## 2026-12-21 · 后台插件安装 / Background plugin installation
+
+商店和 GitHub 发现显示后台安装阶段，旧后端继续使用同步入口。基线 `0bde0d03` 的本地改动在 Linux x86_64 上通过 Lynx 和 Web 构建。Docker Chrome 121 在 470 px 视口安装本地夹具，代理丢弃第一次提交回执后，界面继续显示下载进度，上游只下载一次。确认替换后，SQLite 版本和磁盘静态文件都变为 2.0.0，插件状态为 active。原生设备待验。 [songloft-org/songloft#646](https://github.com/songloft-org/songloft/issues/646)
+
+The store and GitHub discovery show background installation stages and use the synchronous endpoint on older servers. The changes on baseline `0bde0d03` built for Lynx and Web on Linux x86_64. Docker Chrome 121 installed a local fixture at a 470 px viewport. The proxy dropped the first submission response, the interface showed download progress, and the upstream served one download. After confirming replacement, both the SQLite version and the static file reached 2.0.0, with the plugin active. Native device verification is pending.
+
 <a id="issue-642-plugin-file-save"></a>
 
 ## 2026-12-20 · 插件文件保存 / Plugin file saving

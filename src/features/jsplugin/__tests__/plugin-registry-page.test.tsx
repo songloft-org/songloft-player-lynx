@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { act, fireEvent, getQueriesForElement, render } from '@lynx-js/react/testing-library'
 import { installBackRouter } from '../../../__tests__/_render-mocks.js'
+import { ApiError } from '../../../core/network/http-client.js'
 
 import type { RegistryPluginEntry } from '../../../models/jsplugin.js'
 import type { ClientRegistryParams } from '../api/client-registry-api.js'
@@ -310,6 +311,23 @@ test('a conflict asks for confirmation, then installs with overwrite', async () 
     expect.objectContaining({ overwrite: true }),
     expect.anything(),
   )
+})
+
+test('a conflict discovered by the running install asks before starting a replacement', async () => {
+  const { getByTestId } = await renderPage()
+  h.install.mockImplementationOnce((_, callbacks) => {
+    callbacks.onError(new ApiError(409, 'A newer install occupied this entry'))
+    callbacks.onSettled()
+  })
+  await act(async () => {
+    fireEvent.tap(getByTestId('registry-install-lx'))
+  })
+  expect(h.install.mock.calls.map(([params]) => params.overwrite)).toEqual([false])
+  expect(getByTestId('registry-conflict-dialog').textContent).toContain('A newer install occupied this entry')
+  await act(async () => {
+    fireEvent.tap(getByTestId('registry-conflict-confirm'))
+  })
+  expect(h.install.mock.calls.map(([params]) => params.overwrite)).toEqual([false, true])
 })
 
 test('a successful install updates the row in place', async () => {

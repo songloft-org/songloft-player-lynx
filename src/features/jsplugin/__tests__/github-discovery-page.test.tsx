@@ -149,7 +149,7 @@ test('opens details and requires explicit unreviewed/permissions confirmation be
   expect(h.install).not.toHaveBeenCalled()
   expect(queries.getByTestId('github-install-dialog').textContent).toContain('alice/music')
   await tap('github-install-confirm')
-  expect(h.install).toHaveBeenCalledWith({ downloadUrl: plugin.downloadUrl, githubProxy: undefined, overwrite: false }, expect.anything())
+  expect(h.install).toHaveBeenCalledWith(expect.objectContaining({ downloadUrl: plugin.downloadUrl, githubProxy: undefined, overwrite: false }), expect.anything())
 })
 
 test('an occupied entryPath explicitly warns and only overwrites after confirmation', async () => {
@@ -184,7 +184,7 @@ test('four-part plugin release shows an update and installs its matching package
   await tap('github-plugin-install')
   expect(h.install).not.toHaveBeenCalled()
   await tap('github-install-confirm')
-  expect(h.install).toHaveBeenCalledWith({ downloadUrl, githubProxy: undefined, overwrite: true }, expect.anything())
+  expect(h.install).toHaveBeenCalledWith(expect.objectContaining({ downloadUrl, githubProxy: undefined, overwrite: false }), expect.anything())
 })
 
 test('dev server skips minimum-version checks but still requires installation confirmation', async () => {

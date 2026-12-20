@@ -6,6 +6,7 @@ import { Input } from '@lynx-js/lynx-ui-input'
 
 import { performRouteBack } from '../../../core/navigation/route-back-action.js'
 import { appConfig } from '../../../core/config/app-config.js'
+import { ApiError } from '../../../core/network/http-client.js'
 import { useScrollMemory } from '../../../shared/nav/scroll-memory.js'
 import { useBackHandler } from '../../../shared/nav/use-back-handler.js'
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog.js'
@@ -17,6 +18,7 @@ import type { RegistryPluginEntry, RegistryRefreshResponse } from '../../../mode
 import { clientRegistryApi, compareRegistryVersions } from '../api/client-registry-api.js'
 import { getJSPluginApi } from '../api/index.js'
 import type { PluginRegistryConfig } from '../api/index.js'
+import { registryInstallStageLabel, type RegistryInstallStage } from '../api/jsplugin-api.js'
 import { githubProxyQueryOptions, useGithubProxyQuery } from '../data/jsplugin-query.js'
 import { useInstallFromRegistryMutation } from '../data/jsplugin-mutations.js'
 import { saveRegistryReturnState, takeRegistryReturnState } from '../data/registry-return-state.js'
@@ -75,8 +77,9 @@ export function PluginRegistryPage({ onBack, onOpenDiscovery }: { onBack?: () =>
 
   /** The row currently installing/reinstalling (rowKey); null = none. */
   const [installingKey, setInstallingKey] = useState<string | null>(null)
+  const [installStage, setInstallStage] = useState<RegistryInstallStage | undefined>(undefined)
   /** The conflict entry awaiting the "replace" confirmation; null = closed. */
-  const [confirmConflict, setConfirmConflict] = useState<RegistryPluginEntry | null>(null)
+  const [confirmConflict, setConfirmConflict] = useState<{ entry: RegistryPluginEntry, message?: string } | null>(null)
 
   const selected = selectedUrl != null
     ? registries.find((r) => r.url === selectedUrl)
@@ -288,19 +291,22 @@ export function PluginRegistryPage({ onBack, onOpenDiscovery }: { onBack?: () =>
   }
 
   const onInstall = (entry: RegistryPluginEntry, overwrite = false) => {
+    if (installingKey != null) return
     // A conflicting entry replaces another author's plugin — that asks first.
     if (entry.conflict && !overwrite) {
-      setConfirmConflict(entry)
+      setConfirmConflict({ entry })
       return
     }
     setConfirmConflict(null)
     setInstallingKey(rowKeyOf(entry))
+    setInstallStage(undefined)
     const sourceToken = registries.find(source => source.url === entry.sourceUrl)?.token || selected?.token || undefined
     installMutation.mutate(
       {
         downloadUrl: entry.downloadUrl,
         sourceUrl: entry.sourceUrl,
         overwrite,
+        onProgress: setInstallStage,
         githubProxy: sourceToken ? undefined : githubProxy || undefined,
         // "All" mode cannot know which source the entry came from — its
         // sourceUrl lets the backend resolve that source's own token.
@@ -309,7 +315,8 @@ export function PluginRegistryPage({ onBack, onOpenDiscovery }: { onBack?: () =>
       {
         onSuccess: (result) => {
           if (result.success > 0) {
-            toast.success(result.message || t('jsplugin.installDone'))
+            if (result.activationError) toast.error(result.activationError)
+            else toast.success(result.message || t('jsplugin.installDone'))
             markInstalled(entry)
           } else if (result.results[0]?.error) {
             toast.error(result.results[0].error)
@@ -317,9 +324,13 @@ export function PluginRegistryPage({ onBack, onOpenDiscovery }: { onBack?: () =>
             toast.error(t('jsplugin.installFailed', { error: result.message }))
           }
         },
-        onError: (e: unknown) => toast.error(t('jsplugin.installFailed', {
-          error: e instanceof Error ? e.message : String(e),
-        })),
+        onError: (error: unknown) => {
+          if (error instanceof ApiError && error.status === 409 && !overwrite) {
+            setConfirmConflict({ entry, message: error.message })
+          } else if (!(error instanceof Error && error.name === 'AbortError')) {
+            toast.error(t('jsplugin.installFailed', { error: error instanceof Error ? error.message : String(error) }))
+          }
+        },
         onSettled: () => setInstallingKey(null),
       },
     )
@@ -416,13 +427,13 @@ export function PluginRegistryPage({ onBack, onOpenDiscovery }: { onBack?: () =>
           <ConfirmDialog
             show={confirmConflict != null}
             title={t('jsplugin.conflictDialogTitle')}
-            message={t('jsplugin.conflictDialogBody', {
-              entryPath: confirmConflict?.entryPath ?? '',
-              plugin: confirmConflict?.conflictWith ?? '',
+            message={confirmConflict?.message || t('jsplugin.conflictDialogBody', {
+              entryPath: confirmConflict?.entry.entryPath ?? '',
+              plugin: confirmConflict?.entry.conflictWith ?? '',
             })}
             confirmLabel={t('jsplugin.conflictDialogConfirm')}
             onConfirm={() => {
-              const entry = confirmConflict
+              const entry = confirmConflict?.entry
               setConfirmConflict(null)
               if (entry) onInstall(entry, true)
             }}
@@ -509,7 +520,8 @@ export function PluginRegistryPage({ onBack, onOpenDiscovery }: { onBack?: () =>
                 itemKey={rowKeyOf}
                 renderItem={plugin => (
                   <view className='plugin-registry__list'>
-                    <RegistryRow entry={plugin} installing={installingKey === rowKeyOf(plugin)} onInstall={onInstall} />
+                    <RegistryRow entry={plugin} installing={installingKey === rowKeyOf(plugin)}
+                      installStage={installStage} onInstall={onInstall} />
                   </view>
                 )}
                 initialOffset={initialOffset}
@@ -572,10 +584,12 @@ function rowKeyOf(entry: RegistryPluginEntry): string {
 function RegistryRow({
   entry,
   installing,
+  installStage,
   onInstall,
 }: {
   entry: RegistryPluginEntry
   installing: boolean
+  installStage?: RegistryInstallStage
   onInstall: (entry: RegistryPluginEntry, overwrite?: boolean) => void
 }) {
   const { t } = useTranslation()
@@ -610,7 +624,7 @@ function RegistryRow({
         {installing
           ? (
             <view className='plugin-registry__installed' data-testid={`registry-installing-${entry.entryPath}`}>
-              <text className='plugin-registry__installed-text'>{t('common.loading')}</text>
+              <text className='plugin-registry__installed-text'>{t(installStage ? registryInstallStageLabel[installStage] : 'common.loading')}</text>
             </view>
           )
           : entry.installed && !entry.hasUpdate

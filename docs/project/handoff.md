@@ -1,5 +1,9 @@
 # 工作交接（2026-10-14）
 
+## 2026-12-21 · 后台插件安装
+
+商店与 GitHub 发现优先走后台任务。Docker Chrome 已验证提交回执丢失后的安装，以及覆盖确认后的数据库与静态文件。原生设备待验。 [验证记录](progress.md#issue-646-registry-install)
+
 ## 2026-12-20 · 插件文件保存
 
 HTML 和原生 Lynx 插件共享 `host.saveFile` 的保存、取消和失败语义。Android 14 模拟器已验收，iOS 和 HarmonyOS 设备待验。 [验证记录](progress.md#issue-642-plugin-file-save)

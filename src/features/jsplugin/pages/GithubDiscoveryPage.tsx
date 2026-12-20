@@ -4,6 +4,7 @@ import { Input } from '@lynx-js/lynx-ui-input'
 
 import { performRouteBack } from '../../../core/navigation/route-back-action.js'
 import { appConfig } from '../../../core/config/app-config.js'
+import { ApiError } from '../../../core/network/http-client.js'
 import { openURL } from '../../../native/native-platform.js'
 import { useBackHandler } from '../../../shared/nav/use-back-handler.js'
 import { useScrollMemory } from '../../../shared/nav/scroll-memory.js'
@@ -13,6 +14,7 @@ import { PopoverMenu } from '../../../shared/ui/PopoverMenu.js'
 import { toast } from '../../../shared/ui/toast-store.js'
 import { SubPageShell } from '../../settings/widgets/SubPageShell.js'
 import { GithubDiscoveryError } from '../api/github-discovery-api.js'
+import { registryInstallStageLabel, type RegistryInstallStage } from '../api/jsplugin-api.js'
 import { discoveryErrorKey, useDiscoveryHostVersion, useGithubDiscoveryQuery } from '../data/github-discovery-query.js'
 import { useGithubDiscoveryTokenQuery } from '../data/github-discovery-token-query.js'
 import { GithubDiscoveryTokenDialog } from '../widgets/GithubDiscoveryTokenDialog.js'
@@ -34,6 +36,8 @@ export function GithubDiscoveryPage({ onBack }: { onBack?: () => void }) {
   const [refresh, setRefresh] = useState(0)
   const [detail, setDetail] = useState<GithubPlugin | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [conflict, setConflict] = useState<{ plugin: GithubPlugin, message: string } | null>(null)
+  const [installStage, setInstallStage] = useState<RegistryInstallStage | undefined>(undefined)
   const [helpOpen, setHelpOpen] = useState(false)
   const [tokenOpen, setTokenOpen] = useState(false)
   const [installedHere, setInstalledHere] = useState<Record<string, string>>({})
@@ -41,7 +45,7 @@ export function GithubDiscoveryPage({ onBack }: { onBack?: () => void }) {
   const proxy = proxyQuery.data
   const serverKey = `${appConfig.resolvedBaseUrl}${appConfig.basePath}`
   const credential = useGithubDiscoveryTokenQuery()
-  useEffect(() => { setTokenOpen(false) }, [serverKey])
+  useEffect(() => { setTokenOpen(false); setConfirmOpen(false); setConflict(null) }, [serverKey])
   const query = useGithubDiscoveryQuery({ search: keyword, sort, proxy: proxy ?? '', refresh,
     token: credential.data ?? '', credentialRevision: credential.credentialRevision, serverKey,
     enabled: !proxyQuery.isPending && credential.isSuccess && !credential.isFetching })
@@ -75,10 +79,11 @@ export function GithubDiscoveryPage({ onBack }: { onBack?: () => void }) {
   const alreadyInstalled = detail != null && (installedVersion === `${detail.repository.id}:${detail.manifest.version}`
     || sameRepository && occupied?.version === detail.manifest.version)
   const canInstall = detail != null && compatibility === 'compatible' && installed.isSuccess && !install.isPending && !alreadyInstalled
+  const conflictMessage = conflict?.plugin === detail ? conflict.message : undefined
 
   const goBack = () => {
     'background only'
-    if (detail) setDetail(null)
+    if (detail) { setDetail(null); setConflict(null) }
     else if (onBack) onBack()
     else performRouteBack()
   }
@@ -86,16 +91,26 @@ export function GithubDiscoveryPage({ onBack }: { onBack?: () => void }) {
     'background only'
     if (!canInstall || !detail) return
     const plugin = detail
+    const overwrite = !!conflictMessage || (occupied != null && !sameRepository)
     setConfirmOpen(false)
-    install.mutate({ downloadUrl: plugin.downloadUrl, githubProxy: proxy || undefined, overwrite: occupied != null }, {
+    setConflict(null)
+    setInstallStage(undefined)
+    install.mutate({ downloadUrl: plugin.downloadUrl, githubProxy: proxy || undefined, overwrite, onProgress: setInstallStage }, {
       onSuccess: result => {
         if (result.success > 0) {
           updateRegistryReturnState(serverKey, plugin)
           setInstalledHere(previous => ({ ...previous, [`${serverKey}:${plugin.manifest.entryPath}`]: `${plugin.repository.id}:${plugin.manifest.version}` }))
-          toast.success(result.message || t('jsplugin.installDone'))
+          if (result.activationError) toast.error(result.activationError)
+          else toast.success(result.message || t('jsplugin.installDone'))
         } else toast.error(result.results[0]?.error || result.message || t('githubDiscovery.installFailed'))
       },
-      onError: error => toast.error(error instanceof Error ? error.message : String(error)),
+      onError: error => {
+        if (error instanceof ApiError && error.status === 409 && !overwrite) {
+          setConflict({ plugin, message: error.message })
+        } else if (!(error instanceof Error && error.name === 'AbortError')) {
+          toast.error(error instanceof Error ? error.message : String(error))
+        }
+      },
     })
   }
 
@@ -141,12 +156,12 @@ export function GithubDiscoveryPage({ onBack }: { onBack?: () => void }) {
             onSave={async token => { await credential.save.mutateAsync(token); setRefresh(value => value + 1) }} />
           <ConfirmDialog show={helpOpen} title={t('githubDiscovery.helpTitle')} message={t('githubDiscovery.help')}
             acknowledgeOnly confirmLabel={t('common.close')} onConfirm={() => setHelpOpen(false)} onCancel={() => setHelpOpen(false)} testId='github-discovery-help-dialog' />
-          <ConfirmDialog show={confirmOpen} title={t('githubDiscovery.installTitle')}
-            message={t('githubDiscovery.installWarning', { repository: detail ? downloadRepository(detail) : '', version: detail?.manifest.version ?? '' })
+          <ConfirmDialog show={confirmOpen || !!conflictMessage} title={t('githubDiscovery.installTitle')}
+            message={conflictMessage || (t('githubDiscovery.installWarning', { repository: detail ? downloadRepository(detail) : '', version: detail?.manifest.version ?? '' })
               + (occupied && !sameRepository ? `\n\n${t('githubDiscovery.replaceWarning', { name: occupied.displayName, version: occupied.version ?? '' })}` : '')
-              + `\n\n${t('githubDiscovery.permissions')}: ${detail?.manifest.permissions.join(', ') || t('githubDiscovery.noPermissions')}`}
-            confirmLabel={occupied && !sameRepository ? t('jsplugin.conflictDialogConfirm') : t('jsplugin.install')}
-            onConfirm={doInstall} onCancel={() => setConfirmOpen(false)} testId='github-install-dialog' confirmTestId='github-install-confirm' cancelTestId='github-install-cancel' />
+              + `\n\n${t('githubDiscovery.permissions')}: ${detail?.manifest.permissions.join(', ') || t('githubDiscovery.noPermissions')}`)}
+            confirmLabel={conflictMessage || (occupied && !sameRepository) ? t('jsplugin.conflictDialogConfirm') : t('jsplugin.install')}
+            onConfirm={doInstall} onCancel={() => { setConfirmOpen(false); setConflict(null) }} testId='github-install-dialog' confirmTestId='github-install-confirm' cancelTestId='github-install-cancel' />
         </>
       )}
     >
@@ -228,7 +243,7 @@ export function GithubDiscoveryPage({ onBack }: { onBack?: () => void }) {
               {compatibility === 'incompatible' ? <text className='github-discovery__notice-text'>{t('githubDiscovery.incompatible')}</text> : compatibility === 'unknown' ? <view bindtap={() => { void host.refetch() }}><text className='plugin-registry__retry-text'>{t('githubDiscovery.hostUnknown')}</text></view> : null}
               {!installed.isSuccess ? <view bindtap={() => { void installed.refetch() }}><text className='plugin-registry__retry-text'>{t('githubDiscovery.installedUnknown')}</text></view> : null}
               <view className={canInstall ? 'plugin-registry__install-btn' : 'plugin-registry__installed'} bindtap={() => { if (canInstall) setConfirmOpen(true) }} data-testid='github-plugin-install' accessibility-element accessibility-traits='button'>
-                <text className={canInstall ? 'plugin-registry__install-text' : 'plugin-registry__installed-text'}>{install.isPending ? t('common.loading') : alreadyInstalled ? t('githubDiscovery.installed') : hasUpdate ? t('githubDiscovery.updateTo', { version: detail.manifest.version }) : sameRepository ? t('jsplugin.reinstall') : t('jsplugin.install')}</text>
+                <text className={canInstall ? 'plugin-registry__install-text' : 'plugin-registry__installed-text'}>{install.isPending ? t(installStage ? registryInstallStageLabel[installStage] : 'common.loading') : alreadyInstalled ? t('githubDiscovery.installed') : hasUpdate ? t('githubDiscovery.updateTo', { version: detail.manifest.version }) : sameRepository ? t('jsplugin.reinstall') : t('jsplugin.install')}</text>
               </view>
             </view>
             <view className='plugin-registry__nav-inset' />

@@ -10,6 +10,7 @@ test('plugin operations use their own deadlines and keep ordinary requests at 15
     getBaseUrl: () => 'http://api.example',
     transport: async req => {
       calls.push(req)
+      if (req.url.endsWith('/registry/install-async')) return {status: 404, headers: {}, body: '{}'}
       return {status: 200, headers: {}, body: JSON.stringify({plugins: [], results: [], total: 0})}
     },
   })
@@ -20,10 +21,10 @@ test('plugin operations use their own deadlines and keep ordinary requests at 15
   await api.refreshRegistry({allSources: true})
   await api.installFromRegistry({downloadUrl: 'https://download.example/plugin.zip', overwrite: true})
   await api.getPlugins()
-  expect(calls.map(req => req.timeoutMs)).toEqual([45_000, 240_000, 1_800_000, 60_000, 240_000, 15_000])
+  expect(calls.map(req => req.timeoutMs)).toEqual([45_000, 240_000, 1_800_000, 60_000, 15_000, 240_000, 15_000])
   expect(calls[0]!.url).toContain('github_proxy=https%3A%2F%2Fproxy.example')
   expect(JSON.parse(calls[1]!.body!)).toEqual({force: true})
-  expect(JSON.parse(calls[4]!.body!)).toEqual({download_url: 'https://download.example/plugin.zip', overwrite: true})
+  expect(JSON.parse(calls[5]!.body!)).toEqual({download_url: 'https://download.example/plugin.zip', overwrite: true})
 })
 
 test('a plugin update that answers after 40 seconds succeeds', async () => {

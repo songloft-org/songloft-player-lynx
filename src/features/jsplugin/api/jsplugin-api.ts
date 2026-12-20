@@ -1,8 +1,10 @@
 import { apiPrefix, appConfig } from '../../../core/config/app-config.js'
 import { getCachedAccessToken } from '../../../core/network/token-cache.js'
-import type { HttpClient, RequestOptions } from '../../../core/network/http-client.js'
+import { ApiError, type HttpClient, type RequestOptions } from '../../../core/network/http-client.js'
 import { getPlatformTarget } from '../../../native/platform-target.js'
 import { isWebPlatform } from '../../../native/web-platform.js'
+import { captureAuthSession } from '../../../store/app-session.js'
+import { i18n } from '../../../i18n/index.js'
 
 import {
   parseJSPlugin,
@@ -21,6 +23,22 @@ import {
 
 const INSTALL_TIMEOUT_MS = 4 * 60_000
 const BATCH_UPDATE_TIMEOUT_MS = 30 * 60_000
+const INSTALL_POLL_MS = 1000
+
+export const registryInstallStageLabel = {
+  queued: 'jsplugin.installQueued',
+  downloading: 'jsplugin.installDownloading',
+  installing: 'jsplugin.installInstalling',
+  activating: 'jsplugin.installActivating',
+} as const
+
+export type RegistryInstallStage = keyof typeof registryInstallStageLabel
+export type RegistryInstallResult = JSPluginUploadResponse & { activationError?: string }
+
+function canRetryInstallRequest(error: unknown): boolean {
+  if (error instanceof ApiError) return error.status <= 0 || [408, 502, 503, 504].includes(error.status)
+  return !(error instanceof Error && error.name === 'AbortError')
+}
 
 /** A plugin registry source as stored in Settings → Plugin registries. */
 export interface PluginRegistryConfig {
@@ -49,6 +67,7 @@ export interface InstallFromRegistryParams extends GithubProxyParams {
   sourceUrl?: string
   overwrite?: boolean
   token?: string
+  onProgress?: (stage: RegistryInstallStage) => void
 }
 
 /**
@@ -230,21 +249,90 @@ export class JSPluginApi {
     return parseRegistryRefreshResponse(res.data)
   }
 
-  /**
-   * `POST /jsplugins/registry/install` — download and install (or update, or
-   * reinstall) one store entry. Answers with the same per-file result shape as
-   * upload; the store toasts `message` and updates its rows in place from it.
-   */
-  async installFromRegistry(params: InstallFromRegistryParams): Promise<JSPluginUploadResponse> {
+  async installFromRegistry(params: InstallFromRegistryParams): Promise<RegistryInstallResult> {
+    const path = `${apiPrefix}/jsplugins/registry/install`
+    const start = Date.now()
+    const requestId = `plugin-${start.toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`
+    const captureSession = captureAuthSession()
+    const server = appConfig.baseUrl
+    const basePath = appConfig.basePath
+    const assertCurrent = () => {
+      captureSession()
+      if (server !== appConfig.baseUrl || basePath !== appConfig.basePath) {
+        const error = new Error('Installation server changed')
+        error.name = 'AbortError'
+        throw error
+      }
+    }
+    const options = { assertCurrent }
     const body: Record<string, unknown> = { download_url: params.downloadUrl }
     if (params.sourceUrl) body.source_url = params.sourceUrl
     if (params.overwrite) body.overwrite = true
     if (params.githubProxy) body.github_proxy = params.githubProxy
     if (params.token) body.token = params.token
-    const res = await this.client.post<unknown>(`${apiPrefix}/jsplugins/registry/install`, body, {
-      receiveTimeoutMs: INSTALL_TIMEOUT_MS,
-    })
-    return parseJSPluginUploadResponse(res.data)
+    const submit = () => this.client.post<{ job_id?: string }>(`${path}-async`, { ...body, request_id: requestId }, options)
+    let accepted
+    try {
+      accepted = await submit()
+    } catch (error) {
+      assertCurrent()
+      if (error instanceof ApiError && (error.status === 404 || error.status === 405)) {
+        const response = await this.client.post<unknown>(path, body, { ...options, receiveTimeoutMs: INSTALL_TIMEOUT_MS })
+        assertCurrent()
+        return parseJSPluginUploadResponse(response.data)
+      }
+      if (!canRetryInstallRequest(error)) throw error
+      await new Promise<void>(resolve => setTimeout(resolve, INSTALL_POLL_MS))
+      try {
+        accepted = await submit()
+      } catch (retryError) {
+        if (!canRetryInstallRequest(retryError)) throw retryError
+        // Both submission responses may have been lost. The job ID is known.
+      }
+    }
+    if (accepted && (accepted.status !== 202 || accepted.data?.job_id !== requestId)) {
+      throw new ApiError(502, i18n.t('jsplugin.installInvalidResponse'))
+    }
+
+    let lastStage: RegistryInstallStage | undefined
+    while (true) {
+      let progress
+      try {
+        const response = await this.client.get<{
+          state?: string
+          status?: number
+          message?: string
+          body?: unknown
+          activation_error?: string
+        }>(`${path}/progress`, { ...options, query: { job_id: requestId } })
+        progress = response.data
+      } catch (error) {
+        if (!canRetryInstallRequest(error)) throw error
+      }
+      assertCurrent()
+
+      if (progress !== undefined) {
+        const stage = progress?.state
+        if (stage === 'done' || stage === 'failed' || stage === 'conflict') {
+          if (stage !== 'conflict' && progress.body) {
+            const result = parseJSPluginUploadResponse(progress.body)
+            return progress.activation_error ? { ...result, activationError: progress.activation_error } : result
+          }
+          throw new ApiError(progress.status ?? 500, progress.message || i18n.t('jsplugin.installInvalidResponse'))
+        }
+        if (stage !== 'queued' && stage !== 'downloading' && stage !== 'installing' && stage !== 'activating') {
+          throw new ApiError(502, i18n.t('jsplugin.installInvalidResponse'))
+        }
+        if (stage !== lastStage) {
+          params.onProgress?.(stage)
+          lastStage = stage
+        }
+      }
+      if (Date.now() - start >= INSTALL_TIMEOUT_MS) {
+        throw new ApiError(504, i18n.t('jsplugin.installProgressTimeout'))
+      }
+      await new Promise<void>(resolve => setTimeout(resolve, INSTALL_POLL_MS))
+    }
   }
 
   /**

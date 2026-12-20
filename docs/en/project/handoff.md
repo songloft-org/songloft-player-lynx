@@ -1,5 +1,9 @@
 # Handoff (2026-10-14)
 
+## 2026-12-21 · Background plugin installation
+
+The store and GitHub discovery prefer background jobs. Docker Chrome verified installation after a lost submission response and checked the database and static files after confirming replacement. Native device verification is pending. [Verification](../../project/progress.md#issue-646-registry-install)
+
 ## 2026-12-20 · Plugin file saving
 
 HTML and native Lynx plugins share the `host.saveFile` results for saving, cancellation, and errors. The Android 14 emulator passed. iOS and HarmonyOS device verification is pending. [Verification](../../project/progress.md#issue-642-plugin-file-save)
