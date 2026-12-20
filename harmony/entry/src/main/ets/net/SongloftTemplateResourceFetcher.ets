@@ -51,10 +51,11 @@ export class SongloftTemplateResourceFetcher extends LynxTemplateResourceFetcher
   private async download(address: string, fileAuthorization?: string, timeout: number = 30000): Promise<BinaryDownload> {
     const isFile = fileAuthorization !== undefined
     const label = isFile ? 'Download' : 'Plugin template'
-    if (/[\u0000-\u0020\\]/.test(address)) throw new Error(`Invalid ${label} URL`)
+    const invalidUrl = isFile ? 'Invalid download URL' : 'Invalid plugin template URL'
+    if (/[\u0000-\u0020\\]/.test(address)) throw new Error(invalidUrl)
     const parsed = url.URL.parseURL(address)
     if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname || parsed.username || parsed.password) {
-      throw new Error(`Invalid ${label} URL`)
+      throw new Error(invalidUrl)
     }
     const session = rcp.createSession()
     const request = new rcp.Request(address, 'GET')
