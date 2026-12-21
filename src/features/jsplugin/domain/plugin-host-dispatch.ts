@@ -45,6 +45,7 @@ export interface PluginHostContext {
   confirmedPluginOpenUrl?: (url: string) => Promise<void>
   savePluginFile?: (base64: string, fileName: string) => Promise<boolean>
   savePluginFileFromUrl?: (url: string, fileName: string) => Promise<boolean>
+  readPluginClipboard?: () => Promise<string | null>
   preparePluginVideo?: typeof preparePluginVideoRoute
   preparePluginPlayerUi?: typeof preparePluginPlayerUi
   pluginResourceUrl?: (path: string) => Promise<string>
@@ -334,6 +335,11 @@ export async function handlePluginHostCall(
       await open(url)
       return { ok: true, data: null }
     }
+    if (ns === 'plugin' && method === 'readClipboard') {
+      if (!ctx.readPluginClipboard || ctx.isPluginActive?.() !== true) return { ok: true, data: null }
+      const text = await ctx.readPluginClipboard()
+      return { ok: true, data: ctx.isPluginActive() ? text : null }
+    }
     if (ns === 'plugin' && method === 'saveFile') {
       const { savePluginFile, savePluginFileFromUrl } = ctx
       if (ctx.isPluginActive?.() !== true) throw new Error('plugin page is no longer active')
@@ -387,6 +393,7 @@ export async function handlePluginHostCall(
               ...(hasPluginNotificationLyric() ? ['player.notificationLyric'] : []),
               ...(ctx.confirmedPluginOpenUrl ? ['plugin.openUrl'] : []),
               ...(ctx.savePluginFile || ctx.savePluginFileFromUrl ? ['plugin.saveFile'] : []),
+              ...(ctx.readPluginClipboard ? ['plugin.readClipboard'] : []),
               ...(ctx.preparePluginVideo ? ['player.openVideo'] : []),
               ...(ctx.preparePluginPlayerUi
                 ? ['player.playerBar', 'player.openPlayer', 'player.openQueue'] : []),

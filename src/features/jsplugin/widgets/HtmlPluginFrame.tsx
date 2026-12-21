@@ -5,7 +5,7 @@ import { continueHostBack } from '../../../core/navigation/back-controller.js'
 import { useBackHandler } from '../../../shared/nav/use-back-handler.js'
 import { dispatchBack } from '../../../shared/nav/back-stack.js'
 import { StartupPluginFailure } from '../../../shared/nav/startup-plugin.js'
-import { canSavePluginFile, openURL, savePluginFile } from '../../../native/native-platform.js'
+import { canReadPluginClipboard, canSavePluginFile, openURL, readPluginClipboard, savePluginFile } from '../../../native/native-platform.js'
 import {
   getWebviewModule,
   setWebviewBridgeHandlers,
@@ -65,6 +65,10 @@ export function HtmlPluginFrame({ entryPath, isTabEntry, active = true }: {
   }
   const webviewRef = useRef<NodesRef>(null)
   const nativePageGeneration = useRef(0)
+  const clipboardViewGeneration = useRef(0)
+  useEffect(() => {
+    return () => { clipboardViewGeneration.current++ }
+  }, [active, src])
   const notificationLyricPage = useRef(Symbol()).current
   const nativeReplies = useRef(createPluginReplyGate()).current
   useEffect(() => {
@@ -164,6 +168,7 @@ export function HtmlPluginFrame({ entryPath, isTabEntry, active = true }: {
 
   /** A (re)load resets the page to its entry point, so there is no internal history. */
   const onWebViewLoad = () => {
+    clipboardViewGeneration.current++
     nativeLoaded.current = true
     initialLoadSettled.current = true
     // This is load *completion*. SDK calls made during document startup may
@@ -194,6 +199,7 @@ export function HtmlPluginFrame({ entryPath, isTabEntry, active = true }: {
   }
 
   const onLocationChange = () => {
+    clipboardViewGeneration.current++
     // A confirmed navigation cancels the "did our back() do anything?" watchdog.
     if (backConfirmTimerRef.current) {
       clearTimeout(backConfirmTimerRef.current)
@@ -326,12 +332,21 @@ export function HtmlPluginFrame({ entryPath, isTabEntry, active = true }: {
       }
       const node = webviewRef.current
       const generation = nativePageGeneration.current
+      const clipboardCall = call.ns === 'plugin' && call.method === 'readClipboard'
+      const requestedToken = call.params?.documentToken
+      const clipboardToken = clipboardCall && typeof requestedToken === 'string' && /^[a-f0-9]{32}$/.test(requestedToken)
+        ? requestedToken : null
+      const clipboardGeneration = clipboardViewGeneration.current
       const callerContext = Object.create(hostContext) as PluginHostContext
       callerContext.pluginEntryPath = entryPath
       callerContext.notificationLyricPage = notificationLyricPage
       callerContext.isPluginActive = () =>
         activeRef.current && !!node && webviewRef.current === node && generation === nativePageGeneration.current
+        && (!clipboardCall || clipboardGeneration === clipboardViewGeneration.current)
       if (canSavePluginFile()) callerContext.savePluginFile = savePluginFile
+      if ((!clipboardCall || clipboardToken) && canReadPluginClipboard()) {
+        callerContext.readPluginClipboard = readPluginClipboard
+      }
       void handlePluginHostCall(call, callerContext).then(result => {
         if (!node || webviewRef.current !== node || generation !== nativePageGeneration.current) return
         const reply = JSON.stringify({
@@ -339,7 +354,12 @@ export function HtmlPluginFrame({ entryPath, isTabEntry, active = true }: {
           id: call.id,
           ...(typeof call.id === 'string' ? nativeReplies.stage(call.id, result) : result),
         })
-        node.invoke({ method: 'eval', params: { func: `window.dispatchEvent(new MessageEvent('message',{data:${reply}}))` } }).exec()
+        const dispatchReply = `window.dispatchEvent(new MessageEvent('message',{data:${reply}}))`
+        // eval may run after navigation even while the native view remains mounted.
+        const func = clipboardToken && typeof result.data === 'string'
+          ? `if (window.__songloftClipboardDocument === ${JSON.stringify(clipboardToken)}) { ${dispatchReply} }`
+          : dispatchReply
+        node.invoke({ method: 'eval', params: { func } }).exec()
       }).catch(() => {
         // The native view can disappear before eval executes. The requesting
         // document owns the RPC timeout; never leak an unhandled rejection.

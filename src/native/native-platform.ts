@@ -8,6 +8,7 @@ interface SongloftPlatformNative {
   openURL(url: string): void
   openExternalURL?(url: string, callback: (error: string | null) => void): void
   savePluginFile?(base64: string, fileName: string, callback: (error: string | null, saved: boolean) => void): void
+  requestPluginClipboard?(callback: (text: string | null) => void): void
   downloadPluginFile?(url: string, authorization: string, callback: (error: string | null, base64: string | null) => void): void
   showAirPlayPicker?(callback: (error: string | null) => void): void
   pickAndUploadFile(
@@ -121,6 +122,21 @@ export function canOpenExternalURL(): boolean {
 
 export function canSavePluginFile(): boolean {
   return typeof getModule()?.savePluginFile === 'function'
+}
+
+export function canReadPluginClipboard(): boolean {
+  return typeof getModule()?.requestPluginClipboard === 'function'
+}
+
+export function readPluginClipboard(): Promise<string | null> {
+  const mod = getModule()
+  return new Promise(resolve => {
+    if (!mod?.requestPluginClipboard) {
+      resolve(null)
+      return
+    }
+    mod.requestPluginClipboard(text => resolve(typeof text === 'string' && text.length ? text : null))
+  })
 }
 
 export function canDownloadPluginFile(): boolean {

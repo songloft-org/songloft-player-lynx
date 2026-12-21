@@ -1,6 +1,7 @@
 package org.songloft.lynx.platform
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -19,6 +20,7 @@ import com.lynx.react.bridge.Callback
 import com.lynx.jsbridge.LynxMethod
 import com.lynx.tasm.behavior.LynxContext
 import org.songloft.lynx.PluginTemplateLoader
+import org.songloft.lynx.R
 import org.songloft.lynx.net.InsecureTls
 import org.songloft.lynx.net.SongloftHttpService
 import java.io.BufferedOutputStream
@@ -76,6 +78,7 @@ class SongloftPlatformModule(context: Context) : LynxModule(context) {
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var clipboardPromptPending = false
 
     /** Window-scoped; Android suspends this policy when the Activity is backgrounded. */
     @LynxMethod
@@ -141,6 +144,37 @@ class SongloftPlatformModule(context: Context) : LynxModule(context) {
                 return@post
             }
             callback?.invoke(null)
+        }
+    }
+
+    @LynxMethod
+    fun requestPluginClipboard(callback: Callback) {
+        mainHandler.post {
+            val activity = (mContext as? LynxContext)?.getContext() as? Activity ?: mContext as? Activity
+            if (activity == null || activity.isFinishing || activity.isDestroyed ||
+                !activity.hasWindowFocus() || clipboardPromptPending
+            ) {
+                callback.invoke(null)
+                return@post
+            }
+            clipboardPromptPending = true
+            var approved = false
+            AlertDialog.Builder(activity)
+                .setTitle(R.string.plugin_clipboard_prompt)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.plugin_clipboard_paste) { _, _ ->
+                    approved = true
+                    val text = runCatching {
+                        val manager = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        manager?.primaryClip?.getItemAt(0)?.text?.toString()
+                    }.getOrNull()
+                    callback.invoke(text?.takeIf { it.isNotEmpty() })
+                }
+                .setOnDismissListener {
+                    clipboardPromptPending = false
+                    if (!approved) callback.invoke(null)
+                }
+                .show()
         }
     }
 

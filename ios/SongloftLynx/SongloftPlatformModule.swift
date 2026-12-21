@@ -37,6 +37,7 @@ final class SongloftPlatformModule: NSObject, LynxModule {
       "setClipboardWithResult": NSStringFromSelector(
         #selector(SongloftPlatformModule.setClipboardWithResult(_:callback:))
       ),
+      "requestPluginClipboard": NSStringFromSelector(#selector(SongloftPlatformModule.requestPluginClipboard(_:))),
       "logWrite": NSStringFromSelector(
         #selector(SongloftPlatformModule.logWrite(_:))
       ),
@@ -153,6 +154,31 @@ final class SongloftPlatformModule: NSObject, LynxModule {
     DispatchQueue.main.async {
       UIPasteboard.general.string = text
       callback?([NSNull()] as NSArray)
+    }
+  }
+
+  @objc func requestPluginClipboard(_ callback: @escaping LynxCallbackBlock) {
+    DispatchQueue.main.async {
+      guard let presenter = Self.topViewController(), !(presenter is UIAlertController),
+            presenter.viewIfLoaded?.window?.windowScene?.activationState == .foregroundActive,
+            !presenter.isBeingPresented, !presenter.isBeingDismissed else {
+        callback([NSNull()]); return
+      }
+      let chinese = Locale.preferredLanguages.first?.hasPrefix("zh") == true
+      let prompt = UIAlertController(
+        title: chinese ? "将剪贴板文字粘贴到此插件？" : "Paste clipboard text into this plugin?",
+        message: nil, preferredStyle: .alert
+      )
+      prompt.addAction(UIAlertAction(title: chinese ? "取消" : "Cancel", style: .cancel) { _ in
+        callback([NSNull()])
+      })
+      prompt.addAction(UIAlertAction(title: chinese ? "粘贴" : "Paste", style: .default) { _ in
+        guard let text = UIPasteboard.general.string, !text.isEmpty else {
+          callback([NSNull()]); return
+        }
+        callback([text])
+      })
+      presenter.present(prompt, animated: true)
     }
   }
 

@@ -61,6 +61,12 @@ Android、iOS 和 HarmonyOS 上的 HTML 与原生 Lynx 插件均可在用户点�
 - HTML 插件通过 `host.getInfo().capabilities` 检查 `plugin.saveFile`，并使用提供新版 `common.js` 的服务端。WebView 同源请求沿用页面凭据，跨源请求需允许 CORS。
 - 原生 Lynx 插件从 `@songloft/lynx-plugin-sdk` 导入 `host`，通过 `invokeHost('host', 'getInfo')` 查看 `data.capabilities`。可传绝对 HTTP(S) URL、当前插件路径（如 `./api/cover`）或当前服务器的 `/api/v1/...` 路径。宿主为同源 Songloft API 的初始请求提供认证。底层调用为 `invokeHost('plugin', 'saveFile', { url, filename }, 360000)`。
 
+## 插件粘贴剪贴板文本
+
+Android/iOS 的 HTML WebView 在宿主支持时公布 `plugin.readClipboard`。在页面初始化时检测能力，再在点击回调中用 `@songloft/client-sdk` 的 `host.readClipboard()` 请求粘贴。宿主确认后返回文本，取消、权限被拒绝或无文本时返回 `null`。切换到其他页面后，旧请求的文本不会传给新页面。 [使用示例](https://github.com/songloft-org/songloft/blob/main/docs/js-plugin-development-guide.md#从剪贴板粘贴文本)
+
+原生 Lynx 插件从 `@songloft/lynx-plugin-sdk` 导入 `host` 和 `invokeHost`，通过 `await invokeHost('host', 'getInfo')` 检查 `data.capabilities` 是否包含 `plugin.readClipboard`。Android/iOS 上在点按回调中调用 `await host.readClipboard()`，用户确认后返回文字，取消或没有可用文本时返回 `null`。
+
 ## 宿主播放栏与播放页面
 
 插件包可在 `static/songloft-ui.json` 中声明宿主播放栏。当前有歌曲时，插件 Tab 和从首页或管理页打开的插件页面会显示宿主播放栏，并为它预留空间。文件缺失或声明值不同的插件沿用原来的布局。

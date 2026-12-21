@@ -6,7 +6,7 @@ import {
   readNativeModules,
 } from '../../../native/native-modules.js'
 import { desktopConfig } from '../../../desktop/client.js'
-import { canDownloadPluginFile, openURL } from '../../../native/native-platform.js'
+import { canDownloadPluginFile, canReadPluginClipboard, openURL, readPluginClipboard } from '../../../native/native-platform.js'
 import { useContext, useEffect, useMemo, useRef, useState } from '@lynx-js/react'
 import { StartupPluginFailure } from '../../../shared/nav/startup-plugin.js'
 
@@ -173,6 +173,7 @@ export function LynxPluginFrame({ entryPath, isTabEntry, active, webBundleRevisi
         pluginEntryPath: entryPath,
         notificationLyricPage,
         isPluginActive,
+        readPluginClipboard: canReadPluginClipboard() ? readPluginClipboard : undefined,
         savePluginFileFromUrl: canDownloadPluginFile()
           ? (url, filename) => savePluginFileFromUrl(entryPath, url, filename, isPluginActive)
           : undefined,

@@ -449,6 +449,30 @@ test('file save is scoped to the active supported plugin and returns the picker 
   expect(await handlePluginHostCall(request('封面.png'), android)).toEqual({ ok: true, data: true })
 })
 
+test('clipboard capability and text are scoped to the active HTML WebView', async () => {
+  const read = { ns: 'plugin', method: 'readClipboard' }
+  const info = { ns: 'host', method: 'getInfo' }
+  let active = false
+  const readPluginClipboard = vi.fn<() => Promise<string | null>>(async () => 'https://example.com/share')
+  const mobileWebView = { ...ctx, readPluginClipboard, isPluginActive: () => active }
+  expect((await handlePluginHostCall(info, ctx)).data).toMatchObject({ capabilities: ['player'] })
+  expect(await handlePluginHostCall(read, ctx)).toEqual({ ok: true, data: null })
+  expect((await handlePluginHostCall(info, mobileWebView)).data).toMatchObject({
+    capabilities: ['player', 'plugin.readClipboard'],
+  })
+  expect(await handlePluginHostCall(read, mobileWebView)).toEqual({ ok: true, data: null })
+  expect(readPluginClipboard).not.toHaveBeenCalled()
+  active = true
+  expect(await handlePluginHostCall(read, mobileWebView)).toEqual({ ok: true, data: 'https://example.com/share' })
+  readPluginClipboard.mockResolvedValueOnce(null)
+  expect(await handlePluginHostCall(read, mobileWebView)).toEqual({ ok: true, data: null })
+  readPluginClipboard.mockImplementationOnce(async () => {
+    active = false
+    return 'stale clipboard text'
+  })
+  expect(await handlePluginHostCall(read, mobileWebView)).toEqual({ ok: true, data: null })
+})
+
 test('native Lynx frames use URL saves and advertise the capability', async () => {
   const savePluginFileFromUrl = vi.fn(async () => true)
   const native = { ...ctx, savePluginFileFromUrl, isPluginActive: () => true }

@@ -1,0 +1,4 @@
+<resources>
+    <string name="plugin_clipboard_prompt">将剪贴板文字粘贴到此插件？</string>
+    <string name="plugin_clipboard_paste">粘贴</string>
+</resources>
