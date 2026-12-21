@@ -92,28 +92,43 @@ if (releaseAsset || resolutionPath) {
   if (!assetRecord || expectedAsset !== resolve(releaseAsset)) throw new Error('FFmpeg resolution does not match the desktop target')
   const archive = await readFile(releaseAsset)
   if (archive.length !== assetRecord.size || digest(archive) !== assetRecord.sha256) throw new Error('FFmpeg release asset digest mismatch')
-  const staging = await mkdtemp(join(process.env.TMPDIR ?? tmpdir(), 'songloft-ffmpeg-sdk-'))
-  const zip = releaseAsset.endsWith('.zip')
-  const entries = spawnSync(zip ? 'unzip' : 'tar', zip ? ['-Z1', releaseAsset] : [...tarPrefix, '-tzf', releaseAsset], { encoding: 'utf8' })
-  if (entries.status !== 0 || entries.stdout.split(/\r?\n/).some((name) => name && (name.startsWith('/') || /^[A-Za-z]:/.test(name) || name.split('/').includes('..')))) throw new Error('Unsafe FFmpeg release archive')
-  const extracted = spawnSync(zip ? 'unzip' : 'tar', zip ? ['-q', releaseAsset, '-d', staging] : [...tarPrefix, '-xzf', releaseAsset, '-C', staging])
-  if (extracted.status !== 0) throw new Error('FFmpeg release archive extraction failed')
-  const find = async (directory) => {
-    const result = []
-    for (const entry of await readdir(directory, { withFileTypes: true })) {
-      const child = join(directory, entry.name)
-      if (entry.isDirectory()) result.push(...await find(child))
-      else result.push(child)
-    }
-    return result
+  // Use Windows bsdtar for ZIP support even when Git Bash puts GNU tar first.
+  const windows = process.platform === 'win32'
+  const tar = windows ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar'
+  const unzip = !windows && releaseAsset.endsWith('.zip')
+  const run = (args) => {
+    const command = unzip ? 'unzip' : tar
+    const result = spawnSync(command, args, { encoding: 'utf8' })
+    if (result.error) throw result.error
+    if (result.status !== 0) throw new Error(command + ' failed: ' + result.stderr)
+    return result.stdout
   }
+  const listing = run(unzip ? ['-Z1', releaseAsset] : ['-tf', releaseAsset])
+  const entries = listing.replaceAll('\\', '/').split(/\r?\n/)
+  if (entries.some((name) => /^(?:\/|[a-z]:)/i.test(name) || name.split('/').includes('..')))
+    throw new Error('Unsafe FFmpeg release archive')
+  const staging = await mkdtemp(join(process.env.TMPDIR ?? tmpdir(), 'songloft-ffmpeg-sdk-'))
   const extension = target.startsWith('windows-') ? '.exe' : ''
-  const files = await find(staging)
-  await mkdir(join(directory, 'tools'), { recursive: true })
-  for (const name of [`ffmpeg${extension}`, `ffprobe${extension}`]) {
-    const source = files.find((file) => file.endsWith(`/${name}`) || file.endsWith(`\\${name}`))
-    if (!source) throw new Error(`FFmpeg release asset has no ${name}`)
-    await cp(source, join(directory, 'tools', name))
+  try {
+    run(unzip ? ['-q', releaseAsset, '-d', staging] : ['-xf', releaseAsset, '-C', staging])
+    const find = async (directory) => {
+      const result = []
+      for (const entry of await readdir(directory, { withFileTypes: true })) {
+        const child = join(directory, entry.name)
+        if (entry.isDirectory()) result.push(...await find(child))
+        else result.push(child)
+      }
+      return result
+    }
+    const files = await find(staging)
+    await mkdir(join(directory, 'tools'), { recursive: true })
+    for (const name of [`ffmpeg${extension}`, `ffprobe${extension}`]) {
+      const source = files.find((file) => file.endsWith(`/${name}`) || file.endsWith(`\\${name}`))
+      if (!source) throw new Error(`FFmpeg release asset has no ${name}`)
+      await cp(source, join(directory, 'tools', name))
+    }
+  } finally {
+    await rm(staging, { recursive: true, force: true })
   }
   const sdk = JSON.parse(originalManifest)
   sdk.ffmpeg = { version: resolution.ffmpeg_version, commit: resolution.source_commit }
@@ -125,7 +140,6 @@ if (releaseAsset || resolutionPath) {
   }
   sdk.files.sort((a, b) => a.path.localeCompare(b.path))
   await writeFile(sdkPath, `${JSON.stringify(sdk, null, 2)}\n`)
-  await rm(staging, { recursive: true, force: true })
 }
 const manifestSha256 = digest(await readFile(sdkPath))
 process.env.SONGLOFT_DESKTOP_SDK_SHA256 = manifestSha256
