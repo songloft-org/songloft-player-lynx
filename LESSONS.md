@@ -1,5 +1,9 @@
 # Lynx 客户端开发经验
 
+### 桌面 Lynx 鼠标事件的坐标在事件顶层
+
+- 桌面端是 Lynxtron 原生 Lynx，不是 Web：鼠标事件的 `detail` 为空，坐标在顶层 `clientY`/`clientX`（触摸事件才在 `detail.y`/`detail.x`）。`pointerYFromEvent`/`pointerXFromEvent` 原来只读 `detail` 和 `touches`，桌面拖动全部得到 `NaN`，音量与进度条无法拖动。非 Web 分支补顶层 `clientY`/`clientX` 及 `y`/`x` 回退；滚轮 `deltaY` 同样在顶层，音量控件、全屏与迷你播放器音量按钮接入 ±5 步进。旧实现下新增 3 项测试失败。Seen 1× (2026-12-23)。 [验证记录](docs/project/progress.md#issue-35-desktop-volume)
+
 ### 隔离验证前运行 Web Core 的 postinstall 补丁
 
 - [songloft-org/songloft#639](https://github.com/songloft-org/songloft/issues/639) 基线 `a864f1cb`。复制已有依赖目录验证时，Web Core 的滚动回退及事件绑定检查共 5 项失败。在隔离目录执行 `node scripts/patch-web-core-client.mjs` 后，两个受影响的测试文件 65 项通过，全量复跑 4,126 项通过。复用依赖目录时，先执行项目的 postinstall，再复制浏览器产物。Seen 1× (2026-12-16)。 [验证记录](docs/project/progress.md#issue-639-previous-track)

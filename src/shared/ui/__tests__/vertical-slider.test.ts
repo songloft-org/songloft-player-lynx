@@ -102,6 +102,11 @@ describe('pointerYFromEvent', () => {
       const e = { touches: [{ clientY: 55 }] }
       expect(pointerYFromEvent(e, false)).toBe(55)
     })
+
+    test('desktop mouse events use the top-level clientY when detail is empty', () => {
+      expect(pointerYFromEvent({ clientY: 42, detail: {} }, false)).toBe(42)
+      expect(pointerYFromEvent({ y: 37, detail: {} }, false)).toBe(37)
+    })
   })
 
   test('returns NaN for an empty/malformed event', () => {

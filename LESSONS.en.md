@@ -1,5 +1,9 @@
 # Lynx Client Development Lessons
 
+### Desktop Lynx mouse coordinates sit at the top level
+
+- The desktop host is native Lynxtron, not Web: mouse events have an empty `detail` and carry coordinates as top-level `clientY`/`clientX`, while touch events use `detail.y`/`detail.x`. `pointerYFromEvent`/`pointerXFromEvent` only read `detail` and `touches`, so every desktop drag produced `NaN` and neither volume nor seek could be dragged. Add top-level `clientY`/`clientX` and `y`/`x` fallbacks to the native branch; wheel `deltaY` is top-level too, so the volume control and full/mini player volume buttons step by ±5. The three new tests fail on the old implementation. Seen 1× (2026-12-23). [Verification](docs/project/progress.md#issue-35-desktop-volume)
+
 ### Apply the Web Core postinstall patches before isolated verification
 
 - On baseline `a864f1cb` for [songloft-org/songloft#639](https://github.com/songloft-org/songloft/issues/639), an isolated copy of the existing dependencies failed five Web Core scrolling and event binding checks. Running `node scripts/patch-web-core-client.mjs` in the isolated checkout restored all 65 checks in the two affected files, and all 4,126 tests passed on the full rerun. Run the project postinstall when reusing a dependency directory, then stage the browser assets. Seen 1× (2026-12-16). [Verification](docs/project/progress.md#issue-639-previous-track)

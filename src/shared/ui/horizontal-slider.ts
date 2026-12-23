@@ -27,6 +27,7 @@ export function pointerXFromEvent(e: unknown, isWeb: boolean): number {
     changedTouches?: Array<{ clientX?: unknown }>
     detail?: { x?: unknown }
     clientX?: unknown
+    x?: unknown
   } | null
   const touch = ev?.touches?.[0] ?? ev?.changedTouches?.[0]
   if (isWeb) {
@@ -38,5 +39,10 @@ export function pointerXFromEvent(e: unknown, isWeb: boolean): number {
   }
   const detail = Number(ev?.detail?.x)
   if (Number.isFinite(detail)) return detail
-  return Number(touch?.clientX)
+  // Desktop Lynx mouse events put the coordinate at the top level, not in `detail`.
+  const mouseClient = Number(ev?.clientX)
+  if (Number.isFinite(mouseClient)) return mouseClient
+  const touchClient = Number(touch?.clientX)
+  if (Number.isFinite(touchClient)) return touchClient
+  return Number(ev?.x)
 }

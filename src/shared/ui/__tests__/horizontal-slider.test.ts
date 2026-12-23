@@ -43,6 +43,11 @@ describe('pointerXFromEvent', () => {
     expect(pointerXFromEvent({ touches: [{ clientX: 55 }] }, false)).toBe(55)
   })
 
+  test('desktop mouse events use the top-level clientX when detail is empty', () => {
+    expect(pointerXFromEvent({ clientX: 42, detail: {} }, false)).toBe(42)
+    expect(pointerXFromEvent({ x: 37, detail: {} }, false)).toBe(37)
+  })
+
   test('malformed events yield NaN', () => {
     expect(Number.isNaN(pointerXFromEvent({}, true))).toBe(true)
     expect(Number.isNaN(pointerXFromEvent(null, false))).toBe(true)

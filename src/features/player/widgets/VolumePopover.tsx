@@ -3,8 +3,15 @@ import { useTranslation } from 'react-i18next'
 
 import { Icon, ICON_COLORS } from '../../../shared/ui/Icon.js'
 import { PopoverPanel } from '../../../shared/ui/PopoverPanel.js'
+import { wheelDeltaY, wheelVolumeTarget } from '../domain/volume-wheel.js'
 import { isMuted, usePlayerStore } from '../store/index.js'
 import { VolumeControl } from './VolumeControl.js'
+
+function onVolumeWheel(event: unknown) {
+  const player = usePlayerStore.getState()
+  const target = wheelVolumeTarget(player.volume, wheelDeltaY(event))
+  if (target !== player.volume) void player.setVolume(target)
+}
 
 /**
  * Volume behind a tap, as a slider in a popover.
@@ -33,6 +40,7 @@ export function VolumePopover({ slot }: { slot: number }) {
         <view
           className='player-tools__hit'
           style={{ width: `${slot}px`, height: `${slot}px` }}
+          catchwheel={onVolumeWheel}
           data-testid='volume-btn'
         >
           <Icon

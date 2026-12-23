@@ -3261,3 +3261,13 @@ English: Web uploads use a visible main-thread picker panel with cancel, error/r
 目录选择与启动前复用后端校验，全排除不启动，混合/终态说明目录与规则，设置解释扫描与自动歌单排除，无临时豁免。230 项相关、3854 项全量、类型、双构建及 embedded Web 通过；隔离缺陷 UI 两项回归失败。完整证据与平台边界见[记录](issue-573.md)。用户随后授权提交、推送、父指针同步与 Issue 回复，结果见证据目录 `delivery.json`；无正式发版，既有桌面工作保留。
 
 English: Backend-backed selection/pre-start validation refuses all-excluded roots and explains mixed/terminal exclusions. Settings distinguish scan and automatic-playlist exclusions, with no bypass. All 230 focused/3854 complete tests, types, dual builds and embedded Web pass; two isolated defective UI regressions fail. [Record](../en/project/issue-573.md). The user subsequently authorized commits, pushes, parent gitlinks and an Issue reply; results are in the evidence directory's `delivery.json`. No stable release; existing desktop work is preserved.
+
+## 2026-12-23 · songloft-org/songloft-player-lynx#35：桌面端音量无法调节
+
+<a id="issue-35-desktop-volume"></a>
+
+基线 `c83c7b035efa63cec38034edfb090e7d9bd7ed8f` 加未提交改动，Linux。桌面端是 Lynxtron 原生 Lynx（`isWebPlatform()` 为 false），鼠标事件 `detail` 为空、坐标在顶层 `clientY`/`clientX`；`pointerYFromEvent`/`pointerXFromEvent` 因此返回 `NaN`，音量与进度条拖动无响应。音量控件此前也没有滚轮处理。现为非 Web 分支补顶层坐标回退（含 `y`/`x`），并为音量控件、全屏播放器与迷你播放器音量按钮接入滚轮 ±5 步进。隔离旧实现时新增 3 项测试失败。
+
+`pnpm exec vitest run src/features/player src/shared/ui/__tests__ src/__tests__`：164 个文件、1,833 项通过；全量 `pnpm test`：389 个文件、4,150 项通过；`pnpm exec tsc -b` 与 `pnpm run build` 通过（Lynx/Web 双产物）。Not run：Windows 桌面安装包的实机拖动与滚轮验证（当前为 Linux 环境）。
+
+English: Baseline `c83c7b035efa63cec38034edfb090e7d9bd7ed8f` plus uncommitted changes, Linux. The desktop host runs native Lynxtron rather than Web (`isWebPlatform()` is false); mouse events have an empty `detail` and top-level `clientY`/`clientX`, so `pointerYFromEvent`/`pointerXFromEvent` returned `NaN` and neither volume nor seek could be dragged. The volume control also had no wheel handling. The non-Web branch now falls back to top-level coordinates (including `y`/`x`), and the volume control plus full/mini player volume buttons handle wheel deltas in ±5 steps. The three new tests fail on the old implementation. `pnpm exec vitest run src/features/player src/shared/ui/__tests__ src/__tests__`: 164 files, 1,833 tests passed; full `pnpm test`: 389 files, 4,150 tests passed; `pnpm exec tsc -b` and `pnpm run build` passed for both Lynx and Web. Not run: real-device drag and wheel checks on the Windows desktop installer (Linux environment).

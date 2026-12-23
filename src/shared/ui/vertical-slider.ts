@@ -50,6 +50,9 @@ export function ratioFromY(y: number, top: number, height: number): number | nul
  *   Using `clientY` here instead is what made the thumb land "slightly off":
  *   `clientY` is display-area-relative and differs from the LynxView by the
  *   view's own offset (e.g. the status bar).
+ * - **Desktop Lynx (Lynxtron)**: mouse events have an empty `detail` and carry
+ *   the coordinate at the top level (`clientY`/`y`), so they need that fallback
+ *   after `detail.y`; without it every desktop drag produced `NaN`.
  *
  * Falls back through the remaining fields so a partially-populated event still
  * yields a usable coordinate; returns `NaN` if nothing is present.
@@ -60,6 +63,7 @@ export function pointerYFromEvent(e: unknown, isWeb: boolean): number {
     changedTouches?: Array<{ clientY?: unknown }>
     detail?: { y?: unknown }
     clientY?: unknown
+    y?: unknown
   } | null
   const touch = ev?.touches?.[0] ?? ev?.changedTouches?.[0]
   if (isWeb) {
@@ -71,5 +75,9 @@ export function pointerYFromEvent(e: unknown, isWeb: boolean): number {
   }
   const detail = Number(ev?.detail?.y)
   if (Number.isFinite(detail)) return detail
-  return Number(touch?.clientY)
+  const mouseClient = Number(ev?.clientY)
+  if (Number.isFinite(mouseClient)) return mouseClient
+  const touchClient = Number(touch?.clientY)
+  if (Number.isFinite(touchClient)) return touchClient
+  return Number(ev?.y)
 }

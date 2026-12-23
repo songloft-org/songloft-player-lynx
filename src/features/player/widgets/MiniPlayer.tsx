@@ -18,6 +18,7 @@ import { loadMiniPlayerControls, miniPlayerControls } from '../data/mini-player-
 import { writeDefaultPlayMode } from '../../settings/data/settings-prefs.js'
 import type { IconName } from '../../../shared/ui/icons.js'
 import type { PlayMode } from '../domain/play-mode.js'
+import { wheelDeltaY, wheelVolumeTarget } from '../domain/volume-wheel.js'
 import { hasNext, hasPrev, isMuted, progressOf, usePlayerStore } from '../store/index.js'
 import { PlayerMoreMenu } from './PlayerMoreMenu.js'
 import { PlaylistDrawer } from './PlaylistDrawer.js'
@@ -34,6 +35,12 @@ import './MiniPlayer.css'
 const PLAY_MODE_MIN_WIDTH = 340
 // Leave room for the six transport slots, four outer actions, cover and title.
 const SEEK_CONTROLS_MIN_WIDTH = 616
+
+function onVolumeWheel(event: unknown) {
+  const player = usePlayerStore.getState()
+  const target = wheelVolumeTarget(player.volume, wheelDeltaY(event))
+  if (target !== player.volume) void player.setVolume(target)
+}
 
 /**
  * Persistent mini-player, mounted in the shell above the bottom nav (narrow) /
@@ -186,6 +193,7 @@ function MiniPlayerBar({ song }: { song: Song }) {
         <view
           id={volumeAnchor.anchorId}
           className='mini-player__btn mini-player__volume'
+          catchwheel={onVolumeWheel}
           catchtap={() => {
             volumeAnchor.measure((anchor) => songRowOverlays.openMiniVolume(anchor))
           }}

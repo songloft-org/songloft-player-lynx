@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 
 import { Icon, ICON_COLORS } from '../../../shared/ui/Icon.js'
 import { VerticalSlider } from '../../../shared/ui/VerticalSlider.js'
+import { wheelDeltaY, wheelVolumeTarget } from '../domain/volume-wheel.js'
 import { isMuted, usePlayerStore } from '../store/index.js'
 import './VolumeControl.css'
 
@@ -46,6 +47,12 @@ export function VolumeControl() {
     })
   }
 
+  function onWheel(event: unknown) {
+    const current = usePlayerStore.getState().volume
+    const target = wheelVolumeTarget(current, wheelDeltaY(event))
+    if (target !== current) changeVolume(target / 100)
+  }
+
   function toggleMute() {
     // Keep the last drag value queued so mute can remember it for unmute.
     pendingVolume.current = null
@@ -53,7 +60,7 @@ export function VolumeControl() {
   }
 
   return (
-    <view className='player-volume'>
+    <view className='player-volume' catchwheel={onWheel} data-testid='volume-control'>
       <VerticalSlider
         value={volume / 100}
         nativeTouch

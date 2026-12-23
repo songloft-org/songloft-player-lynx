@@ -1,5 +1,5 @@
 import { act, fireEvent, render, waitFor } from '@lynx-js/react/testing-library'
-import { expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 
 const player = vi.hoisted(() => ({ volume: 10, setVolume: vi.fn(), toggleMute: vi.fn() }))
 const slider = vi.hoisted(() => ({ change: (_ratio: number) => {} }))
@@ -17,6 +17,13 @@ vi.mock('../store/index.js', () => ({
 }))
 
 const { VolumeControl } = await import('../widgets/VolumeControl.js')
+
+beforeEach(() => {
+  player.volume = 10
+  player.setVolume.mockReset()
+  player.setVolume.mockImplementation(async (value: number) => { player.volume = value })
+  player.toggleMute.mockReset()
+})
 
 test('mute waits for the final drag value while an earlier volume write is pending', async () => {
   const firstWrite = Promise.withResolvers<void>()
@@ -40,4 +47,18 @@ test('mute waits for the final drag value while an earlier volume write is pendi
   await act(async () => { firstWrite.resolve() })
   await waitFor(() => expect(volumeAtMute).toHaveBeenCalledExactlyOnceWith(80))
   expect(player.setVolume.mock.calls).toEqual([[25], [80]])
+})
+
+test('mouse wheel steps the volume by 5 and clamps at the ends', async () => {
+  const { getByTestId } = render(<VolumeControl />)
+
+  await act(async () => { fireEvent.wheel(getByTestId('volume-control'), { deltaY: -120, eventType: 'catchEvent' }) })
+  await waitFor(() => expect(player.setVolume).toHaveBeenCalledWith(15))
+
+  await act(async () => { fireEvent.wheel(getByTestId('volume-control'), { deltaY: 120, eventType: 'catchEvent' }) })
+  await waitFor(() => expect(player.setVolume).toHaveBeenLastCalledWith(10))
+
+  player.volume = 98
+  await act(async () => { fireEvent.wheel(getByTestId('volume-control'), { deltaY: -120, eventType: 'catchEvent' }) })
+  await waitFor(() => expect(player.setVolume).toHaveBeenLastCalledWith(100))
 })
