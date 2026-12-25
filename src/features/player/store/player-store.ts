@@ -57,6 +57,7 @@ import { canLoopSegment, canSeekBy, type AbLoop, type PlayerData } from './deriv
 import { configureDlnaPlayer, useDlnaStore } from './dlna-store.js'
 import { useAppSessionStore } from '../../../store/app-session.js'
 import { endPluginPlayback, startPluginPlayback } from './plugin-audio-effects.js'
+import { applyStartupTasks, clearStartupTasks, setStartupTasksPlayerReader } from './plugin-startup-tasks.js'
 import { resetPluginNotificationLyric } from './plugin-notification-lyric.js'
 
 /** All transient plugin output (DSP + car-kit lyric title) ends together. */
@@ -1669,6 +1670,10 @@ audio.on('progress', (e) => {
   }
 })
 
+// Let the startup-task module read live player state without importing this
+// file (which would be circular — it is imported here to replay on play).
+setStartupTasksPlayerReader(() => usePlayerStore.getState())
+
 audio.on('stateChanged', (e) => {
   if (useDlnaStore.getState().activeDevice) return
   switch (e.state) {
@@ -1685,6 +1690,11 @@ audio.on('stateChanged', (e) => {
         _flvPlayback.playingSince = Date.now()
       }
       usePlayerStore.setState({ isPlaying: true, isBuffering: false })
+      // Replay a plugin's registered startup work (e.g. a remembered audio-fx
+      // preset) now that a local playback is actually running. No-op when the
+      // user has no tasks; fire-and-forget so a native delay never holds the
+      // play event. A live plugin page still owns its session and wins.
+      void applyStartupTasks().catch(() => { })
       // Native load/play promises acknowledge commands, not playback. Commit
       // history only when the current source actually starts; retries do not
       // duplicate the backend play event.
@@ -1947,6 +1957,8 @@ configureDlnaPlayer({
 // from the outgoing session must never apply its selection to the new one.
 useAppSessionStore.subscribe((session, previous) => {
   if (session.baseUrl === previous.baseUrl && session.username === previous.username) return
+  // 登出或切换服务器/账号后，上一位用户的音效开机任务不能留给下一位用
+  if (previous.username) clearStartupTasks()
   endTransientPluginState()
   const switching = usePlayerStore.getState().isAudioTrackSwitching
   invalidateSourceLoad()

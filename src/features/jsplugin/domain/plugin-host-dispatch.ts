@@ -21,7 +21,16 @@ import {
   hasPluginAudioEffects,
   setPluginAudioEffects,
 } from '../../player/store/plugin-audio-effects.js'
+import {
+  registerStartupTask,
+  unregisterStartupTask,
+  type StartupAudioEffects,
+} from '../../player/store/plugin-startup-tasks.js'
 import { refreshFavoritesFromPlugin } from '../../library/data/favorites.js'
+
+// Latest persist intent per plugin owner: an older apply/clear completing
+// after a newer one must not re-register (or wipe) the startup task.
+const effectApplySeq = new Map<string, number>()
 
 export interface HostCallRequest {
   ns?: string
@@ -96,6 +105,10 @@ export function pluginPlayerStateChanged(
   )
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
 function numberParam(
   params: Record<string, unknown>,
   key: string,
@@ -157,13 +170,48 @@ async function dispatchPlayer(
     case 'applyAudioEffects':
     case 'clearAudioEffects': {
       const { enabled, bands } = useEqStore.getState()
-      return setPluginAudioEffects(
-        ctx.pluginEntryPath,
+      const isClear = method === 'clearAudioEffects'
+      const effects = isClear ? {} : params.effects
+      const owner = ctx.pluginEntryPath
+      const seq = owner ? (effectApplySeq.get(owner) ?? 0) + 1 : 0
+      if (owner) effectApplySeq.set(owner, seq)
+      // Only the latest apply/clear for this plugin may change the startup
+      // task; an earlier call settling later must not resurrect an old preset.
+      const isLatest = () => !owner || effectApplySeq.get(owner) === seq
+      // Cancelling persistence must work even with no playback session: the
+      // plugin's switch can be toggled before any song is playing, and
+      // setPluginAudioEffects() throws without a live session. Unregister
+      // first so "turn off auto-apply" is never silently ignored. A clear
+      // always drops this owner's task too — one owner has at most one task.
+      if (owner && (params.persistent === false || isClear)) {
+        unregisterStartupTask(owner)
+      }
+      const applied = await setPluginAudioEffects(
+        owner,
         params.playbackId,
-        method === 'applyAudioEffects' ? params.effects : {},
+        effects,
         canWriteEffects,
         enabled ? bands : undefined,
       )
+      if (!isLatest()) return applied
+      // `persistent` lets a plugin opt its effect into the client's startup
+      // replay without needing a new SDK method (common.js exposes a fixed
+      // whitelist). Register only after the native write succeeded, so a bad
+      // preset is never replayed on the next launch.
+      if (owner && params.persistent === true && !isClear &&
+          applied !== null && isPlainObject(effects)) {
+        registerStartupTask({
+          owner,
+          kind: 'audioEffects',
+          effects: effects as StartupAudioEffects,
+          updatedAt: Date.now(),
+        })
+      } else if (owner && applied === null) {
+        // An empty write cleared the native effect for real; don't keep a
+        // stale task that would re-apply it on the next launch.
+        unregisterStartupTask(owner)
+      }
+      return applied
     }
 
     case 'getNotificationLyric':
@@ -389,7 +437,7 @@ export async function handlePluginHostCall(
             platform: ctx.platform,
             capabilities: [
               'player',
-              ...(hasPluginAudioEffects() ? ['player.audioEffects'] : []),
+              ...(hasPluginAudioEffects() ? ['player.audioEffects', 'player.audioEffectsStartup'] : []),
               ...(hasPluginNotificationLyric() ? ['player.notificationLyric'] : []),
               ...(ctx.confirmedPluginOpenUrl ? ['plugin.openUrl'] : []),
               ...(ctx.savePluginFile || ctx.savePluginFileFromUrl ? ['plugin.saveFile'] : []),

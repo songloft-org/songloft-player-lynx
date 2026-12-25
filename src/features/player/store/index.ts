@@ -6,6 +6,13 @@ export {
   playbackSourceKindOf,
 } from './player-store.js'
 export type { PlayerState, PlaybackSourceKind, VideoSourceOutcome } from './player-store.js'
+export {
+  applyStartupTasks,
+  hydrateStartupTasks,
+  getStartupTasks,
+  subscribeStartupTasks,
+  type StartupTask,
+} from './plugin-startup-tasks.js'
 export { useLyricStore } from './lyric-store.js'
 export type { LyricState } from './lyric-store.js'
 export {
