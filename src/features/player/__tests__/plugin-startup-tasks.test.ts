@@ -6,11 +6,13 @@ import {
   hydrateStartupTasks,
   registerStartupTask,
   resetStartupTasksForTests,
+  clearStartupTasks,
   setStartupTasksPlayerReader,
   unregisterStartupTask,
 } from '../store/plugin-startup-tasks.js'
 import { endPluginPlayback } from '../store/plugin-audio-effects.js'
 import { useDlnaStore } from '../store/dlna-store.js'
+import { useAppSessionStore } from '../../../store/app-session.js'
 
 const h = vi.hoisted(() => ({
   isPlaying: false,
@@ -237,4 +239,61 @@ test('unregister while the effect write is pending prevents the native write', a
   pending[1](7)
   await replay
   expect(h.writes).toHaveLength(0)
+})
+
+
+test('concurrent cold-start and playing replays write the native effect only once', async () => {
+  registerStartupTask({
+    owner: 'audio-fx', kind: 'audioEffects', effects: { reverb: { preset: 'hall' } }, updatedAt: 1000,
+  })
+  h.isPlaying = true
+  h.hasSong = true
+  await Promise.all([applyStartupTasks(), applyStartupTasks(), applyStartupTasks()])
+  expect(h.writes).toHaveLength(1)
+})
+
+test('a task registered by another account or server is never replayed', async () => {
+  const previous = useAppSessionStore.getState()
+  try {
+    useAppSessionStore.setState({ baseUrl: 'http://server-a', username: 'alice' })
+    registerStartupTask({
+      owner: 'audio-fx', kind: 'audioEffects', effects: { reverb: { preset: 'hall' } }, updatedAt: 1000,
+    })
+    useAppSessionStore.setState({ baseUrl: 'http://server-b', username: 'bob' })
+    h.isPlaying = true
+    h.hasSong = true
+    await applyStartupTasks()
+    expect(h.writes).toHaveLength(0)
+    useAppSessionStore.setState({ baseUrl: 'http://server-a', username: 'alice' })
+    await applyStartupTasks()
+    expect(h.writes.length).toBeGreaterThan(0)
+  } finally {
+    useAppSessionStore.setState({ baseUrl: previous.baseUrl, username: previous.username })
+  }
+})
+
+test('clearStartupTasks drops every task on sign-out or server switch', async () => {
+  registerStartupTask({
+    owner: 'audio-fx', kind: 'audioEffects', effects: { reverb: { preset: 'hall' } }, updatedAt: 1000,
+  })
+  expect(getStartupTasks()).toHaveLength(1)
+  clearStartupTasks()
+  await flushWrites()
+  expect(getStartupTasks()).toEqual([])
+  expect(store.get('plugin_startup_tasks')).toBe('[]')
+})
+
+test('an unsupported stored preset is dropped instead of retrying on every play', async () => {
+  registerStartupTask({
+    owner: 'audio-fx', kind: 'audioEffects', effects: { bogus: { preset: 'x' } } as never, updatedAt: 1000,
+  })
+  h.isPlaying = true
+  h.hasSong = true
+  await applyStartupTasks()
+  expect(h.writes).toHaveLength(0)
+  expect(getStartupTasks()).toEqual([])
+  await applyStartupTasks()
+  await applyStartupTasks()
+  expect(h.writes).toHaveLength(0)
+  expect(getStartupTasks()).toEqual([])
 })

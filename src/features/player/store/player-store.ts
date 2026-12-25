@@ -57,7 +57,7 @@ import { canLoopSegment, canSeekBy, type AbLoop, type PlayerData } from './deriv
 import { configureDlnaPlayer, useDlnaStore } from './dlna-store.js'
 import { useAppSessionStore } from '../../../store/app-session.js'
 import { endPluginPlayback, startPluginPlayback } from './plugin-audio-effects.js'
-import { applyStartupTasks, setStartupTasksPlayerReader } from './plugin-startup-tasks.js'
+import { applyStartupTasks, clearStartupTasks, setStartupTasksPlayerReader } from './plugin-startup-tasks.js'
 import { resetPluginNotificationLyric } from './plugin-notification-lyric.js'
 
 /** All transient plugin output (DSP + car-kit lyric title) ends together. */
@@ -1958,6 +1958,8 @@ configureDlnaPlayer({
 // from the outgoing session must never apply its selection to the new one.
 useAppSessionStore.subscribe((session, previous) => {
   if (session.baseUrl === previous.baseUrl && session.username === previous.username) return
+  // 登出或切换服务器/账号后，上一位用户的音效开机任务不能留给下一位用
+  if (previous.username) clearStartupTasks()
   endTransientPluginState()
   const switching = usePlayerStore.getState().isAudioTrackSwitching
   invalidateSourceLoad()

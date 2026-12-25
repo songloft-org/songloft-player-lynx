@@ -828,3 +828,43 @@ test('turning the switch off with no live playback still cancels the startup tas
     vi.unstubAllGlobals()
   }
 })
+
+
+test('a slow persistent apply settling after a newer cancel does not resurrect the task', async () => {
+  const { getStartupTasks, resetStartupTasksForTests, hydrateStartupTasks } =
+    await import('../../player/store/plugin-startup-tasks.js')
+  const pending: Array<(ok: boolean) => void> = []
+  vi.stubGlobal('NativeModules', { SongloftAudio: {
+    getPluginAudioEffects: (reply: (mask: number) => void) => reply(7),
+    setPluginAudioEffects: (_profile: string, reply: (ok: boolean) => void) => { pending.push(reply) },
+  } })
+  resetStartupTasksForTests()
+  void hydrateStartupTasks()
+  const ownedCall = (method: string, params?: Record<string, unknown>) =>
+    handlePluginHostCall({ ns: 'player', method, params }, {
+      ...ctx, pluginEntryPath: 'persistent-fx', isPluginActive: () => true,
+    })
+  try {
+    await ownedCall('setQueue', { ids: [1, 2] })
+    const { data } = await ownedCall('getAudioEffects')
+    const { playbackId } = data as { playbackId: string }
+    const open = ownedCall('applyAudioEffects', {
+      playbackId, effects: { reverb: { preset: 'hall' } }, persistent: true,
+    })
+    for (let i = 0; i < 20 && pending.length < 1; i++) await Promise.resolve()
+    expect(pending).toHaveLength(1)
+    const close = ownedCall('applyAudioEffects', {
+      playbackId, effects: { reverb: { preset: 'hall' } }, persistent: false,
+    })
+    pending[0](true)
+    for (let i = 0; i < 20 && pending.length < 2; i++) await Promise.resolve()
+    expect(pending).toHaveLength(2)
+    pending[1](true)
+    await Promise.all([open, close])
+    expect(getStartupTasks()).toEqual([])
+  } finally {
+    usePlayerStore.getState().clearPlaylist()
+    resetStartupTasksForTests()
+    vi.unstubAllGlobals()
+  }
+})

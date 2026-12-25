@@ -1,4 +1,5 @@
 import { getSongloftStorage } from '../../../core/storage/index.js'
+import { useAppSessionStore } from '../../../store/app-session.js'
 import { useDlnaStore } from './dlna-store.js'
 import {
   borrowHostPlayback,
@@ -60,15 +61,27 @@ export interface StartupTask {
   kind: StartupTaskKind
   effects: StartupAudioEffects
   updatedAt: number
+  /** 服务器 + 账号作用域；切换账号/服务器后的任务不会串用。 */
+  scope: string
+}
+
+export type StartupTaskInput = Omit<StartupTask, 'scope'> & { scope?: string }
+
+/** 当前偏好作用域：同一台设备切换账号或服务器时不复用上一位用户的任务。 */
+export function currentStartupScope(): string {
+  const session = useAppSessionStore.getState()
+  return `${session.baseUrl}|${session.username ?? ''}`
 }
 
 /** Runtime-only marker: which playback session this task was replayed onto. */
 const appliedSession = new Map<string, string>()
+const failureCounts = new Map<string, number>()
 
 const listeners = new Set<() => void>()
 let cache: StartupTask[] | undefined
 let pendingWrite: Promise<void> = Promise.resolve()
 let hydratePromise: Promise<void> | undefined
+let replayInFlight: Promise<void> | undefined
 
 function notify() {
   listeners.forEach(listener => listener())
@@ -84,7 +97,8 @@ function parseTask(value: unknown): StartupTask | undefined {
   if (value.kind !== 'audioEffects' || !isPlainObject(value.effects)) return undefined
   const updatedAt = typeof value.updatedAt === 'number' && Number.isFinite(value.updatedAt)
     ? value.updatedAt : 0
-  return { owner: value.owner, kind: 'audioEffects', effects: value.effects as StartupAudioEffects, updatedAt }
+  const scope = typeof value.scope === 'string' ? value.scope : ''
+  return { owner: value.owner, kind: 'audioEffects', effects: value.effects as StartupAudioEffects, updatedAt, scope }
 }
 
 export function subscribeStartupTasks(listener: () => void): () => void {
@@ -132,17 +146,27 @@ function persist(tasks: StartupTask[]) {
   ).catch(() => {})
 }
 
-export function registerStartupTask(task: StartupTask): void {
+export function registerStartupTask(task: StartupTaskInput): void {
   // A freshly registered task must replay onto the current session once, even
   // if an older version of it was already applied earlier.
+  const stored: StartupTask = { ...task, scope: task.scope ?? currentStartupScope() }
   appliedSession.delete(task.owner)
+  failureCounts.delete(task.owner)
   const others = (cache ?? []).filter(item => !(item.owner === task.owner && item.kind === task.kind))
-  persist([...others, task])
+  persist([...others, stored])
 }
 
 export function unregisterStartupTask(owner: string, kind: StartupTaskKind = 'audioEffects'): void {
   appliedSession.delete(owner)
+  failureCounts.delete(owner)
   persist((cache ?? []).filter(item => !(item.owner === owner && item.kind === kind)))
+}
+
+/** 登出、切换账号或服务器时清空本机开机任务，避免下一位用户沿用旧音效。 */
+export function clearStartupTasks(): void {
+  appliedSession.clear()
+  failureCounts.clear()
+  persist([])
 }
 
 function localOutput(): boolean {
@@ -155,21 +179,23 @@ function localOutput(): boolean {
  * Safe to call repeatedly: a task is skipped when its owner already owns the
  * active plugin session, so a live plugin page always stays in control.
  */
-export async function applyStartupTasks(): Promise<void> {
+async function runStartupTasks(): Promise<void> {
   if (!hasPluginAudioEffects() || !localOutput()) return
   await hydrateStartupTasks()
   const store = readPlayerState()
   if (!store.isPlaying || !store.currentSong) return
   const tasks = getStartupTasks()
   if (tasks.length === 0) return
+  const scope = currentStartupScope()
 
   for (const task of tasks) {
+    // Task belongs to another server/account: never replay it for this user.
+    if (task.scope !== scope) continue
     // getPluginAudioEffects is async (it reads native capabilities). A task can
     // be unregistered — switch off, plugin disabled/uninstalled — while we
-    // await it. Capture its version and re-check before borrowing a session or
-    // writing, so a cancelled task never reaches the native layer.
-    // Identity, not updatedAt: a replacement created in the same millisecond
-    // is still a different task and must not be applied with the old effects.
+    // await it. Re-check before borrowing a session or writing, so a cancelled
+    // task never reaches the native layer. Identity, not updatedAt: a
+    // replacement created in the same millisecond is a different task.
     const stillValid = () => (cache ?? []).some(
       item => item === task && item.owner === task.owner && item.kind === task.kind,
     )
@@ -191,12 +217,40 @@ export async function applyStartupTasks(): Promise<void> {
       await setPluginAudioEffects(task.owner, playbackId, task.effects, canWrite)
       // setPluginAudioEffects awaits too; only mark applied if the task is
       // still current, otherwise a just-cancelled task could linger in the map.
-      if (stillValid()) appliedSession.set(task.owner, playbackId)
-    } catch {
-      // A task is best-effort. One bad preset must not block other tasks or
-      // playback; the plugin page still surfaces errors when the user is there.
+      if (stillValid()) {
+        appliedSession.set(task.owner, playbackId)
+        failureCounts.delete(task.owner)
+      }
+    } catch (error) {
+      // A task is best-effort. One bad task must not block playback or retry
+      // forever on every playing event: invalid/unsupported presets are dropped
+      // immediately, other failures after a few attempts.
+      if (!stillValid()) continue
+      const message = error instanceof Error ? error.message : String(error)
+      const permanent = /unsupported|invalid|effects must/i.test(message)
+      const failures = (failureCounts.get(task.owner) ?? 0) + 1
+      if (permanent || failures >= 3) {
+        failureCounts.delete(task.owner)
+        appliedSession.delete(task.owner)
+        persist((cache ?? []).filter(item => item !== task))
+      } else {
+        failureCounts.set(task.owner, failures)
+      }
     }
   }
+}
+
+export function applyStartupTasks(): Promise<void> {
+  // Cold-start restore and the first 'playing' event can both ask for replay
+  // before the first native write settles. Share one in-flight run so the same
+  // task is never written to the native layer twice concurrently.
+  if (replayInFlight) return replayInFlight
+  let run: Promise<void>
+  run = runStartupTasks().finally(() => {
+    if (replayInFlight === run) replayInFlight = undefined
+  })
+  replayInFlight = run
+  return run
 }
 
 /** Drop in-memory cache; used by tests and on sign-out. */
@@ -206,4 +260,6 @@ export function resetStartupTasksForTests(): void {
   pendingWrite = Promise.resolve()
   listeners.clear()
   appliedSession.clear()
+  failureCounts.clear()
+  replayInFlight = undefined
 }
