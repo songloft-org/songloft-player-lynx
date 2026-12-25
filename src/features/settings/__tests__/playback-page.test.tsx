@@ -8,6 +8,8 @@ import { lyricsScreenAwake, PREF_LYRICS_KEEP_SCREEN_ON } from '../data/lyrics-sc
 import { getSongTitleScrolling, PREF_SONG_TITLE_SCROLLING, songTitleScrolling } from '../../../shared/ui/scrolling-text-preference.js'
 
 const {
+  writeCrossfadeSpy,
+  setCrossfadeCacheSpy,
   writeQualitySpy,
   setQualityCacheSpy,
   reloadQualitySpy,
@@ -26,6 +28,8 @@ const {
   setTwoLineSpy,
   webKeysAvailable,
 } = vi.hoisted(() => ({
+  writeCrossfadeSpy: vi.fn(async () => {}),
+  setCrossfadeCacheSpy: vi.fn(),
   writeQualitySpy: vi.fn(async () => {}),
   setQualityCacheSpy: vi.fn(),
   reloadQualitySpy: vi.fn(async () => {}),
@@ -60,6 +64,8 @@ vi.mock('@lynx-js/lynx-ui-switch', async () =>
 )
 
 vi.mock('../data/settings-prefs.js', () => ({
+  readCrossfade: vi.fn(async () => false),
+  writeCrossfade: writeCrossfadeSpy,
   readAudioQuality: vi.fn(async () => 'original'),
   writeAudioQuality: writeQualitySpy,
   readAutoResume: vi.fn(async () => false),
@@ -84,6 +90,7 @@ vi.mock('../data/settings-prefs.js', () => ({
 vi.mock('../../player/store/player-store.js', () => ({
   setAudioQualityCache: setQualityCacheSpy,
   setNormalizeEnabled: setNormalizeEnabledSpy,
+  setCrossfadeCache: setCrossfadeCacheSpy,
   usePlayerStore: { getState: () => ({ reloadForQualityChange: reloadQualitySpy }) },
 }))
 vi.mock('../api/index.js', () => ({
@@ -180,6 +187,20 @@ test('song title switch updates the shared live preference and persists the choi
   await tapSwitch(row)
   expect(getSongTitleScrolling()).toBe(true)
   expect(await storage.prefs.get(PREF_SONG_TITLE_SCROLLING)).toBe('true')
+})
+
+test('crossfade switch is off by default and persists the opt-in', async () => {
+  const { queryByTestId } = await renderPage()
+  const row = queryByTestId('settings-crossfade')!
+  expect(row).toBeInTheDocument()
+  expect(isOn(row)).toBe(false)
+  await tapSwitch(row)
+  expect(isOn(row)).toBe(true)
+  expect(writeCrossfadeSpy).toHaveBeenCalledWith(true)
+  expect(setCrossfadeCacheSpy).toHaveBeenCalledWith(true)
+  await tapSwitch(row)
+  expect(isOn(row)).toBe(false)
+  expect(writeCrossfadeSpy).toHaveBeenLastCalledWith(false)
 })
 
 test('picking a concrete quality persists it and overrides the player store', async () => {

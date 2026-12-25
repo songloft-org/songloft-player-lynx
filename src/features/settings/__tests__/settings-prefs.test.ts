@@ -18,6 +18,8 @@ import {
 import { coercePlayMode, serverDisplay } from '../domain/settings-model.js'
 import {
   applyServerSettings,
+  readCrossfade,
+  writeCrossfade,
   PREF_DEFAULT_PLAY_MODE,
   readDefaultPlayMode,
   writeDefaultPlayMode,
@@ -112,5 +114,17 @@ describe('applyServerSettings', () => {
     await applyServerSettings({ url: 'https://public:58091', insecureTls: false }, storage)
     expect(applyInsecureTls).toHaveBeenLastCalledWith(false)
     expect(applyInsecureTls).toHaveBeenCalledTimes(2)
+  })
+})
+
+
+describe('crossfade preference', () => {
+  test('defaults to off and round-trips the user choice', async () => {
+    const storage = createMemoryStorage()
+    expect(await readCrossfade(storage)).toBe(false)
+    await writeCrossfade(true, storage)
+    expect(await readCrossfade(storage)).toBe(true)
+    await writeCrossfade(false, storage)
+    expect(await readCrossfade(storage)).toBe(false)
   })
 })

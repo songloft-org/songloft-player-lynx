@@ -111,6 +111,12 @@ class SongloftAudioModule(context: Context) : LynxModule(context), AudioEventSin
         SongloftAudioEngine.runOnMain { SongloftAudioEngine.setVolume(volume.toFloat(), ctx) }
     }
 
+    /** Cross-fade multiplier for the player only — never the system stream. */
+    @LynxMethod
+    fun setFadeVolume(multiplier: Double) {
+        SongloftAudioEngine.setPlayerVolume(multiplier.toFloat())
+    }
+
     @LynxMethod
     fun getVolume() {
         val ctx = androidContext()

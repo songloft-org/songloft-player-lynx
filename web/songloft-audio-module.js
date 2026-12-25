@@ -22,6 +22,7 @@ var METHODS = [
   'seek',
   'slowProgressUpdates',
   'setVolume',
+  'setFadeVolume',
   'getVolume',
   'setSpeed',
   'setQueue',

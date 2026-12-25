@@ -255,6 +255,12 @@ object SongloftAudioEngine {
     private var eqRampRunning = false
     private var hostEqUpdatePending = false
 
+    // 淡入淡出与均衡器渐变都会写 p.volume，必须串行：epoch 让进行中的 EQ
+    // 渐变发现淡入淡出接管后跳过过期恢复；hold 窗口推迟新的 EQ 渐变。
+    private const val FADE_VOLUME_HOLD_MS = 250L
+    private var playerVolumeEpoch = 0
+    private var fadeActiveUntilMs = 0L
+
     private fun drainEqualizerChanges() {
         while (pendingEqChanges.isNotEmpty()) {
             runCatching { pendingEqChanges.removeFirst().invoke() }.onFailure { error ->
@@ -271,6 +277,15 @@ object SongloftAudioEngine {
     // Keep one restore volume for the entire fade. New updates can join at
     // zero gain or wait for the fade to finish before starting another one.
     private fun startEqualizerRamp() {
+        if (SystemClock.elapsedRealtime() < fadeActiveUntilMs) {
+            // 淡入淡出正在占用 p.volume：保持 EQ 锁，等淡出窗口结束再排队。
+            eqRampRunning = true
+            mainHandler.postDelayed({
+                eqRampRunning = false
+                startEqualizerRamp()
+            }, FADE_VOLUME_HOLD_MS)
+            return
+        }
         val p = player
         eqRampRunning = true
         if (p == null || !p.isPlaying) {
@@ -278,17 +293,19 @@ object SongloftAudioEngine {
             eqRampRunning = false
             return
         }
+        val epoch = playerVolumeEpoch
         val originalVolume = p.volume
         var step = 0
         val ramp: Runnable = object : Runnable {
             private fun finish() {
-                if (player === p) p.volume = originalVolume
+                // 淡入淡出中途接管时 epoch 变了：跳过这次过期恢复，保留渐变音量。
+                if (playerVolumeEpoch == epoch && player === p) p.volume = originalVolume
                 eqRampRunning = false
                 if (pendingEqChanges.isNotEmpty()) startEqualizerRamp()
             }
 
             override fun run() {
-                if (player !== p || !p.isPlaying) {
+                if (player !== p || !p.isPlaying || playerVolumeEpoch != epoch) {
                     finish()
                     return
                 }
@@ -1047,6 +1064,18 @@ object SongloftAudioEngine {
     fun seek(positionMs: Long) {
         player?.seekTo(if (positionMs < 0) 0 else positionMs)
         emitProgress()
+    }
+
+    /**
+     * 切歌淡入淡出：只作用于 ExoPlayer 实例音量倍率，绝不动 AudioManager
+     * （系统媒体音量是另一回事）。facade 在新曲就绪后会把倍率恢复到 1。
+     */
+    fun setPlayerVolume(volume: Float) {
+        runOnMain {
+            playerVolumeEpoch++
+            fadeActiveUntilMs = SystemClock.elapsedRealtime() + FADE_VOLUME_HOLD_MS
+            player?.volume = volume.coerceIn(0f, 1f)
+        }
     }
 
     fun setVolume(volume: Float, context: Context) {

@@ -41,6 +41,8 @@ export class SongloftAudioEngine {
   private sourceReadyPending: boolean = false
   private initialSeekPending: boolean = false
   private volume: number = 1
+  /** 切歌淡入淡出倍率，与用户音量分离；facade 在新曲就绪后恢复到 1。 */
+  private fadeMultiplier: number = 1
   private speed: number = 1
   onSourceReady: (sourceId: string, positionMs: number) => void = () => {}
 
@@ -115,7 +117,7 @@ export class SongloftAudioEngine {
           this.onStateChange('ready')
           if (this.sourceReadyPending && !this.initialSeekPending) {
             if (this.sourceId.length > 0) {
-              this.avPlayer?.setVolume(this.volume)
+              this.avPlayer?.setVolume(this.volume * this.fadeMultiplier)
               this.setSpeed(this.speed)
             }
             this.prepareSourcePosition()
@@ -319,10 +321,16 @@ export class SongloftAudioEngine {
     if (this.isCurrentSource()) this.avPlayer?.seek(positionMs)
   }
 
+  /** 淡入淡出专用倍率（0-1），只作用于播放器，不写用户音量。 */
+  setFadeVolume(multiplier: number): void {
+    this.fadeMultiplier = Math.min(1, Math.max(0, multiplier))
+    this.avPlayer?.setVolume(this.volume * this.fadeMultiplier)
+  }
+
   setVolume(volume: number): void {
     this.volume = volume
     // volume: 0-1 float (converted from 0-100 by store layer)
-    this.avPlayer?.setVolume(volume)
+    this.avPlayer?.setVolume(this.volume * this.fadeMultiplier)
   }
 
   getVolume(): number { return this.volume }

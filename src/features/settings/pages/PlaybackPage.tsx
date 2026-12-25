@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 
 import { getFloatingLyricModule } from '../../../native/floating-lyric.js'
 import { getPlatformCapabilities } from '../../../native/platform-capabilities.js'
-import { setAudioQualityCache, setNormalizeEnabled, usePlayerStore } from '../../player/store/player-store.js'
+import { setAudioQualityCache, setCrossfadeCache, setNormalizeEnabled, usePlayerStore } from '../../player/store/player-store.js'
 import { remotePlayer, setRemotePlayerEnabled } from '../../player/data/remote-player.js'
 import { useLyricStore } from '../../player/store/lyric-store.js'
 import { resetShortcutBindings, webShortcuts } from '../../player/data/web-shortcuts.js'
@@ -20,6 +20,7 @@ import {
   readAudioQuality,
   readAutoEnterLyrics,
   readAutoResume,
+  readCrossfade,
   readFloatingLyricEnabled,
   readFloatingLyricFontSize,
   readFloatingLyricLocked,
@@ -30,6 +31,7 @@ import {
   writeAudioQuality,
   writeAutoEnterLyrics,
   writeAutoResume,
+  writeCrossfade,
   writeFloatingLyricFontSize,
   writeFloatingLyricLocked,
   writeFloatingLyricOpacity,
@@ -87,6 +89,13 @@ export function PlaybackPage() {
   const [audioQuality, setAudioQuality] = useState<AudioQuality>('original')
   const [autoResume, setAutoResume] = useState(false)
   const [normalize, setNormalize] = useState(false)
+  const [crossfade, setCrossfade] = useState(false)
+  useEffect(() => {
+    void readCrossfade().then((v) => {
+      setCrossfade(v)
+      setCrossfadeCache(v)
+    }).catch(() => {})
+  }, [])
   const { enabled: remoteEnabled, status: remoteStatus } = useSyncExternalStore(remotePlayer.subscribe, remotePlayer.getState)
   useEffect(() => {
     let alive = true
@@ -187,6 +196,18 @@ export function PlaybackPage() {
           checked={songTitleScrolling}
           onChange={(next) => { void changeSongTitleScrolling(next) }}
           testId='settings-song-title-scrolling'
+        />
+        <SwitchRow
+          icon='music'
+          title={t('settings.crossfade')}
+          subtitle={t('settings.crossfadeSubtitle')}
+          checked={crossfade}
+          onChange={(next) => {
+            setCrossfade(next)
+            setCrossfadeCache(next)
+            void writeCrossfade(next)
+          }}
+          testId='settings-crossfade'
         />
         <SwitchRow
           icon='music'

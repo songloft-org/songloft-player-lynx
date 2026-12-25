@@ -54,6 +54,8 @@ vi.mock('../../../shared/responsive/useBreakpoint.js', async () => {
   return { ...actual, useBreakpoint: breakpointHook }
 })
 vi.mock('../../settings/data/settings-prefs.js', () => ({
+  readCrossfade: vi.fn(async () => true),
+  writeCrossfade: vi.fn(async () => {}),
   writeDefaultPlayMode: vi.fn(),
   readAudioQuality: vi.fn(async () => 'original'),
   readNormalize: vi.fn(async () => false),

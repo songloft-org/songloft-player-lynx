@@ -51,6 +51,10 @@
 
   var state = STATE_IDLE
   var volume = 1
+  // Temporary cross-fade multiplier (0..1), applied on top of `volume` and
+  // driven back to 1 by the facade. Never written by `setVolume`, so the
+  // user's own level survives every track switch.
+  var fadeMultiplier = 1
   var speed = 1
   // The URL the audio engine currently holds. `audio.currentSrc` stays '' while
   // hls.js drives the element through MSE, so the video surface cannot read its
@@ -61,6 +65,15 @@
   var pendingSourceLoad = null
   var progressIntervalMs = PROGRESS_INTERVAL_MS
   var lastProgressAt = -Infinity
+
+  function effectiveVolume() {
+    return Math.min(1, Math.max(0, volume * fadeMultiplier))
+  }
+
+  function applyVolume() {
+    audio.volume = effectiveVolume()
+    video.volume = effectiveVolume()
+  }
 
   // ── HLS ──
 
@@ -792,7 +805,7 @@
     if (pendingSourceLoad) {
       audio.currentTime = Math.max(0, Math.min(pendingSourceLoad.positionMs / 1000, audio.duration || Infinity))
       audio.playbackRate = speed
-      audio.volume = volume
+      audio.volume = effectiveVolume()
       if (audio.currentTime === 0) finishSourceLoad()
       return
     }
@@ -962,7 +975,7 @@
       audio = new Audio()
       audio.preload = 'auto'
       audio.crossOrigin = 'anonymous'
-      audio.volume = volume
+      audio.volume = effectiveVolume()
       audio.playbackRate = speed
       bindAudioEvents(audio)
       outgoing.pause()
@@ -1051,14 +1064,19 @@
     },
 
     getVolume: function () {
+      // Report the persisted user level, never the transient fade multiplier —
+      // otherwise a cross-fade would make the slider jump while it runs.
       sendEvent('SongloftAudio.volumeChanged', {
-        volume: Math.round((videoPrimary ? video.volume : audio.volume) * 100),
+        volume: Math.round(volume * 100),
       })
     },
     setVolume: function (v) {
       volume = Math.min(1, Math.max(0, v))
-      video.volume = volume
-      audio.volume = volume
+      applyVolume()
+    },
+    setFadeVolume: function (v) {
+      fadeMultiplier = Math.min(1, Math.max(0, v))
+      applyVolume()
     },
 
     setSpeed: function (rate) {

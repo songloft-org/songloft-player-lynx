@@ -106,6 +106,10 @@ final class SongloftAudioEngine {
   /// volume, which the in-app slider does not control (and reporting it made
   /// the slider jump back on every lock-screen/hardware-key change).
   private var volume: Float = 1.0
+  /// Temporary cross-fade multiplier layered on top of `volume`. It is not the
+  /// user's level: `setPlayerVolume` never writes `volume`, and the facade
+  /// always drives this back to 1 once the incoming source is ready.
+  private var fadeMultiplier: Float = 1.0
   private var isFavorite = false
   private var remoteCommandsInstalled = false
   private var currentLyricLine: String?
@@ -307,7 +311,14 @@ final class SongloftAudioEngine {
 
   func setVolume(_ volume: Float) {
     self.volume = min(max(volume, 0), 1)
-    player?.volume = self.volume
+    player?.volume = self.volume * fadeMultiplier
+  }
+
+  /// Cross-fade knob: a temporary multiplier on `AVPlayer.volume` only. The
+  /// user-facing volume (`self.volume`) is deliberately left untouched.
+  func setPlayerVolume(_ multiplier: Float) {
+    fadeMultiplier = min(max(multiplier, 0), 1)
+    player?.volume = volume * fadeMultiplier
   }
 
   func setSpeed(_ rate: Float) {
@@ -474,7 +485,9 @@ final class SongloftAudioEngine {
     installLifecycleObservers()
     let created = AVPlayer()
     created.automaticallyWaitsToMinimizeStalling = true
-    created.volume = volume
+    // `AVPlayer.volume` is per-instance: a player replaced by `load()` would
+    // otherwise drop an in-progress fade multiplier and blurt at full level.
+    created.volume = volume * fadeMultiplier
     timeControlObservation = created.observe(\.timeControlStatus, options: [.new]) {
       [weak self] player, _ in
       self?.runOnMain { self?.onTimeControlStatus(of: player) }

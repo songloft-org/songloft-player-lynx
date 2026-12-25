@@ -40,6 +40,7 @@ final class SongloftAudioModule: NSObject, LynxContextModule {
       "stop": NSStringFromSelector(#selector(SongloftAudioModule.stop)),
       "seek": NSStringFromSelector(#selector(SongloftAudioModule.seek(_:))),
       "setVolume": NSStringFromSelector(#selector(SongloftAudioModule.setVolume(_:))),
+      "setFadeVolume": NSStringFromSelector(#selector(SongloftAudioModule.setFadeVolume(_:))),
       "setSpeed": NSStringFromSelector(#selector(SongloftAudioModule.setSpeed(_:))),
       "setQueue": NSStringFromSelector(#selector(SongloftAudioModule.setQueue(_:startIndex:))),
       "next": NSStringFromSelector(#selector(SongloftAudioModule.next)),
@@ -162,6 +163,11 @@ final class SongloftAudioModule: NSObject, LynxContextModule {
   @objc func setVolume(_ volume: Double) {
     let engine = SongloftAudioEngine.shared
     engine.runOnMain { engine.setVolume(Float(volume)) }
+  }
+
+  @objc func setFadeVolume(_ multiplier: Double) {
+    let engine = SongloftAudioEngine.shared
+    engine.runOnMain { engine.setPlayerVolume(Float(multiplier)) }
   }
 
   @objc func setSpeed(_ rate: Double) {

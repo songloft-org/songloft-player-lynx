@@ -180,6 +180,11 @@ export class SongloftAudioModule extends LynxModule {
     this.engine?.setVolume(volume)
   }
 
+  /** 切歌淡入淡出：只改播放器倍率，不改用户音量。 */
+  public setFadeVolume(multiplier: number): void {
+    this.engine?.setFadeVolume(multiplier)
+  }
+
   public setSpeed(rate: number): void {
     this.currentSpeed = rate
     this.engine?.setSpeed(rate)
