@@ -752,6 +752,11 @@ test('a persistent effect is registered for startup only after a successful appl
       ...ctx, pluginEntryPath: 'persistent-fx', isPluginActive: () => true,
     })
   try {
+    // Hosts that carry the effect adapter advertise the startup capability so
+    // plugins can show the opt-in switch only where it actually works.
+    expect(await handlePluginHostCall({ ns: 'host', method: 'getInfo' }, {
+      ...ctx, pluginEntryPath: 'persistent-fx', isPluginActive: () => true,
+    })).toMatchObject({ data: { capabilities: expect.arrayContaining(['player.audioEffectsStartup']) } })
     await ownedCall('setQueue', { ids: [1, 2] })
     const { data } = await ownedCall('getAudioEffects')
     const { playbackId } = data as { playbackId: string }

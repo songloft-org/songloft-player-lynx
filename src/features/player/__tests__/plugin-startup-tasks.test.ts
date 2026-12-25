@@ -177,3 +177,64 @@ test('repeat replay does not duplicate native writes while a session is live', a
   // The second and third calls see a live session owned by audio-fx and skip.
   expect(h.writes.length).toBe(first)
 })
+
+test('unregister during the capability query cancels the pending native write', async () => {
+  // Hold the capability callback so the replay sits inside its await, then
+  // drop the task exactly there — as a switch-off / disable / uninstall would.
+  let heldCapabilities: ((mask: number) => void) | undefined
+  const heldAudio = {
+    getPluginAudioEffects: (reply: (mask: number) => void) => { heldCapabilities = reply },
+    setPluginAudioEffects: (profile: string, reply: (ok: boolean) => void) => {
+      h.writes.push(profile)
+      reply(true)
+    },
+  }
+  vi.stubGlobal('NativeModules', { SongloftAudio: heldAudio })
+  registerStartupTask({
+    owner: 'audio-fx', kind: 'audioEffects', effects: { reverb: { preset: 'hall' } }, updatedAt: 1000,
+  })
+  h.isPlaying = true
+  h.hasSong = true
+
+  const replay = applyStartupTasks()
+  // Let the await reach the held capability query (hydrate -> borrow -> query).
+  for (let i = 0; i < 20 && !heldCapabilities; i++) await flushWrites()
+  expect(heldCapabilities).toBeTypeOf('function')
+  unregisterStartupTask('audio-fx')
+  // Release the capability query; replay resumes with the task now gone.
+  heldCapabilities!(7)
+  await replay
+  expect(h.writes).toHaveLength(0)
+})
+
+test('unregister while the effect write is pending prevents the native write', async () => {
+  // Let the first capability query through, then hold the second one — the
+  // check inside setPluginAudioEffects right before the native write. Turning
+  // the task off (or disabling/uninstalling its plugin) at that point must
+  // win over the queued replay write.
+  const pending: Array<(mask: number) => void> = []
+  const heldAudio = {
+    getPluginAudioEffects: (reply: (mask: number) => void) => { pending.push(reply) },
+    setPluginAudioEffects: (profile: string, reply: (ok: boolean) => void) => {
+      h.writes.push(profile)
+      reply(true)
+    },
+  }
+  vi.stubGlobal('NativeModules', { SongloftAudio: heldAudio })
+  registerStartupTask({
+    owner: 'audio-fx', kind: 'audioEffects', effects: { reverb: { preset: 'hall' } }, updatedAt: 1000,
+  })
+  h.isPlaying = true
+  h.hasSong = true
+
+  const replay = applyStartupTasks()
+  for (let i = 0; i < 20 && pending.length < 1; i++) await flushWrites()
+  expect(pending).toHaveLength(1)
+  pending[0](7)
+  for (let i = 0; i < 20 && pending.length < 2; i++) await flushWrites()
+  expect(pending).toHaveLength(2)
+  unregisterStartupTask('audio-fx')
+  pending[1](7)
+  await replay
+  expect(h.writes).toHaveLength(0)
+})

@@ -164,16 +164,34 @@ export async function applyStartupTasks(): Promise<void> {
   if (tasks.length === 0) return
 
   for (const task of tasks) {
-    const canWrite = localOutput
+    // getPluginAudioEffects is async (it reads native capabilities). A task can
+    // be unregistered — switch off, plugin disabled/uninstalled — while we
+    // await it. Capture its version and re-check before borrowing a session or
+    // writing, so a cancelled task never reaches the native layer.
+    // Identity, not updatedAt: a replacement created in the same millisecond
+    // is still a different task and must not be applied with the old effects.
+    const stillValid = () => (cache ?? []).some(
+      item => item === task && item.owner === task.owner && item.kind === task.kind,
+    )
+    if (!stillValid()) continue
+    const canWrite = () => stillValid() && localOutput()
     borrowHostPlayback(task.owner, true, canWrite)
     const { playbackId } = await getPluginAudioEffects(task.owner, true)
     if (playbackId == null) continue
+    // Re-check after the await: the task may have been replaced (new preset)
+    // or removed while the capability query was in flight.
+    if (!stillValid()) continue
     // One native write per session. Repeated 'playing' events (resume, seek,
     // retry) must not re-apply the same preset over and over.
     if (appliedSession.get(task.owner) === playbackId) continue
     try {
+      // canWrite is also checked inside setPluginAudioEffects right before the
+      // native write, covering an unregister that lands while that call waits
+      // on queued writes or its own capability query.
       await setPluginAudioEffects(task.owner, playbackId, task.effects, canWrite)
-      appliedSession.set(task.owner, playbackId)
+      // setPluginAudioEffects awaits too; only mark applied if the task is
+      // still current, otherwise a just-cancelled task could linger in the map.
+      if (stillValid()) appliedSession.set(task.owner, playbackId)
     } catch {
       // A task is best-effort. One bad preset must not block other tasks or
       // playback; the plugin page still surfaces errors when the user is there.

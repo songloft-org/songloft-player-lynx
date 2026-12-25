@@ -398,7 +398,7 @@ export async function handlePluginHostCall(
             platform: ctx.platform,
             capabilities: [
               'player',
-              ...(hasPluginAudioEffects() ? ['player.audioEffects'] : []),
+              ...(hasPluginAudioEffects() ? ['player.audioEffects', 'player.audioEffectsStartup'] : []),
               ...(hasPluginNotificationLyric() ? ['player.notificationLyric'] : []),
               ...(ctx.confirmedPluginOpenUrl ? ['plugin.openUrl'] : []),
               ...(ctx.preparePluginVideo ? ['player.openVideo'] : []),
