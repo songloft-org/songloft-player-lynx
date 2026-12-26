@@ -2,6 +2,25 @@
 
 此文件记录 Songloft Player（Lynx）的版本变更，仅提供中文版本。版本 tag 的 Release 发布成功后，由 CI 根据 Conventional Commits 分类追加记录并提交到 `main`；滚动 dev 记录见 [GitHub Releases](https://github.com/songloft-org/songloft-player-lynx/releases/tag/dev)。
 
+## [v2.13.17] - 2026-12-26
+### :sparkles: 新增功能
+- [`6e00f78`](https://github.com/songloft-org/songloft-player-lynx/commit/6e00f78ed7f6589ee36621ed1d2c4693a1e610d6) - **jsplugin**: 插件开机任务框架，音效可开机自生效 *(提交者 [@514475844](https://github.com/514475844))*
+- [`0518618`](https://github.com/songloft-org/songloft-player-lynx/commit/05186180fc392ae2f9935129124f1bbef295f4fa) - **jsplugin**: 接入后台插件安装与进度查询 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`e1332cc`](https://github.com/songloft-org/songloft-player-lynx/commit/e1332ccb43a6a921e3fe647357c91458a067d05b) - **jsplugin**: 支持 HTML 和原生 Lynx 插件确认粘贴 (songloft-org/songloft[#647](https://github.com/songloft-org/songloft-player-lynx/pull/647)) *(提交者 [@hanxi](https://github.com/hanxi))*
+
+### :bug: 问题修复
+- [`c83c7b0`](https://github.com/songloft-org/songloft-player-lynx/commit/c83c7b035efa63cec38034edfb090e7d9bd7ed8f) - **desktop**: Windows 使用系统 tar 解压 FFmpeg 并区分归档错误 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`41492bc`](https://github.com/songloft-org/songloft-player-lynx/commit/41492bce01106b8fafeb673961f25c9216fe475c) - **player**: 修复桌面端音量拖动与滚轮调节 *(提交者 [@hanxi](https://github.com/hanxi))*
+- [`56e4dc8`](https://github.com/songloft-org/songloft-player-lynx/commit/56e4dc8fc6b0f519aed0c4db4f21963a37c6f631) - **jsplugin**: 音效开机任务写入前复核与能力声明 *(提交者 [@514475844](https://github.com/514475844))*
+- [`4b518b9`](https://github.com/songloft-org/songloft-player-lynx/commit/4b518b9312fc7ae86f25455a226a4f8e647ebd6a) - **jsplugin**: 音效开机任务并发/作用域/竞态与坏任务清理 *(提交者 [@514475844](https://github.com/514475844))*
+
+### :memo: 文档更新
+- [`55ecc7a`](https://github.com/songloft-org/songloft-player-lynx/commit/55ecc7a32cd8b7e6ff2117ed0a3900cbe00467ba) - **changelog**: 更新 v2.13.16 变更记录 *(提交者 [@github-actions[bot]](https://github.com/apps/github-actions))*
+
+### :wrench: 维护工作
+- [`8edb5d9`](https://github.com/songloft-org/songloft-player-lynx/commit/8edb5d913d399751f9a8ffe43b35ba1f4a20548b) - **release**: 发布 2.13.17 *(提交者 [@hanxi](https://github.com/hanxi))*
+
+
 ## [v2.13.16] - 2026-12-20
 ### :sparkles: 新增功能
 - [`9ef8fe7`](https://github.com/songloft-org/songloft-player-lynx/commit/9ef8fe726bb2009b594264c8ce7d1e7d1ce5c152) - **ui**: 改进 Lynx 界面与播放体验 *(提交者 [@hanxi](https://github.com/hanxi))*
@@ -997,3 +1016,4 @@
 [v2.13.14]: https://github.com/songloft-org/songloft-player-lynx/compare/v2.13.13...v2.13.14
 [v2.13.15]: https://github.com/songloft-org/songloft-player-lynx/compare/v2.13.14...v2.13.15
 [v2.13.16]: https://github.com/songloft-org/songloft-player-lynx/compare/v2.13.15...v2.13.16
+[v2.13.17]: https://github.com/songloft-org/songloft-player-lynx/compare/v2.13.16...v2.13.17
