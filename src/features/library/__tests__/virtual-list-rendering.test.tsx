@@ -34,3 +34,15 @@ test('scroll callback changes reuse loaded rows; new pages and row callbacks inv
   view.rerender(<VirtualList {...props} renderItem={nextRender} />)
   expect(nextRender).toHaveBeenCalledTimes(80)
 })
+
+vi.mock('../../../native/platform-target.js', () => ({
+  getPlatformTarget: () => platform.web ? 'web' : 'ios',
+}))
+
+test('iOS song lists explicitly enable vertical scrolling with native indicator defaults', () => {
+  const view = render(<VirtualList items={[1, 2]} itemKey={String} renderItem={String} scrollIndicator />)
+  const list = view.container.querySelector('list')!
+  expect(list.getAttribute('scroll-orientation')).toBe('vertical')
+  expect(list.getAttribute('enable-scroll')).toBe('true')
+  expect(list.hasAttribute('scroll-bar-enable')).toBe(false)
+})

@@ -473,3 +473,14 @@ test('every playlist card exposes a row-menu trigger', async () => {
   expect(queryByTestId('playlist-card-more-1')).toBeInTheDocument()
   expect(queryByTestId('playlist-card-more-2')).toBeInTheDocument()
 })
+
+vi.mock('../../../native/platform-target.js', () => ({ getPlatformTarget: () => 'ios' }))
+
+test('iOS playlist cards use an explicitly enabled vertical scroller', async () => {
+  listHook.mockReturnValue(listResult([{ playlists: [makePlaylist(1)], total: 1 }]))
+  await renderView()
+  const scroll = elementTree.root!.querySelector('.playlists__scroll')!
+  expect(scroll.getAttribute('scroll-orientation')).toBe('vertical')
+  expect(scroll.getAttribute('enable-scroll')).toBe('true')
+  expect(scroll.hasAttribute('scroll-bar-enable')).toBe(false)
+})

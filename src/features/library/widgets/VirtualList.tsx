@@ -1,3 +1,4 @@
+import { verticalScrollProps } from '../../../shared/ui/vertical-scroll.js'
 import { memo, useMemo, useRef, type ReactNode } from '@lynx-js/react'
 import type { NodesRef, ScrollEvent } from '@lynx-js/types'
 import { getPlatformTarget } from '../../../native/platform-target.js'
@@ -112,8 +113,7 @@ function VirtualListImpl<T>({
       id={id}
       data-testid={testId}
       className={className}
-      scroll-y
-      scroll-bar-enable={scrollIndicator && !drawIndicator ? true : undefined}
+      {...verticalScrollProps(scrollIndicator && !drawIndicator)}
       lower-threshold={lowerThreshold}
       scroll-event-throttle={handleScroll && !web ? 16 : undefined}
       lower-threshold-item-count={

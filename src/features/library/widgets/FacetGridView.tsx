@@ -1,3 +1,4 @@
+import { verticalScrollProps } from '../../../shared/ui/vertical-scroll.js'
 import { useState } from '@lynx-js/react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
@@ -100,8 +101,7 @@ export function FacetGridView({ field, viewMode = 'grid' }: FacetGridViewProps) 
             : (
               <scroll-view
                 className='library__grid-scroll'
-                scroll-y
-                scroll-bar-enable={true}
+                {...verticalScrollProps()}
                 lower-threshold={200}
                 initial-scroll-offset={initialOffset}
                 bindscroll={(event) => { onScrollEdge(event); onScrollMemory(event) }}

@@ -1,3 +1,4 @@
+import { verticalScrollProps } from '../../../shared/ui/vertical-scroll.js'
 import { useState } from '@lynx-js/react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
@@ -94,7 +95,7 @@ export function FolderGridView({ viewMode = 'grid' }: FolderGridViewProps) {
               />
             )
             : (
-              <scroll-view className='library__grid-scroll' scroll-y scroll-bar-enable={true}>
+              <scroll-view className='library__grid-scroll' {...verticalScrollProps()}>
                 {folders.length > 0
                   ? (
                     <view className={viewMode === 'list' ? 'library__facet-list' : 'library__grid'}>
