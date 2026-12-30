@@ -460,6 +460,7 @@ test.each(['/', '/songloft/', '/nested/音乐/index.html?preview=1#player'])(
         expect(JSON.parse(app.getAttribute('global-props')!)).toEqual({
           ...(embedded ? {} : { deployMode: 'standalone' }), webBaseUrl: base.href,
           systemTheme: 'light', systemLocale: 'en-US', systemReduceMotion: false,
+          pluginMediaSupported: false,
           systemReduceTransparency: false, systemIncreaseContrast: false, backdropBlurSupported: true,
           webTabGlassSupported: false,
           webGlassSceneSupported: false,
