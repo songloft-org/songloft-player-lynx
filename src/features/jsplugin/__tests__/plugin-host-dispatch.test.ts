@@ -928,3 +928,18 @@ test('a slow persistent apply settling after a newer cancel does not resurrect t
     vi.unstubAllGlobals()
   }
 })
+
+test('plugin media is negotiated per frame and only active frames can publish', async () => {
+  const pluginMedia = vi.fn(async () => {})
+  const frame = { ...ctx, pluginMedia, isPluginActive: () => true }
+  const info = await handlePluginHostCall({ ns: 'host', method: 'getInfo' }, frame)
+  expect(info.data).toMatchObject({ capabilities: expect.arrayContaining(['plugin.nowPlaying']) })
+  const request = { ns: 'plugin', method: 'setNowPlaying', params: { title: 'Demo', playing: true } }
+  expect((await handlePluginHostCall(request, ctx)).ok).toBe(false)
+  expect((await handlePluginHostCall(request, { ...frame, isPluginActive: () => false })).ok).toBe(false)
+  expect(pluginMedia).not.toHaveBeenCalled()
+  expect((await handlePluginHostCall(request, frame)).ok).toBe(true)
+  expect(pluginMedia).toHaveBeenCalledWith(request.params)
+  await handlePluginHostCall({ ns: 'plugin', method: 'clearNowPlaying' }, frame)
+  expect(pluginMedia).toHaveBeenLastCalledWith(null)
+})

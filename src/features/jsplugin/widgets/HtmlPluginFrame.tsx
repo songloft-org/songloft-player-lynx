@@ -1,4 +1,5 @@
-import { useContext, useEffect, useRef, useState } from '@lynx-js/react'
+import { createPluginMedia } from '../domain/plugin-media.js'
+import { useContext, useEffect, useMemo, useRef, useState } from '@lynx-js/react'
 import type { NodesRef } from '@lynx-js/types'
 import { useTranslation } from 'react-i18next'
 import { continueHostBack } from '../../../core/navigation/back-controller.js'
@@ -70,11 +71,18 @@ export function HtmlPluginFrame({ entryPath, isTabEntry, active = true }: {
     return () => { clipboardViewGeneration.current++ }
   }, [active, src])
   const notificationLyricPage = useRef(Symbol()).current
+  const media = useMemo(() => isWeb ? undefined : createPluginMedia(action => {
+    webviewRef.current?.invoke({
+      method: 'eval',
+      params: { func: `window.dispatchEvent(new MessageEvent('message',{data:${JSON.stringify({ type: 'songloft-media-action', action })}}))` },
+    }).exec()
+  }), [src, isWeb])
   const nativeReplies = useRef(createPluginReplyGate()).current
   useEffect(() => {
     nativePageGeneration.current++
     return () => {
       nativePageGeneration.current++
+      media?.release()
       nativeReplies.clear()
     }
   }, [src, nativeReplies])
@@ -338,6 +346,7 @@ export function HtmlPluginFrame({ entryPath, isTabEntry, active = true }: {
         ? requestedToken : null
       const clipboardGeneration = clipboardViewGeneration.current
       const callerContext = Object.create(hostContext) as PluginHostContext
+      callerContext.pluginMedia = media?.update
       callerContext.pluginEntryPath = entryPath
       callerContext.notificationLyricPage = notificationLyricPage
       callerContext.isPluginActive = () =>
@@ -464,6 +473,8 @@ function WebPluginFrame({ src, frameKey, onBackMessage, onConnectBack, onOpenFai
     let loaded = false
     const replies = createPluginReplyGate()
     const callerContext = Object.create(hostContext) as PluginHostContext
+    const media = createPluginMedia(action => send({ type: 'songloft-media-action', action }))
+    callerContext.pluginMedia = media?.update
     callerContext.pluginEntryPath = frameKey
     callerContext.isPluginActive = () => !closed
     let unsubTheme: (() => void) | undefined
@@ -539,6 +550,7 @@ function WebPluginFrame({ src, frameKey, onBackMessage, onConnectBack, onOpenFai
 
     return () => {
       closed = true
+      media?.release()
       replies.clear()
       unsubTheme?.()
       unsubPlayer?.()

@@ -1,3 +1,4 @@
+import { createPluginMedia } from '../domain/plugin-media.js'
 import { createPluginBackBridge } from '../domain/plugin-back-bridge.js'
 import { useBackHandler } from '../../../shared/nav/use-back-handler.js'
 import { continueHostBack } from '../../../core/navigation/back-controller.js'
@@ -167,9 +168,11 @@ export function LynxPluginFrame({ entryPath, isTabEntry, active, webBundleRevisi
     if (isWeb) return
     let connected = true
     const isPluginActive = () => connected && activeRef.current
+    const media = createPluginMedia(action => nativeHost.current?.push('mediaAction', JSON.stringify(action)))
     const host = connectNativePluginHost(frameId, (request) =>
       handlePluginHostCall(request, {
         ...frameContext,
+        pluginMedia: media?.update,
         pluginEntryPath: entryPath,
         notificationLyricPage,
         isPluginActive,
@@ -200,6 +203,7 @@ export function LynxPluginFrame({ entryPath, isTabEntry, active, webBundleRevisi
       connected = false
       unsubscribe()
       host.dispose()
+      media?.release()
       if (nativeHost.current === host) nativeHost.current = null
     }
   }, [frameId, isWeb, notificationLyricPage])
@@ -282,7 +286,12 @@ export function LynxPluginFrame({ entryPath, isTabEntry, active, webBundleRevisi
     )
     let active = true
     const replies = createPluginReplyGate()
+    const media = createPluginMedia(action => mod.sendEvent(
+      'SongloftPluginBridge.push',
+      JSON.stringify({ event: 'mediaAction', data: JSON.stringify(action) }),
+    ))
     const callerContext = {
+      pluginMedia: media?.update,
       ...frameContext,
       pluginEntryPath: entryPath,
       isPluginActive: () => active && activeRef.current,
@@ -327,6 +336,7 @@ export function LynxPluginFrame({ entryPath, isTabEntry, active, webBundleRevisi
 
     return () => {
       active = false
+      media?.release()
       replies.clear()
       setLynxFrameBridgeHandlers(null)
       /*

@@ -29,6 +29,7 @@ export class DesktopPlayer extends EventEmitter {
   #observedStereo = false
   #pendingFilterWrite = Promise.resolve()
   #metadata = {}
+  #plugin = null
   constructor({ native, network, media = null }) {
     super()
     Object.assign(this, { native, network, media })
@@ -51,6 +52,12 @@ export class DesktopPlayer extends EventEmitter {
   }
   #tick() {
     try {
+      if (this.#plugin?.playing) {
+        const elapsed = Date.now() - this.#plugin.updated
+        this.media?.update({ ...this.#plugin, positionMs: Math.min(
+          this.#plugin.durationMs || Infinity, this.#plugin.positionMs + elapsed,
+        ) })
+      }
       const status = this.status()
       if (!this.#sourceId || status.generation !== this.#generation) return
       if (status.error) throw new Error(status.error)
@@ -75,7 +82,7 @@ export class DesktopPlayer extends EventEmitter {
           status.completed ? 'completed' : status.paused ? 'paused' : 'playing',
         )
         this.#emit('progress', status)
-        this.media?.update({ ...this.#metadata, ...status, state: this.#state })
+        if (!this.#plugin) this.media?.update({ ...this.#metadata, ...status, state: this.#state })
       }
     } catch (error) {
       if (this.#state !== 'error') {
@@ -181,6 +188,19 @@ export class DesktopPlayer extends EventEmitter {
       case 'equalizerEnabled':
       case 'equalizerBand':
         return this.#writeFilters(method, value, options)
+      case 'pluginMedia': {
+        if (!value) {
+          this.#plugin = null
+          this.media?.clear()
+          return
+        }
+        const data = JSON.parse(value)
+        this.#plugin = { ...data, state: data.playing ? 'playing' : 'paused',
+          positionMs: data.position * 1000, durationMs: data.duration * 1000,
+          speed: 1, updated: Date.now(), artworkUrl: data.coverUrl }
+        this.media?.update(this.#plugin)
+        return
+      }
       case 'metadata':
         this.#metadata = { speed: this.#metadata.speed ?? 1, ...options }
         break
@@ -285,7 +305,16 @@ export class DesktopPlayer extends EventEmitter {
     this.native.player('setAudioFilters', this.#equalizerFilters())
     throw new Error('The player did not confirm audio filters')
   }
+  pluginAction(action, positionMs) {
+    if (!this.#plugin) return false
+    if (action !== 'toggleFavorite') this.#emit('mediaAction', {
+      session: this.#plugin.session, action: action === 'stop' ? 'pause' : action,
+      ...(action === 'seek' ? { position: positionMs / 1000 } : {}),
+    })
+    return true
+  }
   remote(command) {
+    if (this.pluginAction(command)) return
     if (
       !['play', 'pause', 'stop', 'next', 'previous', 'toggleFavorite'].includes(
         command,

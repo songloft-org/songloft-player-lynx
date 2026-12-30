@@ -5,6 +5,23 @@ import { AVSessionController, SessionMetadata } from './AVSessionController'
 import { BackgroundTaskManager } from './BackgroundTaskManager'
 import { ClientFileLog } from '../platform/ClientFileLog'
 
+interface PluginMedia {
+  session: number
+  title: string
+  artist?: string
+  album?: string
+  duration: number
+  position: number
+  playing: boolean
+  coverUrl: string
+}
+
+interface PluginAction {
+  session: number
+  action: string
+  position?: number
+}
+
 interface AudioStateEvent {
   state: string
   sourceId: string
@@ -52,6 +69,7 @@ export class SongloftAudioModule extends LynxModule {
   private currentSpeed: number = 1.0
   private initialization: Promise<void>
   private metadataByUrl: Map<string, SessionMetadata> = new Map()
+  private pluginMedia: PluginMedia | null = null
   private currentUrl: string = ''
   private expectedSourceId: string = ''
   private loadGeneration: number = 0
@@ -94,7 +112,7 @@ export class SongloftAudioModule extends LynxModule {
       const event: AudioProgressEvent = { positionMs: positionMs, bufferedMs: positionMs, durationMs: durationMs, sourceId: this.engine?.getSourceId() ?? '' }
       this.context.sendGlobalEvent('SongloftAudio.progress', [event])
       if (event.sourceId === this.expectedSourceId) {
-        this.sessionController.updateDuration(durationMs)
+        if (this.pluginMedia === null) this.sessionController.updateDuration(durationMs)
         if (Date.now() - this.lastSessionProgress >= 2000) {
           this.lastSessionProgress = Date.now()
           this.updateSessionState(this.currentState)
@@ -118,6 +136,13 @@ export class SongloftAudioModule extends LynxModule {
 
     this.sessionController.onCommand = (command: string, value?: number) => {
       if (this.disposed) return
+      if (this.pluginMedia !== null) {
+        if (command === 'setSpeed' || command === 'toggleFavorite') return
+        const action: PluginAction = { session: this.pluginMedia.session, action: command === 'stop' ? 'pause' : command }
+        if (value !== undefined) action.position = value / 1000
+        this.context.sendGlobalEvent('SongloftPlugin.mediaAction', [action])
+        return
+      }
       if (command === 'play') { this.play(); this.emitCommand('play') }
       else if (command === 'pause') { this.pause(); this.emitCommand('pause') }
       else if (command === 'seek' && value !== undefined) {
@@ -150,6 +175,26 @@ export class SongloftAudioModule extends LynxModule {
       const event: AudioErrorEvent = { code: -1, message: err.message, sourceId: sourceId }
       this.context.sendGlobalEvent('SongloftAudio.error', [event])
     })
+  }
+
+  public updatePluginMedia(json: string, callback: (error: string) => void): void {
+    this.initialization.then(async (): Promise<void> => {
+      if (this.disposed) { callback('media session unavailable'); return }
+      if (json.length === 0) {
+        this.pluginMedia = null
+        this.refreshMetadata()
+        this.updateSessionState(this.currentState)
+      } else {
+        const data = JSON.parse(json) as PluginMedia
+        this.pluginMedia = data
+        this.sessionController.updateLyric(null, true)
+        const metadata: SessionMetadata = { assetId: 'plugin-' + data.session, title: data.title,
+          artist: data.artist ?? '', album: data.album ?? '', durationMs: data.duration * 1000, coverUrl: data.coverUrl }
+        this.sessionController.updateMetadata(metadata)
+        await this.sessionController.updatePlaybackState(data.playing ? 'playing' : 'paused', data.position * 1000, 1)
+      }
+      callback('')
+    }).catch((): void => { callback('media session unavailable') })
   }
 
   public getSourceLoadVersion(callback: (version: number) => void): void {
@@ -218,6 +263,7 @@ export class SongloftAudioModule extends LynxModule {
   public setFavorite(isFavorite: boolean): void { this.sessionController.setFavorite(isFavorite) }
 
   public updateNotificationLyric(lyric: string | null, inTitle: boolean): void {
+    if (this.pluginMedia !== null) return
     this.sessionController.updateLyric(lyric, inTitle)
   }
 
@@ -264,12 +310,14 @@ export class SongloftAudioModule extends LynxModule {
   }
 
   private refreshMetadata(): void {
+    if (this.pluginMedia !== null) return
     const cached = this.metadataByUrl.get(this.currentUrl)
     const metadata: SessionMetadata = cached ?? { assetId: 'songloft', title: '', artist: '', album: '', durationMs: 0, coverUrl: '' }
     this.sessionController.updateMetadata(metadata)
   }
 
   private updateSessionState(state: string): void {
+    if (this.pluginMedia !== null) return
     const pos = this.engine?.getPosition() ?? 0
     this.sessionController.updatePlaybackState(state, pos, this.currentSpeed)
   }

@@ -656,7 +656,43 @@
   var queueItems = []
   var queueIndex = 0
 
+  var pluginMedia = null
+  function updatePluginMedia(json) {
+    var session = navigator.mediaSession
+    if (!session || typeof MediaMetadata === 'undefined') return 'media session unavailable'
+    var data = json ? JSON.parse(json) : null
+    pluginMedia = data
+    var actions = { play: 'play', pause: 'pause', nexttrack: 'next', previoustrack: 'previous', seekto: 'seek' }
+    Object.keys(actions).concat(['seekforward', 'seekbackward']).forEach(function (name) {
+      try {
+        session.setActionHandler(name, data && actions[name] ? function (event) {
+          if (pluginMedia !== data) return
+          sendEvent('SongloftPlugin.mediaAction', {
+            action: actions[name], position: event && event.seekTime, session: data.session,
+          })
+        } : null)
+      } catch (_) { /* unsupported action */ }
+    })
+    if (session.setPositionState) {
+      if (data && data.duration) session.setPositionState({ duration: data.duration, position: data.position })
+      else session.setPositionState()
+    }
+    if (!data) {
+      session.metadata = null
+      updateMediaSession()
+      updateMediaSessionPlayback()
+      return null
+    }
+    session.metadata = new MediaMetadata({
+      title: data.title, artist: data.artist || '', album: data.album || '',
+      artwork: data.coverUrl ? [{ src: data.coverUrl }] : [],
+    })
+    session.playbackState = data.playing ? 'playing' : 'paused'
+    return null
+  }
+
   function updateMediaSession() {
+    if (pluginMedia) return
     if (!('mediaSession' in navigator)) return
     var item = queueItems[queueIndex]
     if (!item) return
@@ -698,6 +734,7 @@
   }
 
   function updateMediaSessionPlayback() {
+    if (pluginMedia) return
     if (!('mediaSession' in navigator)) return
     navigator.mediaSession.playbackState = state === STATE_PLAYING ? 'playing' : 'paused'
   }
@@ -946,6 +983,7 @@
   // ── native module implementation ──
 
   var songloftAudio = {
+    updatePluginMedia: updatePluginMedia,
     getSourceLoadVersion: function () { return 1 },
     slowProgressUpdates: function () { progressIntervalMs = SLOW_PROGRESS_INTERVAL_MS },
     load: function (url, opts) {

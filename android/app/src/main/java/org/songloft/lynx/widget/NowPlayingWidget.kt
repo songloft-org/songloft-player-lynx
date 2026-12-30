@@ -85,48 +85,50 @@ class NowPlayingWidget : AppWidgetProvider() {
             }
         }
 
-        private fun fetchArtwork(context: Context, url: String, expected: Int) {
-            artworkTask = images.submit {
-                val bitmap = runCatching {
-                    val address = URL(url)
-                    require(address.protocol == "https" || address.protocol == "http")
-                    val connection = address.openConnection() as HttpURLConnection
-                    try {
-                        InsecureTls.configure(connection)
-                        connection.connectTimeout = 8000
-                        connection.readTimeout = 8000
-                        connection.instanceFollowRedirects = false
-                        require(connection.responseCode == 200)
-                        val bytes = ByteArrayOutputStream()
-                        connection.inputStream.use { input ->
-                            val buffer = ByteArray(8192)
-                            while (true) {
-                                check(!Thread.currentThread().isInterrupted)
-                                val read = input.read(buffer)
-                                if (read < 0) break
-                                require(bytes.size() + read <= 2 * 1024 * 1024)
-                                bytes.write(buffer, 0, read)
-                            }
-                        }
-                        val data = bytes.toByteArray()
-                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                        BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
-                        require(bounds.outWidth > 0 && bounds.outHeight > 0)
-                        var sample = 1
-                        while (
-                            bounds.outWidth / sample > 256 || bounds.outHeight / sample > 256
-                        ) sample *= 2
-                        BitmapFactory.decodeByteArray(
-                            data,
-                            0,
-                            data.size,
-                            BitmapFactory.Options().apply { inSampleSize = sample },
-                        )
-                    } finally {
-                        connection.disconnect()
+        internal fun loadArtwork(url: String): Bitmap? = runCatching {
+            val address = URL(url)
+            require(address.protocol == "https" || address.protocol == "http")
+            val connection = address.openConnection() as HttpURLConnection
+            try {
+                InsecureTls.configure(connection)
+                connection.connectTimeout = 8000
+                connection.readTimeout = 8000
+                connection.instanceFollowRedirects = false
+                require(connection.responseCode == 200)
+                val bytes = ByteArrayOutputStream()
+                connection.inputStream.use { input ->
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        check(!Thread.currentThread().isInterrupted)
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        require(bytes.size() + read <= 2 * 1024 * 1024)
+                        bytes.write(buffer, 0, read)
                     }
                 }
-                    .getOrNull()
+                val data = bytes.toByteArray()
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
+                require(bounds.outWidth > 0 && bounds.outHeight > 0)
+                var sample = 1
+                while (
+                    bounds.outWidth / sample > 256 || bounds.outHeight / sample > 256
+                ) sample *= 2
+                BitmapFactory.decodeByteArray(
+                    data,
+                    0,
+                    data.size,
+                    BitmapFactory.Options().apply { inSampleSize = sample },
+                )
+            } finally {
+                connection.disconnect()
+            }
+        }
+            .getOrNull()
+
+        private fun fetchArtwork(context: Context, url: String, expected: Int) {
+            artworkTask = images.submit {
+                val bitmap = loadArtwork(url)
                 main.post {
                     if (expected != generation || bitmap == null) return@post
                     artwork = bitmap

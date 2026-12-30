@@ -39,6 +39,10 @@ var METHODS = [
 
 export default function (_nativeModules, call) {
   var module = {}
+  module.updatePluginMedia = function (json, callback) {
+    call('updatePluginMedia', [json]).then(function (error) { callback(error) },
+      function () { callback('media session unavailable') })
+  }
   module.getSourceLoadVersion = function (callback) {
     call('getSourceLoadVersion', []).then(function (version) { callback(version) }, function () { callback(0) })
   }

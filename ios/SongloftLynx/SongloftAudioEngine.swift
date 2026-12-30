@@ -746,7 +746,45 @@ final class SongloftAudioEngine {
 
   // MARK: - Lock screen / Control Center
 
+  private var pluginMedia: [String: Any]?
+
+  func updatePluginMedia(_ json: String) {
+    pluginMedia = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any]
+    if pluginMedia != nil {
+      activateSession()
+      installRemoteCommands()
+    }
+    MPRemoteCommandCenter.shared().likeCommand.isEnabled = pluginMedia == nil
+    updateNowPlaying()
+  }
+
+  private func pluginAction(_ action: String, position: Double? = nil) -> Bool {
+    guard let id = pluginMedia?["session"] else { return false }
+    var event: [String: Any] = ["session": id, "action": action]
+    if let position { event["position"] = position }
+    emit("SongloftPlugin.mediaAction", event)
+    return true
+  }
+
   private func updateNowPlaying() {
+    if let data = pluginMedia {
+      var info: [String: Any] = [
+        MPMediaItemPropertyTitle: data["title"] as? String ?? "",
+        MPMediaItemPropertyArtist: data["artist"] as? String ?? "",
+        MPMediaItemPropertyAlbumTitle: data["album"] as? String ?? "",
+        MPNowPlayingInfoPropertyElapsedPlaybackTime: data["position"] as? Double ?? 0,
+        MPNowPlayingInfoPropertyPlaybackRate: data["playing"] as? Bool == true ? 1.0 : 0.0,
+      ]
+      if let duration = data["duration"] as? Double, duration > 0 {
+        info[MPMediaItemPropertyPlaybackDuration] = duration
+      }
+      if let url = data["coverUrl"] as? String, !url.isEmpty {
+        if let artwork = artworkCache[url] { info[MPMediaItemPropertyArtwork] = artwork }
+        else { fetchArtwork(url) }
+      }
+      MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+      return
+    }
     guard let player, let item = player.currentItem else {
       MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
       return
@@ -841,6 +879,7 @@ final class SongloftAudioEngine {
 
     center.playCommand.addTarget { [weak self] _ in
       self?.runOnMain {
+        if self?.pluginAction("play") == true { return }
         self?.play()
         self?.emit(Self.eventRemoteCommand, ["command": Self.remoteCommandPlay])
       }
@@ -848,6 +887,7 @@ final class SongloftAudioEngine {
     }
     center.pauseCommand.addTarget { [weak self] _ in
       self?.runOnMain {
+        if self?.pluginAction("pause") == true { return }
         self?.pause()
         self?.emit(Self.eventRemoteCommand, ["command": Self.remoteCommandPause])
       }
@@ -856,6 +896,10 @@ final class SongloftAudioEngine {
     center.togglePlayPauseCommand.addTarget { [weak self] _ in
       self?.runOnMain {
         guard let self else { return }
+        if let data = self.pluginMedia {
+          _ = self.pluginAction(data["playing"] as? Bool == true ? "pause" : "play")
+          return
+        }
         if self.pendingAutoplay {
           self.pause()
           self.emit(Self.eventRemoteCommand, ["command": Self.remoteCommandPause])
@@ -869,6 +913,7 @@ final class SongloftAudioEngine {
     center.changePlaybackPositionCommand.addTarget { [weak self] event in
       guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
       self?.runOnMain {
+        if self?.pluginAction("seek", position: event.positionTime) == true { return }
         let positionMs = event.positionTime * 1000
         self?.emit(Self.eventRemoteCommand, ["command": "seek", "positionMs": positionMs])
         self?.seek(positionMs: positionMs)
@@ -878,12 +923,18 @@ final class SongloftAudioEngine {
 
     center.nextTrackCommand.isEnabled = true
     center.nextTrackCommand.addTarget { [weak self] _ in
-      self?.emit(Self.eventRemoteCommand, ["command": Self.remoteCommandNext])
+      self?.runOnMain {
+        if self?.pluginAction("next") == true { return }
+        self?.emit(Self.eventRemoteCommand, ["command": Self.remoteCommandNext])
+      }
       return .success
     }
     center.previousTrackCommand.isEnabled = true
     center.previousTrackCommand.addTarget { [weak self] _ in
-      self?.emit(Self.eventRemoteCommand, ["command": Self.remoteCommandPrevious])
+      self?.runOnMain {
+        if self?.pluginAction("previous") == true { return }
+        self?.emit(Self.eventRemoteCommand, ["command": Self.remoteCommandPrevious])
+      }
       return .success
     }
     center.likeCommand.isEnabled = true

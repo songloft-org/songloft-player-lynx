@@ -311,6 +311,7 @@ async function start() {
     },
   });
   media.on("intent", (intent) => {
+    if (player.pluginAction(intent.command, intent.positionMs)) return;
     if (intent.command === "seek")
       void player
         .command({ method: "seek", value: intent.positionMs })

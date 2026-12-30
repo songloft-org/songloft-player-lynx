@@ -859,6 +859,7 @@
       var props = JSON.parse(app.getAttribute('global-props') || '{}')
       props.webBaseUrl = base.href
       props.systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+      props.pluginMediaSupported = !!navigator.mediaSession && typeof MediaMetadata === 'function'
       props.systemLocale = navigator.language
       props.systemReduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
       props.systemReduceTransparency = window.matchMedia('(prefers-reduced-transparency: reduce)').matches

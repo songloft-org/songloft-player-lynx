@@ -203,3 +203,32 @@ With the same Debug APK, official Emulator 35.6.11 / Android 34 x86_64 / WebView
 Evidence under `/tmp/songloft-sdk-e2e/`: `android-sdk-final.json`, `android-sdk-environment.json`, `native-validation.json` and `official-now-playing-android.png`. An initial automated tap selected the old card before software WebGL finished moving the carousel; waiting for animation passes without modifying the third-party plugin or implementation. The tested APK SHA-256 matches the preceding build record.
 
 Limits: several 37.2.12 renderers, default effects on 35.6.11 and an isolated `/dev/shm` all exited, so version or shared memory alone is not an established cause. This run completes stably with Reduce Transparency; default glass effects remain unaccepted. Some control symbols are still missing in screenshots although their DOM text, color and dimensions exist; the cause is unconfirmed and complete native visual correctness is not claimed. iOS/HarmonyOS compilation, real devices and long background sessions remain Not run. No commit, push or release.
+
+## System media controls
+
+HTML and Lynx plugins in the Lynx client can use `plugin.nowPlaying` for system media controls. HTML plugins use `SongloftPlugin.host` or `@songloft/client-sdk`. Lynx plugins import `host` from `@songloft/lynx-plugin-sdk`. Check capabilities first. Older hosts and browsers without Media Session may lack support.
+
+Send a full snapshot with `setNowPlaying`. Supply `title` and `playing`, plus optional `artist`, `album`, HTTPS `coverUrl`, `duration` and `position`. Times are in seconds and may be fractional. Omit duration for live streams. Artwork and buttons vary by system. The plugin controls playback and reports changes after switching tracks, pausing, resuming or seeking. Requests fail while the main player is playing or another plugin owns the session. Main playback reclaims control. Unsubscribe and clear the session on stop or exit.
+
+```js
+async function connectMedia(host, player) {
+  if (!(await host.getInfo()).capabilities.includes('plugin.nowPlaying')) return
+  const report = () => host.setNowPlaying({
+    title: player.title, artist: player.artist, playing: !player.paused,
+    duration: Number.isFinite(player.duration) ? player.duration : 0,
+    position: player.currentTime,
+  })
+  await report()
+  const off = host.onMediaAction(async event => {
+    switch (event.action) {
+      case 'play': await player.play(); break
+      case 'pause': player.pause(); break
+      case 'previous': await player.previous(); break
+      case 'next': await player.next(); break
+      case 'seek': player.currentTime = event.position; break
+    }
+    await report()
+  })
+  return { report, disconnect() { off(); return host.clearNowPlaying() } }
+}
+```

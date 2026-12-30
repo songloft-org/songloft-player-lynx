@@ -59,6 +59,17 @@ test('Web media controls send playback intent and report a seek before its progr
       { command: 'pause' }, { command: 'play' }, { command: 'seek', positionMs: 0 },
     ])
     expect(events.slice(-2).map(e => e.name)).toEqual(['SongloftAudio.remoteCommand', 'SongloftAudio.progress'])
+    app.onNativeModulesCall('updatePluginMedia', [JSON.stringify({
+      title: 'Plugin', session: 9, playing: true, duration: 45, position: 1,
+    })], 'SongloftAudio')
+    handlers.get('pause')!()
+    expect(pause).toHaveBeenCalledTimes(1)
+    expect(events.at(-1)).toMatchObject({
+      name: 'SongloftPlugin.mediaAction', values: [{ action: 'pause', session: 9 }],
+    })
+    app.onNativeModulesCall('updatePluginMedia', [''], 'SongloftAudio')
+    handlers.get('pause')!()
+    expect(pause).toHaveBeenCalledTimes(2)
   } finally {
     play.mockRestore()
     pause.mockRestore()

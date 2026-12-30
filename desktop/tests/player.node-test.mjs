@@ -256,3 +256,27 @@ test('the next source starts with compatible filters even when a live filter wri
   assert.equal(filterReply, before + 2, 'the user can still retry explicitly')
   assert.equal((await effects()).applied & 16, 16)
 })
+
+test('plugin metadata routes system commands without starting mpv', async (t) => {
+  const events = []
+  const updates = []
+  const player = new DesktopPlayer({
+    native: { player: () => ({}) },
+    network: { options: {} },
+    media: { update: data => updates.push(data), clear() {}, close() {} },
+  })
+  t.after(() => player.close())
+  player.on('event', event => events.push(event))
+  await player.command({ method: 'pluginMedia', value: JSON.stringify({
+    title: 'Demo', duration: 100, position: 2.5, playing: true, session: 42,
+  }) })
+  assert.equal(updates[0].positionMs, 2500)
+  player.remote('pause')
+  assert.equal(player.pluginAction('seek', 3125), true)
+  assert.deepEqual(events, [
+    { type: 'mediaAction', session: 42, action: 'pause' },
+    { type: 'mediaAction', session: 42, action: 'seek', position: 3.125 },
+  ])
+  await player.command({ method: 'pluginMedia', value: '' })
+  assert.equal(player.pluginAction('next'), false)
+})

@@ -41,6 +41,7 @@ final class SongloftAudioModule: NSObject, LynxContextModule {
       "seek": NSStringFromSelector(#selector(SongloftAudioModule.seek(_:))),
       "setVolume": NSStringFromSelector(#selector(SongloftAudioModule.setVolume(_:))),
       "setSpeed": NSStringFromSelector(#selector(SongloftAudioModule.setSpeed(_:))),
+      "updatePluginMedia": NSStringFromSelector(#selector(SongloftAudioModule.updatePluginMedia(_:callback:))),
       "setQueue": NSStringFromSelector(#selector(SongloftAudioModule.setQueue(_:startIndex:))),
       "next": NSStringFromSelector(#selector(SongloftAudioModule.next)),
       "previous": NSStringFromSelector(#selector(SongloftAudioModule.previous)),
@@ -136,6 +137,14 @@ final class SongloftAudioModule: NSObject, LynxContextModule {
     engine.runOnMain {
       engine.load(url: url, hls: hls, headers: headers, sourceId: sourceId,
                   initialPositionMs: positionMs, autoplay: autoplay)
+    }
+  }
+
+  @objc func updatePluginMedia(_ json: String, callback: @escaping LynxCallbackBlock) {
+    let engine = SongloftAudioEngine.shared
+    engine.runOnMain {
+      engine.updatePluginMedia(json)
+      callback([""] as NSArray)
     }
   }
 

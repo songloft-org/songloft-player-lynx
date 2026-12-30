@@ -46,6 +46,7 @@ export interface HostCallResult {
 }
 
 export interface PluginHostContext {
+  pluginMedia?: (data: Record<string, unknown> | null) => Promise<void>
   pluginEntryPath?: string
   notificationLyricPage?: symbol
   isPluginActive?: () => boolean
@@ -383,6 +384,12 @@ export async function handlePluginHostCall(
       await open(url)
       return { ok: true, data: null }
     }
+    if (ns === 'plugin' && (method === 'setNowPlaying' || method === 'clearNowPlaying')) {
+      if (!ctx.pluginMedia || (method === 'setNowPlaying' && !ctx.isPluginActive?.()))
+        throw new Error('media session unavailable')
+      await ctx.pluginMedia(method === 'setNowPlaying' ? params : null)
+      return { ok: true, data: null }
+    }
     if (ns === 'plugin' && method === 'readClipboard') {
       if (!ctx.readPluginClipboard || ctx.isPluginActive?.() !== true) return { ok: true, data: null }
       const text = await ctx.readPluginClipboard()
@@ -441,6 +448,7 @@ export async function handlePluginHostCall(
               ...(hasPluginNotificationLyric() ? ['player.notificationLyric'] : []),
               ...(ctx.confirmedPluginOpenUrl ? ['plugin.openUrl'] : []),
               ...(ctx.savePluginFile || ctx.savePluginFileFromUrl ? ['plugin.saveFile'] : []),
+              ...(ctx.pluginMedia ? ['plugin.nowPlaying'] : []),
               ...(ctx.readPluginClipboard ? ['plugin.readClipboard'] : []),
               ...(ctx.preparePluginVideo ? ['player.openVideo'] : []),
               ...(ctx.preparePluginPlayerUi

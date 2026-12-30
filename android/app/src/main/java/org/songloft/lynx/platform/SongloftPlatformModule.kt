@@ -17,6 +17,8 @@ import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import com.lynx.jsbridge.LynxModule
 import com.lynx.react.bridge.Callback
+import com.lynx.react.bridge.JavaOnlyArray
+import com.lynx.react.bridge.JavaOnlyMap
 import com.lynx.jsbridge.LynxMethod
 import com.lynx.tasm.behavior.LynxContext
 import org.songloft.lynx.PluginTemplateLoader
@@ -78,6 +80,36 @@ class SongloftPlatformModule(context: Context) : LynxModule(context) {
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val pluginMedia = lazy {
+        PluginMedia(mContext) { session, action, position ->
+            val data = JavaOnlyMap()
+            data.putInt("session", session)
+            data.putString("action", action)
+            if (position != null) data.putDouble("position", position)
+            val args = JavaOnlyArray()
+            args.pushMap(data)
+            (mContext as LynxContext).sendGlobalEvent("SongloftPlugin.mediaAction", args)
+        }
+    }
+
+    @LynxMethod
+    fun updatePluginMedia(json: String, callback: Callback) {
+        mainHandler.post {
+            try {
+                if (json.isEmpty()) pluginMedia.value.clear() else pluginMedia.value.update(org.json.JSONObject(json))
+                callback.invoke(null)
+            } catch (error: Exception) {
+                pluginMedia.value.clear()
+                callback.invoke(error.message ?: "media session unavailable")
+            }
+        }
+    }
+
+    override fun destroy() {
+        mainHandler.post { if (pluginMedia.isInitialized()) pluginMedia.value.destroy() }
+        super.destroy()
+    }
+
     private var clipboardPromptPending = false
 
     /** Window-scoped; Android suspends this policy when the Activity is backgrounded. */

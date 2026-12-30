@@ -203,3 +203,32 @@ await player.clearNotificationLyric()
 证据在 `/tmp/songloft-sdk-e2e/android-sdk-final.json`、`android-sdk-environment.json`、`native-validation.json` 和 `official-now-playing-android.png`。自动点击先前因软件 WebGL 中卡片尚未移动到中央而选中旧卡片；等待动画后通过，没有修改第三方插件或业务实现。原生测试 APK 与此前构建记录的 SHA-256 对齐。
 
 边界：37.2.12 的多种渲染模式、35.6.11 的默认效果和独立 `/dev/shm` 均曾退出，不能只归因于版本或共享内存。“减少透明度”条件下本轮稳定完成；默认玻璃效果未验收。截图仍有部分控制符号未绘制，DOM 中字符/颜色/尺寸存在，原因未确认，不能宣称原生视觉完全正常。iOS/HarmonyOS 编译、真机、长后台仍为 Not run。没有提交、推送或发布。
+
+## 系统媒体控制
+
+Lynx 客户端的 HTML 和 Lynx 插件可以通过 `plugin.nowPlaying` 接入系统媒体控制。HTML 插件使用 `SongloftPlugin.host` 或 `@songloft/client-sdk`，Lynx 插件从 `@songloft/lynx-plugin-sdk` 导入 `host`。先检查能力，旧宿主或缺少 Media Session 的浏览器可能无法使用。
+
+`setNowPlaying` 上报完整状态。必填 `title` 和 `playing`，可选 `artist`、`album`、HTTPS `coverUrl`、`duration` 和 `position`。时间单位为秒，可用小数。直播可省略时长。封面和可用按键取决于系统。插件负责播放，在切歌、暂停、恢复和跳转后重新上报。主播放器播放中或另一插件占用时请求会失败。主播放器开始播放时收回控制。停止或退出时取消订阅并清除会话。
+
+```js
+async function connectMedia(host, player) {
+  if (!(await host.getInfo()).capabilities.includes('plugin.nowPlaying')) return
+  const report = () => host.setNowPlaying({
+    title: player.title, artist: player.artist, playing: !player.paused,
+    duration: Number.isFinite(player.duration) ? player.duration : 0,
+    position: player.currentTime,
+  })
+  await report()
+  const off = host.onMediaAction(async event => {
+    switch (event.action) {
+      case 'play': await player.play(); break
+      case 'pause': player.pause(); break
+      case 'previous': await player.previous(); break
+      case 'next': await player.next(); break
+      case 'seek': player.currentTime = event.position; break
+    }
+    await report()
+  })
+  return { report, disconnect() { off(); return host.clearNowPlaying() } }
+}
+```
