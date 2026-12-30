@@ -1,3 +1,4 @@
+import { commitSongDeletion, deletingSongs, setDeleting } from '../../features/library/data/song-deletions.js'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
@@ -165,24 +166,42 @@ export function SongRowOverlays() {
     const batch = batchDeleteSongs
     cancelDelete()
     if (!song && !batch) return
-    void (batch
-      ? getSongsApi().batchDeleteSongs({ ids: batch.songIds, deleteFiles })
-      : deleteFiles ? getSongsApi().deleteSong(song!.id, { deleteFiles }) : getSongsApi().deleteSong(song!.id))
-      .then(() => {
-        void queryClient.invalidateQueries({ queryKey: ['library'] })
-        void queryClient.invalidateQueries({ queryKey: ['playlist'] })
-        if (batch) {
-          batch.onDeleted?.()
-          toast.success(t('library.songsDeleted'))
-        }
-      })
-      /*
-       * Without this the failure path is completely mute: the dialog closes on
-       * confirm regardless, so a rejected delete looks exactly like a delete
-       * that worked but left the row behind. Browser verification hit it against
-       * a backend 500 and could not tell the two apart.
-       */
-      .catch((e) => toast.error(String(e instanceof Error ? e.message : e)))
+    const report = (e: unknown) => toast.error(String(e instanceof Error ? e.message : e))
+    const refresh = () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['library'] }),
+      queryClient.invalidateQueries({ queryKey: ['playlist'] }),
+    ])
+    if (batch) {
+      void getSongsApi().batchDeleteSongs({ ids: batch.songIds, deleteFiles }).then(() => {
+        void refresh()
+        batch.onDeleted?.()
+        toast.success(t('library.songsDeleted'))
+      }).catch(report)
+      return
+    }
+    if (!song || deletingSongs.getState().has(song.id)) return
+    setDeleting(song.id, true)
+    const player = usePlayerStore.getState()
+    const index = player.playlist.findIndex(item => item.id === song.id)
+    void player.removeLibrarySong(song.id).catch(report)
+    const remaining = usePlayerStore.getState().playlist
+    const request = deleteFiles ? getSongsApi().deleteSong(song.id, { deleteFiles }) : getSongsApi().deleteSong(song.id)
+    void request.then(async () => {
+      try {
+        await commitSongDeletion(queryClient, song.id)
+      } finally {
+        setDeleting(song.id, false)
+      }
+    }, error => {
+      setDeleting(song.id, false, true)
+      const current = usePlayerStore.getState()
+      // Restore membership only. Never restart a track over a newer selection.
+      if (index >= 0 && current.playlist === remaining && remaining !== player.playlist) {
+        if (current.currentSong) current.hydratePlaylistQueue(player.playlist, !current.queueHydrating)
+        else current.addToPlaylist([player.playlist[index]])
+      }
+      report(error)
+    }).catch(report)
   }
 
   return (

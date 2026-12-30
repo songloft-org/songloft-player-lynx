@@ -1,3 +1,4 @@
+import { trackPlaylistDeletes, visibleSongs } from '../../library/data/song-deletions.js'
 import { parseSong, type Song } from '../../../models/song.js'
 import { getPlaylistApi } from '../../playlist/api/index.js'
 import { playlistContext } from '../domain/playback-context.js'
@@ -66,6 +67,15 @@ subscribeAppVisibility(visible => { if (!visible) flushPlaylistProgress() })
 
 /** A playlist tap always resolves its complete order independently of page search. */
 export async function playPlaylistTarget(options: { id: number; song?: Song; resume?: boolean }): Promise<void> {
+  const deletes = trackPlaylistDeletes()
+  try {
+    await loadTarget(options, deletes.ids)
+  } finally {
+    deletes.release()
+  }
+}
+
+async function loadTarget(options: { id: number; song?: Song; resume?: boolean }, hidden: Set<number>) {
   installPlaylistSync()
   flushPlaylistProgress()
   const run = ++generation
@@ -121,34 +131,53 @@ export async function playPlaylistTarget(options: { id: number; song?: Song; res
   if (reuseAudio) usePlayerStore.setState({ queueHydrating: true })
   let complete = false
   try {
-    complete = await loadPlaylistWindow({
-      targetIndex: index,
-      total: ids.length,
-      fetch: (offset, limit) => api.getPlaylistSongs(options.id, sort, { offset, limit }).then(page => page.songs),
-      isCurrent,
-      onWindow: (songs, window) => {
-        if (window.initial && !reuseAudio) {
-          const localIndex = songs.findIndex(song => song.id === targetId)
-          if (localIndex < 0) throw new Error(i18n.t('playlistProgressInvalid'))
-          playing = usePlayerStore.getState().playPlaylist(songs, localIndex, context, {
-            initialPositionMs: continuing && !options.song ? progress!.position_ms : 0,
-          })
-          usePlayerStore.setState({ queueHydrating: !window.complete })
-        } else {
-          usePlayerStore.getState().hydratePlaylistQueue(songs, window.complete)
-          if (window.initial && !state.isPlaying) playing = usePlayerStore.getState().togglePlay()
-        }
-        started = true
-        if (window.initial) {
-          playing = playing.then(() => {
-            if (!isCurrent()) return
-            restoring = false
-            if (active && usePlayerStore.getState().confirmedSongId === usePlayerStore.getState().currentSong?.id) active.ready = true
-          })
-          void playing.catch(() => {})
-        }
-      },
-    })
+    let total = ids.length
+    let targetIndex = index
+    while (isCurrent()) {
+      let shifted = false
+      complete = await loadPlaylistWindow({
+        targetIndex,
+        total,
+        fetch: async (offset, limit) => {
+          const page = await api.getPlaylistSongs(options.id, sort, { offset, limit })
+          // A committed deletion shifts all later offsets, even on full pages.
+          shifted = hidden.size > 0 && page.total < total
+          return page.songs
+        },
+        isCurrent: () => !shifted && isCurrent(),
+        onWindow: (rows, window) => {
+          const songs = visibleSongs(rows, hidden)
+          if (!started && !reuseAudio) {
+            const localIndex = songs.findIndex(song => song.id === targetId)
+            if (localIndex < 0) throw new Error(i18n.t('playlistProgressInvalid'))
+            playing = usePlayerStore.getState().playPlaylist(songs, localIndex, context, {
+              initialPositionMs: continuing && !options.song ? progress!.position_ms : 0,
+            })
+            usePlayerStore.setState({ queueHydrating: !window.complete })
+          } else {
+            usePlayerStore.getState().hydratePlaylistQueue(songs, window.complete)
+            if (!started && !state.isPlaying) playing = usePlayerStore.getState().togglePlay()
+          }
+          if (!started) {
+            started = true
+            playing = playing.then(() => {
+              if (!isCurrent()) return
+              restoring = false
+              if (active && usePlayerStore.getState().confirmedSongId === usePlayerStore.getState().currentSong?.id) active.ready = true
+            })
+            void playing.catch(() => {})
+          }
+        },
+      })
+      if (!shifted || !isCurrent()) break
+      const updated = await api.getPlaylistSongIds(options.id, sort)
+      if (!isCurrent() || updated.length >= total) break
+      const currentId = started ? usePlayerStore.getState().currentSong?.id : targetId
+      if (currentId == null) return
+      targetIndex = updated.indexOf(currentId)
+      if (targetIndex < 0) return
+      total = updated.length
+    }
     if (!complete || !isCurrent()) return
     await playing
     if (isCurrent()) flushPlaylistProgress()

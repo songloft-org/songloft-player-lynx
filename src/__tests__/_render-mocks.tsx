@@ -488,6 +488,7 @@ function mockPlayerState(over: Partial<PlayerState> = {}): PlayerState {
     insertNextInQueue: noop,
     insertToPlaylist: noop,
     reorderPlaylist: noop,
+    removeLibrarySong: asyncNoop,
     removeFromPlaylist: asyncNoop,
     clearPlaylist: noop,
     toggleFullPlayer: noop,

@@ -112,14 +112,14 @@ export function usePlaylistSongsInfiniteQuery(
     if (anchor && query.data?.pages[0]?.songs.length === 0) resetSeekWindow()
   }, [anchor, query.data, resetSeekWindow])
   const { fetchNextPage } = query
-  async function fetchThroughIndex(index: number, isCurrent = () => true): Promise<unknown> {
+  async function fetchThroughIndex(index: number, isCurrent = () => true, direct = false): Promise<unknown> {
     const data = query.data
     const lastPageIndex = (data?.pages.length ?? 0) - 1
     const last = data?.pages[lastPageIndex]
     const lastOffset = data?.pageParams[lastPageIndex]?.offset ?? 0
-    if (allowDirectSeek && last && (index < offset || index >= lastOffset + last.songs.length + directSeekMinGap)) {
+    if (allowDirectSeek && last && (direct || index < offset || index >= lastOffset + last.songs.length + directSeekMinGap)) {
       const version = resetVersion.current
-      const start = Math.max(0, Math.min(index - songContinuationPageSize / 2, last.total - songContinuationPageSize))
+      const start = Math.max(direct && index >= defaultPageSize ? 1 : 0, Math.min(index - songContinuationPageSize / 2, last.total - songContinuationPageSize))
       const targetPage = await client.fetchInfiniteQuery(options(start))
       if (activeScope.current !== scope || version !== resetVersion.current || !isCurrent()) return
       if (!targetPage.pages[0]?.songs.length) throw new Error('Empty playlist seek page')

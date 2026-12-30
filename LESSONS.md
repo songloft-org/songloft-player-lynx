@@ -1,5 +1,9 @@
 # Lynx 客户端开发经验
 
+### 删除歌曲时检查仍在加载的歌单
+
+- [songloft-org/songloft#659](https://github.com/songloft-org/songloft/issues/659) 歌单窗口可能跨越整个删除请求。按加载任务保留已删除 ID，删除失败时撤销过滤，避免旧窗口重新加入歌曲。用 101 页缓存检查删除后的偏移和请求次数，用延迟完成的 stop 检查手选歌曲不会被覆盖。 Seen 1× (2026-12-30).
+
 ### 桌面 Lynx 鼠标事件的坐标在事件顶层
 
 - 桌面端是 Lynxtron 原生 Lynx，不是 Web：鼠标事件的 `detail` 为空，坐标在顶层 `clientY`/`clientX`（触摸事件才在 `detail.y`/`detail.x`）。`pointerYFromEvent`/`pointerXFromEvent` 原来只读 `detail` 和 `touches`，桌面拖动全部得到 `NaN`，音量与进度条无法拖动。非 Web 分支补顶层 `clientY`/`clientX` 及 `y`/`x` 回退；滚轮 `deltaY` 同样在顶层，音量控件、全屏与迷你播放器音量按钮接入 ±5 步进。旧实现下新增 3 项测试失败。Seen 1× (2026-12-23)。 [验证记录](docs/project/progress.md#issue-35-desktop-volume)

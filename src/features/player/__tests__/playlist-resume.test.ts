@@ -1,3 +1,4 @@
+import { setDeleting } from '../../library/data/song-deletions.js'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { parseSong } from '../../../models/song.js'
 const mocks = vi.hoisted(() => ({
@@ -112,4 +113,22 @@ test('a failed replacement request releases the old queue after cancelling its h
  }
  expect(mocks.state.playlist).toHaveLength(100)
  expect(mocks.state.queueLoadIncomplete).toBe(true)
+})
+
+test('deleting during hydration rebases offsets without restarting the selected track', async () => {
+ const ids = Array.from({ length: 250 }, (_, i) => i + 1)
+ mocks.api.getPlaylistSongIds.mockImplementation(async () => ids.slice())
+ mocks.api.getPlaylistSongs.mockImplementation(async (_id, _filter, { offset, limit }) => {
+  if (offset === 100 && ids.length === 250) {
+   setDeleting(1, true)
+   ids.shift()
+   setDeleting(1, false)
+  }
+  return { songs: ids.slice(offset, offset + limit).map(song), total: ids.length }
+ })
+ await playPlaylistTarget({ id: 3, song: song(2) })
+ expect(mocks.state.queueLoadIncomplete).toBe(false)
+ expect(mocks.state.playlist.map((s: { id: number }) => s.id)).toEqual(ids)
+ expect(mocks.state.playPlaylist).toHaveBeenCalledOnce()
+ expect(mocks.state.currentSong.id).toBe(2)
 })

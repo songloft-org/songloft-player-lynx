@@ -155,7 +155,8 @@ export interface PlayerState extends PlayerData {
   insertToPlaylist: (index: number, song: Song) => void
   /** SDK reorder indices refer to insertion positions before removal (Flutter parity). */
   reorderPlaylist: (oldIndex: number, newIndex: number) => void
-  removeFromPlaylist: (index: number) => Promise<void>
+  removeLibrarySong: (id: number) => Promise<void>
+  removeFromPlaylist: (index: number, deleted?: boolean) => Promise<void>
   clearPlaylist: () => void
 
   // ── ui ──
@@ -1356,7 +1357,13 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       void syncQueueWindow(list, currentIndex)
     },
 
-    removeFromPlaylist: async (index) => {
+    removeLibrarySong: async (id) => {
+      const s = get()
+      const index = s.playlist.findIndex(song => song.id === id && !cachedSongIdentity(song))
+      if (index >= 0) await s.removeFromPlaylist(index, true)
+    },
+
+    removeFromPlaylist: async (index, deleted = false) => {
       const s = get()
       if (!Number.isInteger(index) || index < 0 || index >= s.playlist.length) return
       const result = removeAt(s.playlist, s.currentIndex, index)
@@ -1364,6 +1371,12 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       s.playlist.forEach((_, oldIndex) => {
         if (oldIndex !== index) indices.set(oldIndex, oldIndex > index ? oldIndex - 1 : oldIndex)
       })
+      if (deleted && result.removedCurrent && result.playlist.length) {
+        const next = _navigation.next(index, s.playlist.length, true)
+        result.currentIndex = next == null ? -1 : indices.get(next) ?? -1
+        result.currentSong = result.playlist[result.currentIndex]
+        result.shouldStop = !result.currentSong
+      }
       _navigation.remap(indices)
       set({
         playlist: result.playlist,
@@ -1371,6 +1384,15 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         currentSong: result.currentSong,
       })
       syncNavigation()
+      if (deleted && result.removedCurrent && !result.shouldStop) {
+        const generation = invalidateSourceLoad()
+        cancelRetry()
+        set({ isPlaying: false, currentTime: 0, confirmedSongId: undefined })
+        await audio.stop()
+        if (generation !== _loadGeneration) return
+        await playAtIndex(get().currentIndex)
+        return
+      }
       if (result.shouldStop) {
         _navigation.reset(get().playMode)
         const generation = invalidateSourceLoad()

@@ -22,6 +22,7 @@ const { detailHook, songsHook, deleteMutationHook, updateMutationHook, removeSon
   sortMutationHook: vi.fn(),
 }))
 
+const seek = vi.hoisted(() => vi.fn())
 const navigateMock = vi.hoisted(() => vi.fn())
 const playback = vi.hoisted(() => ({
   sourcePlaylistId: undefined as number | undefined,
@@ -118,7 +119,7 @@ vi.mock('../../../shared/ui/PopoverMenu.js', () => ({
 
 vi.mock('../data/playlist-query.js', () => ({
   usePlaylistQuery: detailHook,
-  usePlaylistSongsInfiniteQuery: (...args: unknown[]) => ({ query: songsHook(...args), offset: 0, resetSeekWindow: vi.fn() }),
+  usePlaylistSongsInfiniteQuery: (...args: unknown[]) => ({ query: songsHook(...args), offset: 0, fetchThroughIndex: seek, resetSeekWindow: vi.fn() }),
   playlistQueryKeys: { detail: () => [], songs: () => [] },
 }))
 
@@ -289,7 +290,9 @@ async function renderPage(wide = false) {
   return getQueriesForElement(elementTree.root!)
 }
 
-test('locating the current track requests the next page when it has not been loaded', async () => {
+test('locating the current track seeks directly when it has not been loaded', async () => {
+  seek.mockClear()
+  vi.spyOn(PlaylistApi.prototype, 'getPlaylistSongIds').mockResolvedValue([...Array(10000).fill(1), 130])
   playback.sourcePlaylistId = 7
   playback.currentSong = makeSong(130)
   const fetchNextPage = vi.fn()
@@ -298,10 +301,13 @@ test('locating the current track requests the next page when it has not been loa
   }))
   const q = await renderPage()
   await act(async () => { fireEvent.tap(q.getByTestId('playlist-detail-locate-song')) })
-  expect(fetchNextPage).toHaveBeenCalledExactlyOnceWith({ cancelRefetch: false })
+  expect(fetchNextPage).not.toHaveBeenCalled()
+  expect(seek).toHaveBeenCalledExactlyOnceWith(10000, expect.any(Function), true)
 })
 
-test('locating a later track waits for a background refresh before requesting the next page', async () => {
+test('locating a later track waits for a background refresh before seeking', async () => {
+  seek.mockClear()
+  vi.spyOn(PlaylistApi.prototype, 'getPlaylistSongIds').mockResolvedValue([...Array(10000).fill(1), 130])
   playback.sourcePlaylistId = 7
   playback.currentSong = makeSong(130)
   const pages = [{ songs: [makeSong(1)], total: 130 }]
@@ -314,7 +320,8 @@ test('locating a later track waits for a background refresh before requesting th
 
   songsHook.mockReturnValue(songsResult(pages, { hasNextPage: true, fetchNextPage }))
   await act(async () => { view.rerender(<PlaylistDetailPage />) })
-  expect(fetchNextPage).toHaveBeenCalledExactlyOnceWith({ cancelRefetch: false })
+  expect(fetchNextPage).not.toHaveBeenCalled()
+  expect(seek).toHaveBeenCalledExactlyOnceWith(10000, expect.any(Function), true)
 })
 
 test('hides the track shortcut when another playlist is playing', async () => {

@@ -1,5 +1,9 @@
 # Lynx Client Development Lessons
 
+### Check in-flight playlist loads when deleting songs
+
+- [songloft-org/songloft#659](https://github.com/songloft-org/songloft/issues/659) Playlist windows can span a deletion request. Track deleted IDs for each active load and undo the filter on failure so stale windows cannot restore deleted songs. Check offsets and request counts with 101 cached pages and delay stop completion to verify manual playback wins. Seen 1× (2026-12-30).
+
 ### Desktop Lynx mouse coordinates sit at the top level
 
 - The desktop host is native Lynxtron, not Web: mouse events have an empty `detail` and carry coordinates as top-level `clientY`/`clientX`, while touch events use `detail.y`/`detail.x`. `pointerYFromEvent`/`pointerXFromEvent` only read `detail` and `touches`, so every desktop drag produced `NaN` and neither volume nor seek could be dragged. Add top-level `clientY`/`clientX` and `y`/`x` fallbacks to the native branch; wheel `deltaY` is top-level too, so the volume control and full/mini player volume buttons step by ±5. The three new tests fail on the old implementation. Seen 1× (2026-12-23). [Verification](docs/project/progress.md#issue-35-desktop-volume)

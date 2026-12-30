@@ -101,3 +101,33 @@ test('cancelling remote song deletion makes no API call and offers no file delet
   expect(useSongRowOverlays.getState().batchDeleteSongs).toBeNull()
   expect(remove).not.toHaveBeenCalled()
 })
+
+test('a rejected single deletion restores the row without undoing manual playback', async () => {
+  const { deletingSongs, trackPlaylistDeletes } = await import('../../../features/library/data/song-deletions.js')
+  const { usePlayerStore } = await import('../../../features/player/store/index.js')
+  const song = { id: 11, title: 'A', type: 'local' } as import('../../../models/song.js').Song
+  const manual = { ...song, id: 12 }
+  const load = trackPlaylistDeletes()
+  const error = vi.spyOn(toast, 'error')
+  let reject!: (reason: Error) => void
+  vi.spyOn(SongsApi.prototype, 'deleteSong').mockReturnValue(new Promise((_, fail) => { reject = fail }))
+  usePlayerStore.setState({ playlist: [song], currentIndex: 0, currentSong: song })
+  try {
+    useSongRowOverlays.getState().requestDelete(song)
+    render(<SongRowOverlays />)
+    const q = getQueriesForElement(elementTree.root!)
+    await act(async () => { fireEvent.tap(q.getByTestId('song-delete-confirm')) })
+    expect(deletingSongs.getState().has(11)).toBe(true)
+    expect(load.ids.has(11)).toBe(true)
+    expect(usePlayerStore.getState().playlist).toEqual([])
+    usePlayerStore.setState({ playlist: [manual], currentIndex: 0, currentSong: manual })
+    await act(async () => { reject(new Error('offline')) })
+    expect(deletingSongs.getState().has(11)).toBe(false)
+    expect(load.ids.has(11)).toBe(false)
+    expect(usePlayerStore.getState().currentSong).toBe(manual)
+    expect(error).toHaveBeenCalledWith('offline')
+  } finally {
+    load.release()
+    usePlayerStore.getState().reset()
+  }
+})

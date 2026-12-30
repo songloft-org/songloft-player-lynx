@@ -422,3 +422,30 @@ test('failed cast after previous clears the pending cursor and does not record f
   await state().playPrev()
   expect(state().currentSong?.id).toBe(3)
 })
+
+test('library deletion stops immediately and a late replacement cannot override a manual pick', async () => {
+  await state().playPlaylist(Array.from({ length: 10001 }, (_, i) => song(i + 1)), 5000, { type: 'playlist', key: '7' })
+  let finish!: () => void
+  const stop = vi.spyOn(audio, 'stop').mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve }))
+  const removal = state().removeLibrarySong(5001)
+  expect(stop).toHaveBeenCalledOnce()
+  expect(state().currentSong?.id).toBe(5002)
+  expect(state().sourcePlaylistId).toBe(7)
+  await state().playSong(song(2))
+  finish()
+  await removal
+  expect(state().currentSong?.id).toBe(2)
+})
+
+test('deletion follows the random preview in a large queue and stops on an empty queue', async () => {
+  state().setPlayMode('random')
+  await state().playPlaylist(Array.from({ length: 10001 }, (_, i) => song(i + 1)), 100)
+  const next = state().playlist[state().nextQueueIndex!]
+  await state().removeLibrarySong(101)
+  expect(state().currentSong).toBe(next)
+  expect(ids()).not.toContain(101)
+  await state().playPlaylist([song(8)], 0)
+  await state().removeLibrarySong(8)
+  expect(state()).toMatchObject({ currentIndex: -1, playlist: [], isPlaying: false })
+  expect(state().currentSong).toBeUndefined()
+})

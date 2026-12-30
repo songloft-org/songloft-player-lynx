@@ -1,3 +1,4 @@
+import { useDeletingSongs, visibleSongs } from '../../library/data/song-deletions.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from '@lynx-js/react'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -62,7 +63,7 @@ export function PlaylistDetailPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [locateRequest, setLocateRequest] = useState<LocateRequest>()
-  const locatePage = useRef<{ request: LocateRequest; count: number } | undefined>(undefined)
+  const locating = useRef<LocateRequest | undefined>(undefined)
   const { onScroll: onScrollEdge } = useScrollNotifier()
   const { t } = useTranslation()
   const cacheBatch = useCacheBatchSubmission()
@@ -85,10 +86,12 @@ export function PlaylistDetailPage() {
   const { query: songsQuery, offset: firstOffset, fetchThroughIndex, resetSeekWindow } = usePlaylistSongsInfiniteQuery(
     id, { sort: currentSort, order: currentOrder, keyword }, true,
   )
-  const songs = useMemo(() => flattenSongs(songsQuery.data?.pages), [songsQuery.data?.pages])
+  const deleting = useDeletingSongs()
+  const songs = useMemo(() => visibleSongs(flattenSongs(songsQuery.data?.pages), deleting), [songsQuery.data?.pages, deleting])
   const songTitles = useMemo(() => songs.map(song => song.title), [songs])
   const total = songsQuery.data?.pages[0]?.total ?? 0
   const activeLocateRequest = !keyword && locateRequest?.playlistId === id ? locateRequest : undefined
+  useEffect(() => () => { locating.current = undefined }, [activeLocateRequest, currentSort, currentOrder])
   const locateTarget = useMemo(() => {
     if (!activeLocateRequest) return undefined
     const index = songs.findIndex(song => song.id === activeLocateRequest.songId)
@@ -96,7 +99,7 @@ export function PlaylistDetailPage() {
   }, [activeLocateRequest, songs, firstOffset])
 
   const locateSong = (songId: number) => {
-    if (firstOffset > 0 && (keyword || !songs.some(song => song.id === songId))) resetSeekWindow()
+    if (keyword) resetSeekWindow()
     setSearchText('')
     setLocateRequest({ playlistId: id, songId })
   }
@@ -335,7 +338,7 @@ export function PlaylistDetailPage() {
   }
 
   // With cancelRefetch disabled, fetchNextPage joins an in-flight refresh.
-  const { hasNextPage, hasPreviousPage, isFetching, isError, isSuccess, fetchNextPage, fetchPreviousPage } = songsQuery
+  const { hasNextPage, hasPreviousPage, isFetching, fetchNextPage, fetchPreviousPage } = songsQuery
   const onEndReached = useCallback(() => {
     if (hasNextPage && !isFetching) {
       void fetchNextPage({ cancelRefetch: false })
@@ -357,19 +360,24 @@ export function PlaylistDetailPage() {
 
   useEffect(() => {
     if (!activeLocateRequest || locateTarget || isFetching) return
-    const attemptedPage = locatePage.current?.request === activeLocateRequest && locatePage.current.count === songs.length
-    if (hasNextPage && !attemptedPage) {
-      // Run after this page's query observer switches to the cleared search.
-      locatePage.current = { request: activeLocateRequest, count: songs.length }
-      onEndReached()
-    } else if (isError) {
+    if (locating.current === activeLocateRequest) return
+    locating.current = activeLocateRequest
+    const current = () => locating.current === activeLocateRequest
+    void getPlaylistApi().getPlaylistSongIds(id, { sort: currentSort, order: currentOrder }).then(async ids => {
+      if (!current()) return
+      const index = ids.indexOf(activeLocateRequest.songId)
+      if (index < 0) {
+        clearLocate()
+        toast.show(t('playlist.locateNotFound'))
+        return
+      }
+      await fetchThroughIndex(index, current, true)
+    }).catch(() => {
+      if (!current()) return
       clearLocate()
       toast.error(t('playlist.songsError'))
-    } else if (isSuccess && !hasNextPage) {
-      clearLocate()
-      toast.show(t('playlist.locateNotFound'))
-    }
-  }, [activeLocateRequest, locateTarget, songs.length, hasNextPage, isFetching, isError, isSuccess, onEndReached, clearLocate, t])
+    })
+  }, [activeLocateRequest, locateTarget, isFetching, id, currentSort, currentOrder, fetchThroughIndex, clearLocate, t])
 
   const onTapSong = (song: Song, index: number) => {
     if (selectMode) {

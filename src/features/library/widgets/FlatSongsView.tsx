@@ -1,3 +1,4 @@
+import { useDeletingSongs, visibleSongs } from '../data/song-deletions.js'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from '@lynx-js/react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
@@ -132,7 +133,8 @@ export function FlatSongsView({
     ? names.filter(n => n.toLowerCase().includes(searchText.toLowerCase())).slice(0, 5)
     : []
 
-  const songs = useMemo(() => flattenSongs(query.data?.pages), [query.data?.pages])
+  const deleting = useDeletingSongs()
+  const songs = useMemo(() => visibleSongs(flattenSongs(query.data?.pages), deleting), [query.data?.pages, deleting])
   const total = query.data?.pages[0]?.total ?? 0
 
   /**
