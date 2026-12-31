@@ -1,6 +1,6 @@
 # Songloft Player (Lynx)
 
-Songloft Player 的 Lynx 客户端，从 Flutter 版整体重写为 ReactLynx + TypeScript。支持 Android、iOS、HarmonyOS、Web、Windows 和 macOS。
+Songloft Player 的 Lynx 客户端，使用 ReactLynx + TypeScript。支持 Android、iOS、HarmonyOS、Web、Windows 和 macOS。
 
 了解底层技术：[Lynx 官网](https://lynxjs.org/) · [ReactLynx 官方文档](https://lynxjs.org/react/)。
 
@@ -156,4 +156,4 @@ docs/             项目文档
 
 ## 许可证
 
-本项目使用 [Apache-2.0](LICENSE)，与 Songloft 后端及 Flutter 客户端一致。第三方依赖保留各自许可证。
+本项目使用 [Apache-2.0](LICENSE)，与 Songloft 后端一致。第三方依赖保留各自许可证。

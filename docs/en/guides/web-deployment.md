@@ -113,7 +113,7 @@ Linux WebKit 18.2 also passes the actual shortcut control flows, with empty fina
 | No longpress                   | web-core does not synthesize it; long-press actions need a button alternative                                                                                                                                  |
 | Placeholder color patched      | Fixed on 2026-08-26: web-core default grey is patched to var(--content-muted,grey) by scripts/patch-web-core-client.mjs. Theme behavior was browser-tested. Shadow-root part defaults can require host patches |
 | Playlist file activation | JSON import/export supplies main-thread controls when Worker calls lose activation. Data flows pass in Chrome, Firefox 134 and Linux WebKit 18.2 under both root-path hosting modes; the latter two use activation-loss fixtures. Safari remains open. Other legacy `pickAndUploadFile` callers retain the old bridge. |
-| No clear-browser-cache action  | This client registers no Service Worker and uses no Cache Storage. Controlled host serving uses no-cache/ETag; normal refresh loads updates. Flutter's PWA cache flow differs                                  |
+| No clear-browser-cache action  | This client registers no Service Worker and uses no Cache Storage. Controlled host serving uses no-cache/ETag; normal refresh loads updates. |
 | Some Lynx elements unavailable | Unmapped tags such as refresh/webview become HTMLUnknownElement; their attributes have no effect. Check LYNX_TAG_TO_HTML_TAG_MAP before using them                                                             |
 
 See [AGENTS.en.md](../../../AGENTS.en.md) for Web constraints.

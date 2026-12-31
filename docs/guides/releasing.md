@@ -26,7 +26,7 @@
 
 配置 `DESKTOP_SDK_INDEX_URL`、`DESKTOP_SDK_INDEX_SHA256` 和[桌面更新密钥](../../desktop/README.md#ci-与验收)后，桌面安装包和按架构签名的更新清单随 `dev` 或正式 `vX.Y.Z` Release 发布。两个 SDK 变量均未设置时，流水线继续构建移动端和 Web。预发布标签沿用移动和 Web 构建。
 
-dev、preview 和正式 Release 的正文展示 Conventional Commits 分类记录（含提交链接）；`.github/release-notes.md` 仅保留指向 [中文 README](../../README.md#安装与下载) 与 [英文 README](../../README.en.md#installation-and-downloads) 的安装说明链接。各平台包的安装/部署方式、服务器连接要求和 SHA-256 校验步骤统一维护在 README。比较范围为当前提交与已合并的最近一个 `v*` tag，跳过指向当前提交的 tag；没有历史版本 tag 时回退到首个提交。仅包含 Flutter 流程同样支持的提交类型；无可列出的变更时只保留安装说明链接。
+dev、preview 和正式 Release 的正文展示 Conventional Commits 分类记录（含提交链接）；`.github/release-notes.md` 仅保留指向 [中文 README](../../README.md#安装与下载) 与 [英文 README](../../README.en.md#installation-and-downloads) 的安装说明链接。各平台包的安装/部署方式、服务器连接要求和 SHA-256 校验步骤统一维护在 README。比较范围为当前提交与已合并的最近一个 `v*` tag，跳过指向当前提交的 tag；没有历史版本 tag 时回退到首个提交。无可列出的变更时只保留安装说明链接。
 
 版本 tag 的 Release 发布成功后，独立 job 从最新 `main` 更新根目录的中文 `CHANGELOG.md`，将生成器的分类标题和作者标记本地化并提交回仓库。不同版本的日志更新串行执行。dev 不写入该文件，日志提交也不会触发新的构建；按项目要求不另设英文 CHANGELOG。
 
@@ -76,7 +76,7 @@ bundle 热更新另使用独立 RSA 签名身份，配置 Repository Variable `L
 
 ## 手动发版脚本
 
-与 Flutter 客户端一样，可直接运行 `scripts/bump-version.sh`。此入口复用 `scripts/bump-version.mjs`，从任意工作目录调用都定位到脚本所在的仓库，参数及退出状态原样传递；需安装项目要求的 Node.js。原有 `pnpm run release` 入口继续可用。
+可直接运行 `scripts/bump-version.sh`。此入口复用 `scripts/bump-version.mjs`，从任意工作目录调用都定位到脚本所在的仓库，参数及退出状态原样传递；需安装项目要求的 Node.js。原有 `pnpm run release` 入口继续可用。
 
 ```bash
 ./scripts/bump-version.sh --help

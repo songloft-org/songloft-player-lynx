@@ -28,7 +28,7 @@ Use the values of this repository's `ANDROID_*` secrets for the backend's Lynx-s
 
 Set `DESKTOP_SDK_INDEX_URL`, `DESKTOP_SDK_INDEX_SHA256`, and the [desktop update keys](../../../desktop/README.en.md#ci-and-acceptance) to publish installers and per-architecture signed manifests to the shared `dev` or stable `vX.Y.Z` Release. When both SDK variables are absent, the workflow builds the mobile and Web packages. Prerelease tags continue to build mobile and Web packages.
 
-Dev, preview, and stable release bodies contain categorized Conventional Commits with commit links. `.github/release-notes.md` retains only installation links to the [Chinese README](../../../README.md#安装与下载) and [English README](../../../README.en.md#installation-and-downloads). Installation and deployment of each platform package, server connection requirements, and SHA-256 verification are maintained in the README files. The range compares the current commit with the most recent merged `v*` tag, skipping tags pointing to the current commit; without a previous version tag, it falls back to the first commit. Only commit types supported by the Flutter workflow are included. If there are no changes to list, only the installation links remain.
+Dev, preview, and stable release bodies contain categorized Conventional Commits with commit links. `.github/release-notes.md` retains only installation links to the [Chinese README](../../../README.md#安装与下载) and [English README](../../../README.en.md#installation-and-downloads). Installation and deployment of each platform package, server connection requirements, and SHA-256 verification are maintained in the README files. The range compares the current commit with the most recent merged `v*` tag, skipping tags pointing to the current commit; without a previous version tag, it falls back to the first commit. If there are no changes to list, only the installation links remain.
 
 After a version-tag release succeeds, a separate job updates the Chinese-only root `CHANGELOG.md` from the latest `main`, localizes generated category headings and author labels, and commits it back. Updates for different versions run serially. Dev builds do not write this file, and changelog commits do not trigger another build. An English CHANGELOG is intentionally omitted as requested.
 
@@ -76,7 +76,7 @@ Full packages still publish when the private key is absent. Publishing fails if 
 
 ## Manual release script
 
-As with the Flutter client, you can run `scripts/bump-version.sh` directly. This entry delegates to `scripts/bump-version.mjs`, locates its repository regardless of the working directory, and preserves arguments and exit status. It requires the project's supported Node.js version. The existing `pnpm run release` entry remains available.
+You can run `scripts/bump-version.sh` directly. This entry delegates to `scripts/bump-version.mjs`, locates its repository regardless of the working directory, and preserves arguments and exit status. It requires the project's supported Node.js version. The existing `pnpm run release` entry remains available.
 
 ```bash
 ./scripts/bump-version.sh --help

@@ -4,7 +4,7 @@
 
 ## 开始之前
 
-先读 [README](README.md)、[AGENTS.md](AGENTS.md) 和 [HARNESS.md](HARNESS.md)。后端、Flutter 客户端和本客户端是独立仓库；后端接口以其 Swagger 为准。
+先读 [README](README.md)、[AGENTS.md](AGENTS.md) 和 [HARNESS.md](HARNESS.md)。后端和本客户端是独立仓库；后端接口以其 Swagger 为准。
 
 缺陷报告请附客户端版本、commit、平台/系统版本、后端版本、复现步骤与脱敏日志。现有缺陷与设备验证欠账见 [bugs.md](docs/project/bugs.md) 和 [handoff.md](docs/project/handoff.md)。
 

@@ -1,6 +1,6 @@
 # Songloft Player (Lynx)
 
-A ReactLynx + TypeScript rewrite of the Songloft Flutter client, available for Android, iOS, HarmonyOS, Web, Windows, and macOS.
+The ReactLynx and TypeScript client for Songloft, available for Android, iOS, HarmonyOS, Web, Windows, and macOS.
 
 Learn about the underlying technology: [Lynx official website](https://lynxjs.org/) · [ReactLynx documentation](https://lynxjs.org/react/).
 
@@ -154,4 +154,4 @@ Version history is maintained in the Chinese-only root [CHANGELOG.md](CHANGELOG.
 
 ## License
 
-[Apache-2.0](LICENSE), matching the Songloft backend and Flutter client. Dependencies retain their own licenses.
+[Apache-2.0](LICENSE), matching the Songloft backend. Dependencies retain their own licenses.

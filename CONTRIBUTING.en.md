@@ -4,7 +4,7 @@
 
 ## Before you start
 
-Read [README](README.en.md), [AGENTS.md](AGENTS.md), and [HARNESS.md](HARNESS.md). The backend, Flutter client, and this client are separate repositories. Backend API contracts are defined by its Swagger documentation.
+Read [README](README.en.md), [AGENTS.md](AGENTS.md), and [HARNESS.md](HARNESS.md). The backend and this client are separate repositories. Backend API contracts are defined by its Swagger documentation.
 
 Bug reports should include the client version/commit, platform/OS version, backend version, reproduction steps, and sanitized logs. See [bugs (Chinese)](docs/project/bugs.md) and the [handoff](docs/en/project/handoff.md) for known issues and outstanding device checks.
 
