@@ -67,6 +67,29 @@ class PluginSpatialProcessorTest {
     }
 
     @Test
+    fun surroundKeepsCentreVocalsWithoutCancellation() {
+        val processor = PluginSpatialProcessor()
+        processor.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        processor.profile = PluginSpatialProfile(
+            1f, 0.94f, emptyList(), null, null, null,
+            PluginSpatialProfile.Surround(12f, 0.18f, 0.10f),
+        )
+        processor.queueInput(stereoFrames(4800, 12000, 12000))
+        val output = processor.output.order(ByteOrder.nativeOrder())
+        var minLeft = 32767
+        var maxLeft = -32768
+        while (output.remaining() >= 4) {
+            val left = output.short.toInt()
+            output.short
+            minLeft = minOf(minLeft, left)
+            maxLeft = maxOf(maxLeft, left)
+        }
+        assert(minLeft >= 11000) { "same-polarity surround must not cancel centre vocals, min=$minLeft" }
+        assert(maxLeft in 11000..14000) { "centre loudness must stay near dry 12000, max=$maxLeft" }
+    }
+
+    @Test
     fun rejectsInvalidRotationConfiguration() {
         val fast = "{\"side\":1.0,\"dry\":1.0,\"taps\":[],\"rotation\":{\"rateHz\":3.0,\"depth\":0.5}}"
         val deep = "{\"side\":1.0,\"dry\":1.0,\"taps\":[],\"rotation\":{\"rateHz\":0.16,\"depth\":1.5}}"

@@ -80,13 +80,16 @@ export function spatialFilters(profile, stereo = true) {
   if (stereo && surround) {
     const rear = surround.rearGain / 2
     const lfe = surround.lfeGain / 2
-    // Match the mobile fold-down: opposite-polarity rear signals come from
-    // L - R, and the centre contributes only to the low-frequency channel.
+    const nearDelay = Math.round(surround.delayMs * 100) / 100
+    const farDelay = Math.round(surround.delayMs * 1.19 * 100) / 100
+    // Match the mobile fold-down: same-polarity, low-passed side reflections at
+    // slightly different delays (Haas window) plus a low-passed centre LFE.
+    // No inverted polarity, so centre vocals are not comb-filtered.
     extras.push([
       'aformat=channel_layouts=stereo,asplit=3[front][rear][lfe]',
-      `[rear]pan=stereo|c0=${rear}*c1-${rear}*c0|c1=${rear}*c0-${rear}*c1,` +
-        `adelay=${surround.delayMs * 1.27}|${surround.delayMs}[rearWet]`,
-      `[lfe]pan=stereo|c0=${lfe}*c0+${lfe}*c1|c1=${lfe}*c0+${lfe}*c1,lowpass=f=470:p=1[lfeWet]`,
+      `[rear]pan=stereo|c0=${rear}*c0-${rear}*c1|c1=${rear}*c1-${rear}*c0,` +
+        `lowpass=f=3500:p=1,adelay=${farDelay}|${nearDelay}[rearWet]`,
+      `[lfe]pan=stereo|c0=${lfe}*c0+${lfe}*c1|c1=${lfe}*c0+${lfe}*c1,lowpass=f=180:p=1,lowpass=f=180:p=1[lfeWet]`,
       '[front][rearWet][lfeWet]amix=inputs=3:duration=first:normalize=0',
     ].join(';'))
   }

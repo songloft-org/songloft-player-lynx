@@ -56,9 +56,9 @@ export function rotationValid(value: unknown): value is RotationConfig {
 }
 
 export const DYNAMICS_CONFIGS: Record<DynamicsPreset, DynamicsConfig> = {
-  light: { thresholdDb: -24, ratio: 2, attackMs: 20, releaseMs: 180, makeupDb: 1 },
-  medium: { thresholdDb: -18, ratio: 4, attackMs: 10, releaseMs: 160, makeupDb: 2 },
-  heavy: { thresholdDb: -14, ratio: 8, attackMs: 5, releaseMs: 120, makeupDb: 3 },
+  light: { thresholdDb: -24, ratio: 2, attackMs: 20, releaseMs: 180, makeupDb: 0.5 },
+  medium: { thresholdDb: -18, ratio: 4, attackMs: 10, releaseMs: 160, makeupDb: 1 },
+  heavy: { thresholdDb: -14, ratio: 8, attackMs: 5, releaseMs: 120, makeupDb: 1.5 },
 }
 
 export const TEXTURE_CONFIGS: Record<TexturePreset, TextureConfig> = {
@@ -67,9 +67,14 @@ export const TEXTURE_CONFIGS: Record<TexturePreset, TextureConfig> = {
   tape: { drive: 1.6, mix: 0.3, noise: 0.004 },
 }
 
+/**
+ * Short, decorrelated early reflections inside the Haas fusion window. They
+ * give width and envelopment without the opposite-polarity comb filtering and
+ * slapback echo of the old 23/31 ms delay lines.
+ */
 export const SURROUND_CONFIGS: Record<SurroundPreset, SurroundConfig> = {
-  virtual51: { delayMs: 23, rearGain: 0.32, lfeGain: 0.18 },
-  cinema: { delayMs: 31, rearGain: 0.45, lfeGain: 0.24 },
+  virtual51: { delayMs: 12, rearGain: 0.18, lfeGain: 0.10 },
+  cinema: { delayMs: 16, rearGain: 0.24, lfeGain: 0.14 },
 }
 
 function assertPreset<T extends string>(value: T | undefined, presets: readonly T[], name: string): T {
@@ -77,52 +82,66 @@ function assertPreset<T extends string>(value: T | undefined, presets: readonly 
   return value
 }
 
-// The same sparse impulse response is sent to every host. Varying the
-// spacing and signs gives a decaying diffuse tail without feeding audio
-// back into the player or extending the media timeline.
+/**
+ * A compact early-reflection impulse. The old 48-tap sparse tail had an L1
+ * amplitude of 0.38..0.58, forcing the dry signal down to ~0.6 before stereo
+ * width was even applied. Twelve decaying taps at a fraction of that L1 keep
+ * the room feel while leaving the dry signal nearly intact.
+ */
 function impulse(preset: ReverbPreset) {
   const room = preset === 'room'
-  const taps = Array.from({ length: 48 }, (_, i) => {
-    const milliseconds = (room ? 11 : 23) + i * (room ? 7 : 17) + (i * i * 13 % 17) / 4
-    const gain = (i % 4 < 2 ? 1 : -1) * Math.exp(-i / (room ? 10 : 15))
-    return { milliseconds, gain }
+  const taps = Array.from({ length: 12 }, (_, i) => {
+    const milliseconds = (room ? 9 : 15) + i * (room ? 6 : 11) + ((i * i * 7) % 5)
+    const decay = Math.exp(-i / (room ? 3.6 : 4.8))
+    const sign = i % 2 === 0 ? 1 : -1
+    return { milliseconds, gain: sign * decay }
   })
   const total = taps.reduce((sum, tap) => sum + Math.abs(tap.gain), 0)
-  return taps.map(({ milliseconds, gain }) => ({
-    milliseconds, gain: gain * (room ? 0.38 : 0.58) / total,
-  }))
+  const l1 = room ? 0.14 : 0.20
+  return taps.map(({ milliseconds, gain }) => ({ milliseconds, gain: gain * l1 / total }))
 }
 
 const reverb = { room: impulse('room'), hall: impulse('hall') }
-const sideGain = { subtle: 1.2, wide: 1.5 }
+const sideGain = { subtle: 1.10, wide: 1.25 }
 
-// Estimate the overlapping boosts from the ten EQ bands. Broad peaks cover
-// the one-octave filters and their neighbours. At the ends, allow the full
-// shelf boost used by Web. Negative bands do not offset this headroom.
-function equalizerHeadroom(bands: readonly number[]) {
-  const boosts = bands.flatMap((gain, index) => {
-    if (gain <= 0) return []
-    const amplitude = 10 ** (gain / 20)
-    return [{ gain, index, center: EQ_CENTER_FREQS[index], amplitude }]
-  })
-  if (boosts.length === 0) return 1
-
+/**
+ * Actual composite peak of the ten peaking EQ bands. Overlapping bands are
+ * combined by their real one-octave response (amplitude product), not by
+ * adding every positive dB gain as if all filters peaked at the same
+ * frequency, and without a blanket extra penalty on top.
+ */
+export function equalizerPeakGain(bands: readonly number[]): number {
+  const boosted = bands.flatMap((gain, index) =>
+    gain > 0 ? [{ gain, center: EQ_CENTER_FREQS[index] }] : [],
+  )
+  if (boosted.length === 0) return 1
   let peakDb = 0
-  for (let step = 0; step <= 132; step++) {
-    const frequency = 10 * 2 ** (step / 12)
+  for (let step = 0; step <= 200; step++) {
+    const frequency = 20 * 2 ** (step / 20)
     let boostDb = 0
-    for (const { gain, index, center, amplitude } of boosts) {
-      const distance = frequency / center - center / frequency
-      const ratio = distance * distance * 0.5
-      const peak = 10 * Math.log10((ratio + amplitude) / (ratio + 1 / amplitude))
-      const shelf = (index === 0 && frequency <= center * 2) ||
-        (index === EQ_CENTER_FREQS.length - 1 && frequency >= center / 2)
-      boostDb += shelf ? gain : peak
+    for (const { gain, center } of boosted) {
+      const octaves = Math.log2(frequency / center)
+      // One-octave peaking response: 1 at centre, ~0.25 at ±1 octave.
+      const shape = Math.exp(-2 * Math.LN2 * octaves * octaves)
+      boostDb += gain * shape
     }
     peakDb = Math.max(peakDb, boostDb)
   }
-  // Leave additional room for transient peaks and platform EQ bandwidths.
-  return 10 ** (-(peakDb + 2) / 20)
+  return 10 ** (peakDb / 20)
+}
+
+/**
+ * EQ loudness impact on overall level. Local boosts with matching cuts change
+ * timbre but not total energy, so only a positive weighted-average boost needs
+ * headroom; transient peaks are caught by the processor's soft limiter.
+ */
+export function equalizerEnergyGain(bands: readonly number[]): number {
+  const weights = [0.5, 0.7, 1, 1.2, 1.2, 1.2, 1.1, 1, 0.9, 0.8]
+  const total = weights.reduce((sum, w) => sum + w, 0)
+  let meanDb = 0
+  for (let i = 0; i < bands.length; i++) meanDb += bands[i] * (weights[i] ?? 1)
+  meanDb /= total
+  return 10 ** (Math.max(0, meanDb) / 20)
 }
 
 export function spatialProfile(
@@ -135,18 +154,30 @@ export function spatialProfile(
   surroundPreset?: SurroundPreset,
 ) {
   const dynamics = dynamicsPreset ? DYNAMICS_CONFIGS[assertPreset(dynamicsPreset, DYNAMICS_PRESETS, 'dynamics')] : undefined
-  const texture = texturePreset ? TEXTURE_CONFIGS[assertPreset(texturePreset, TEXTURE_PRESETS, 'texture')] : undefined
+  const texture = texturePreset ? TEXTURE_CONFIGS[assertPreset(texturePreset, TEXTURE_PRESETS, texturePreset)] : undefined
   const surround = surroundPreset ? SURROUND_CONFIGS[assertPreset(surroundPreset, SURROUND_PRESETS, 'surround')] : undefined
   const side = widthPreset ? sideGain[widthPreset] : 1
   const taps = reverbPreset ? reverb[reverbPreset] : []
-  const dry = taps.length === 0 ? 1 : 0.9
-  // Reserve peak headroom for the sum of the dry signal and all reflections.
-  // Rotation uses equal-power panning (cos/sin ≤ 1), so it needs no extra gain.
-  const peak = dry + taps.reduce((sum, tap) => sum + Math.abs(tap.gain), 0)
+  const dry = taps.length === 0 ? 1 : 0.94
+
+  // Native profiles enforce (dry + Σ|tap|) * side <= 1. Normalise once to that
+  // ceiling instead of additionally dividing by width, makeup, texture and
+  // surround factors one after another.
+  const l1 = dry + taps.reduce((sum, tap) => sum + Math.abs(tap.gain), 0)
+  const protocolGain = 1 / (l1 * side)
+
+  // Composite peak estimate: decorrelated reflections and rear channels add
+  // by energy, while EQ and makeup raise the instantaneous peak.
+  const reverbPeak = Math.sqrt(dry * dry + taps.reduce((sum, tap) => sum + tap.gain * tap.gain, 0))
+  const widthPeak = Math.sqrt(1 + (side * side - 1) * 0.35)
+  const surroundPeak = surround
+    ? Math.sqrt(1 + (surround.rearGain ** 2 + surround.lfeGain ** 2) * 0.35) : 1
   const makeup = dynamics ? 10 ** (dynamics.makeupDb / 20) : 1
-  const textureGain = texture ? 1 + texture.noise + Math.max(0, texture.drive - 1) * texture.mix : 1
-  const surroundGain = surround ? 1 + surround.rearGain + surround.lfeGain : 1
-  const gain = equalizerHeadroom(equalizerBands) / (peak * side * makeup * textureGain * surroundGain)
+  const eqGain = equalizerEnergyGain(equalizerBands)
+  const combinedPeak = reverbPeak * widthPeak * surroundPeak * makeup * eqGain
+  const peakGain = combinedPeak > 1 ? 0.98 / combinedPeak : 1
+  const gain = Math.min(protocolGain, peakGain)
+
   return {
     side, dry: dry * gain, taps: taps.map(tap => ({ ...tap, gain: tap.gain * gain })),
     ...(rotation ? { rotation: { rateHz: rotation.rateHz, depth: rotation.depth } } : {}),

@@ -12,6 +12,8 @@ import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.tanh
+import kotlin.math.exp
+import kotlin.math.PI
 import org.json.JSONObject
 
 internal class PluginSpatialProfile(
@@ -62,7 +64,7 @@ internal class PluginSpatialProfile(
         return true
     }
 
-    /** Decorrelated rear channels plus a low-passed LFE sum, folded to stereo. */
+    /** Short, decorrelated early reflections plus a low-passed LFE sum, folded to stereo. */
     class Surround(val delayMs: Float, val rearGain: Float, val lfeGain: Float)
 
     companion object {
@@ -135,7 +137,11 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
     private var textureRight = TextureState()
     private var surroundLeft = DelayLine(1)
     private var surroundRight = DelayLine(1)
-    private var lfe = 0f
+    private var sideLow = 0f
+    private var lfeStage1 = 0f
+    private var lfeStage2 = 0f
+    private var sideCoefficient = 0f
+    private var lfeCoefficient = 0f
 
     private class DynamicsState {
         var envelope = 0f
@@ -251,7 +257,9 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
             surroundLeft = DelayLine(size)
             surroundRight = DelayLine(size)
         }
-        lfe = 0f
+        sideLow = 0f
+        lfeStage1 = 0f
+        lfeStage2 = 0f
     }
 
     override fun queueInput(input: ByteBuffer) {
@@ -270,8 +278,10 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
                 offsets = next.taps.map { (it.milliseconds * inputAudioFormat.sampleRate / 1000).roundToInt() }.toIntArray()
                 val rate = inputAudioFormat.sampleRate
                 val near = (next.surround?.delayMs?.times(rate)?.div(1000f) ?: 0f).roundToInt()
-                val far = (next.surround?.delayMs?.times(1.27f)?.times(rate)?.div(1000f) ?: 0f).roundToInt()
+                val far = (next.surround?.delayMs?.times(1.19f)?.times(rate)?.div(1000f) ?: 0f).roundToInt()
                 surroundOffsets = intArrayOf(near, far)
+                sideCoefficient = (1 - exp(-2.0 * PI * 3500.0 / rate)).toFloat()
+                lfeCoefficient = (1 - exp(-2.0 * PI * 180.0 / rate)).toFloat()
                 left.fill(0f)
                 right.fill(0f)
                 cursor = 0
@@ -296,11 +306,16 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
                 if (surround != null) {
                     val centre = (processedL + processedR) * 0.5f
                     val width = (processedL - processedR) * 0.5f
-                    lfe += (centre - lfe) * 0.06f
-                    val rearL = surroundLeft.write(width * surround.rearGain, surroundOffsets[0])
-                    val rearR = surroundRight.write(-width * surround.rearGain, surroundOffsets[1])
-                    processedL += rearR + lfe * surround.lfeGain
-                    processedR += rearL + lfe * surround.lfeGain
+                    // Same-polarity, low-passed side reflections at slightly
+                    // different left/right delays: stable envelopment without
+                    // cancelling centre vocals or producing comb filtering.
+                    sideLow += (width - sideLow) * sideCoefficient
+                    lfeStage1 += (centre - lfeStage1) * lfeCoefficient
+                    lfeStage2 += (lfeStage1 - lfeStage2) * lfeCoefficient
+                    val rearL = surroundLeft.write(sideLow * surround.rearGain, surroundOffsets[0])
+                    val rearR = surroundRight.write(sideLow * surround.rearGain, surroundOffsets[1])
+                    processedL += rearR + lfeStage2 * surround.lfeGain
+                    processedR += rearL + lfeStage2 * surround.lfeGain
                 }
                 next.dynamics?.let { config ->
                     processedL = dynamicsLeft.process(processedL, config, inputAudioFormat.sampleRate)
@@ -336,6 +351,14 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
         return output
     }
 
+    /** Linear up to 0.9FS, then a smooth shoulder so stacked effects never hard-clip. */
+    private fun softLimit(unit: Float): Float {
+        val magnitude = abs(unit)
+        if (magnitude <= 0.9f) return unit
+        val limited = 0.9f + 0.1f * tanh((magnitude - 0.9f) / 0.1f)
+        return if (unit < 0f) -limited else limited
+    }
+
     private fun shortOf(unit: Float): Short =
-        (unit * 32768f).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+        (softLimit(unit) * 32768f).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
 }

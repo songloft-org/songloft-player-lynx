@@ -67,24 +67,30 @@ renderTest('rotation renders a real equal-power channel swap', () => {
     `three-quarter period must favour left: ${threeQuarterLeft}/${threeQuarterRight}`)
 })
 
-renderTest('virtual surround delays the stereo difference in opposite channels', () => {
+renderTest('virtual surround adds same-polarity decorrelated early reflections', () => {
   for (const surround of [
-    { delayMs: 23, rearGain: 0.32, lfeGain: 0.18 },
-    { delayMs: 31, rearGain: 0.45, lfeGain: 0.24 },
+    { delayMs: 12, rearGain: 0.18, lfeGain: 0.10 },
+    { delayMs: 16, rearGain: 0.24, lfeGain: 0.14 },
   ]) {
-    const profile = { side: 1, dry: 1 / (1 + surround.rearGain + surround.lfeGain), taps: [], surround }
+    const profile = { side: 1, dry: 0.94, taps: [], surround }
     const stereo = frames(render(profile, impulse(-0.5), 0.2))
     const centre = frames(render(profile, impulse(0.5), 0.2))
-    const delay = Math.round(surround.delayMs * SAMPLE_RATE / 1000)
-    const far = Math.round(surround.delayMs * 1.27 * SAMPLE_RATE / 1000)
-    assert.ok(stereo[delay][3] > 1000)
-    assert.equal(stereo[delay][2], 0)
-    const farTap = stereo.slice(far - 1, far + 2)
-    assert.ok(farTap.some(([, , left]) => left < -1000))
-    assert.ok(farTap.every(([, , , right]) => right === 0))
+    const near = Math.round(surround.delayMs * SAMPLE_RATE / 1000)
+    const far = Math.round(surround.delayMs * 1.19 * SAMPLE_RATE / 1000)
+    // Same-polarity reflections preserve the side signal instead of cancelling it.
+    assert.ok(stereo[near][3] > 1000 && stereo[near][2] >= 0)
+    assert.ok(stereo.slice(far - 1, far + 2).some(([, , left]) => left > 1000))
+    assert.ok(stereo.slice(far - 1, far + 2).every(([, , , right]) => right >= 0))
+    // A centred source produces no delayed rear reflection, only low-passed LFE.
     assert.ok(centre[1][2] > 0, 'centred input still contributes to the low-pass channel')
-    assert.ok(centre.slice(delay - 2, far + 3).every(([left, right]) => left <= 1 && right <= 1),
+    assert.ok(centre.slice(near - 2, far + 3).every(([left, right]) => left <= 1 && right <= 1),
       'centred input must produce no delayed rear signal')
+    // Loudness stays near the dry signal rather than dropping ~8 dB.
+    const dry = frames(render({ side: 1, dry: 1, taps: [] }, tone('0.5', 0.2), 0.2))
+    const wet = frames(render(profile, tone('0.5', 0.2), 0.2))
+    const rms = data => Math.sqrt(data.slice(SAMPLE_RATE / 10).reduce(
+      (sum, [left, right]) => sum + (left * left + right * right) / 2, 0) / (data.length - SAMPLE_RATE / 10))
+    assert.ok(rms(wet) > rms(dry) * 0.85, `surround must keep loudness close to dry: ${rms(wet)}/${rms(dry)}`)
   }
 })
 

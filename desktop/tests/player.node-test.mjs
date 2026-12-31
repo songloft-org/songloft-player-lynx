@@ -155,8 +155,9 @@ test('plugin dynamics, texture and surround append real audio filters', async (t
   await player.command({ method: 'pluginAudioEffects', value: JSON.stringify({ gains: null, spatial }) })
   assert.match(pending, /acompressor=threshold=-18dB:ratio=4/)
   assert.match(pending, /aeval=exprs=val\(ch\)\+0\.0120\*\(random\(ch\)\*2-1\):c=same/)
-  assert.match(pending, /adelay=29\.21\|23/)
-  assert.match(pending, /lowpass=f=470:p=1/)
+  assert.match(pending, /adelay=27\.37\|23/)
+  assert.match(pending, /lowpass=f=3500:p=1/)
+  assert.match(pending, /lowpass=f=180:p=1/)
   assert.match(pending, /alimiter=limit=0\.95/)
 
   pending = ''

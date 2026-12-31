@@ -177,8 +177,8 @@ test('spatial presets use the same session as EQ and a failed update preserves t
     expect(await ownedCall('applyAudioEffects', { playbackId, effects })).toEqual({ ok: true, data: effects })
     const profile = JSON.parse(write.mock.calls[0][0])
     expect(profile.gains).toHaveLength(10)
-    expect(profile.spatial.taps).toHaveLength(48)
-    expect(profile.spatial.side).toBe(1.5)
+    expect(profile.spatial.taps).toHaveLength(12)
+    expect(profile.spatial.side).toBe(1.25)
     expect(await ownedCall('applyAudioEffects', { playbackId, effects: { reverb: { preset: 'invalid' } } }))
       .toMatchObject({ ok: false })
     write.mockImplementationOnce((_, reply) => reply(false))
@@ -267,7 +267,7 @@ test('an inactive plugin cannot borrow the host playback', async () => {
   }
 })
 
-test('spatial effects reserve headroom for the EQ that stays active', async () => {
+test('spatial effects keep loudness with the EQ that stays active', async () => {
   const write = vi.fn((_: string, reply: (ok: boolean) => void) => reply(true))
   vi.stubGlobal('NativeModules', { SongloftAudio: {
     getPluginAudioEffects: (reply: (mask: number) => void) => reply(7),
@@ -290,7 +290,9 @@ test('spatial effects reserve headroom for the EQ that stays active', async () =
     useEqStore.setState({ enabled: false })
     const withoutEQ = await apply(spatial)
     const bassEQ = await apply({ ...spatial, equalizer: { preset: 'bassBoost' } })
-    expect(bassEQ.spatial.dry).toBeLessThan(withoutEQ.spatial.dry * 0.6)
+    // Headroom follows the EQ's actual composite loudness, not the sum of all
+    // positive bands, so a bass boost no longer collapses the dry signal.
+    expect(bassEQ.spatial.dry).toBeGreaterThan(withoutEQ.spatial.dry * 0.9)
     useEqStore.setState({ enabled: true, bands: bassEQ.gains })
     expect(await apply(spatial)).toMatchObject({ gains: null, spatial: bassEQ.spatial })
     expect(await apply({ ...spatial, equalizer: { preset: 'flat' } }))
@@ -700,7 +702,7 @@ test('plugin can apply dynamics, texture and virtual surround as one native prof
     const profile = JSON.parse(write.mock.calls[0][0])
     expect(profile.spatial.dynamics).toMatchObject({ thresholdDb: -18, ratio: 4 })
     expect(profile.spatial.texture).toMatchObject({ drive: 1.1, noise: 0.012 })
-    expect(profile.spatial.surround).toMatchObject({ delayMs: 23, rearGain: 0.32 })
+    expect(profile.spatial.surround).toMatchObject({ delayMs: 12, rearGain: 0.18 })
 
     for (const bad of [
       { dynamics: { preset: 'extreme' } },
