@@ -464,7 +464,8 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
 
     /** Recompute filters and gains for [next] without touching delay history. */
     private fun configure(next: PluginSpatialProfile, rate: Int) {
-        val safety = min(0.49f, rate / 2f)
+        // Guards against filter frequencies at or above Nyquist.
+        val safety = rate * 0.49f
         next.bass?.let { bass ->
             val crossover = min(bass.crossoverHz, safety).toFloat()
             val speakerCutoff = min(35f + 110f * bass.speakerSize, safety)
@@ -502,7 +503,7 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
             min(0.995f, 10.0.pow(it.limiterThresholdDb / 20.0).toFloat())
         } ?: 0.9f
         val protectionCeiling = next.protection?.let {
-            min(1f, 10.0.pow(-(1f + 9f * it.strength) / 20.0).toFloat())
+            min(1f, 10.0.pow(-(2f + 10f * it.strength) / 20.0).toFloat())
         } ?: 1f
         limiterCeiling = min(outputCeiling, protectionCeiling).coerceIn(0.2f, 0.995f)
     }

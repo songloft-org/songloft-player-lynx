@@ -275,7 +275,7 @@ class PluginSpatialProcessorTest {
     @Test
     fun parsesExtendedNumericProfile() {
         val raw = """
-            {"side":1.2,"dry":0.94,"taps":[],"midGain":1.14,
+            {"side":1.0,"dry":0.94,"taps":[],"midGain":1.14,
              "dynamics":{"thresholdDb":-18.0,"ratio":4.0,"attackMs":10.0,"releaseMs":160.0,"makeupDb":1.0,"kneeDb":6.0,"autoMakeup":true},
              "bass":{"gainDb":6.0,"crossoverHz":110.0,"harmonic":0.4,"speakerSize":0.6,"preventClip":true},
              "clarity":{"amountDb":3.0,"airDb":2.0,"deEss":0.5},
@@ -284,7 +284,8 @@ class PluginSpatialProcessorTest {
         """.trimIndent()
         val profile = PluginSpatialProfile.parse(org.json.JSONObject(raw))
         assert(profile.midGain == 1.14f)
-        assert(profile.dynamics!!.kneeDb == 6f && profile.dynamics!!.autoMakeup)
+        val dynamics = profile.dynamics!!
+        assert(dynamics.kneeDb == 6f && dynamics.autoMakeup)
         assert(profile.bass!!.crossoverHz == 110f && profile.bass!!.preventClip)
         assert(profile.clarity!!.deEss == 0.5f)
         assert(profile.protection!!.strength == 0.4f)
