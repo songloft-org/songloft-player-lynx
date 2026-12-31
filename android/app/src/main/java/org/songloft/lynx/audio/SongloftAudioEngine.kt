@@ -362,12 +362,13 @@ object SongloftAudioEngine {
         // bit 64: texture; bit 128: virtual surround; bit 256: bass module;
         // bit 512: clarity/de-esser; bit 1024: hearing protection;
         // bit 2048: output gain/limiter; bit 4096: numeric tuning for the
-        // reverb/width/dynamics/texture/surround modules.
+        // reverb/width/dynamics/texture/surround modules; bit 8192: convolution
+        // reverb IR; bit 16384: HRTF binaural crossfeed (stereo only).
         val eq = if (pluginEqualizerAvailable()) 1 or 8 else 0
-        val mono = 2 or 32 or 64 or 256 or 512 or 1024 or 2048 or 4096
+        val mono = 2 or 32 or 64 or 256 or 512 or 1024 or 2048 or 4096 or 8192
         return eq or when (spatialProcessor.channels) {
             1 -> mono
-            2 -> mono or 4 or 16 or 128
+            2 -> mono or 4 or 16 or 128 or 16384
             else -> 0
         }
     }

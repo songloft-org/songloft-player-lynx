@@ -261,6 +261,57 @@ test('numeric tuning and the bass/clarity/protection/output modules reach the na
   }
 })
 
+test('convolution reverb and HRTF capability bits gate their profile fields', async () => {
+  let mask = 1 | 8 | 2 | 4 | 16 | 32 | 64 | 128 | 256 | 512 | 1024 | 2048 | 4096 | 8192 | 16384
+  const write = vi.fn((_: string, reply: (ok: boolean) => void) => reply(true))
+  vi.stubGlobal('NativeModules', { SongloftAudio: {
+    getPluginAudioEffects: (reply: (value: number) => void) => reply(mask),
+    setPluginAudioEffects: write,
+  } })
+  const ownedCall = (method: string, params?: Record<string, unknown>) =>
+    handlePluginHostCall({ ns: 'player', method, params }, {
+      ...ctx, pluginEntryPath: 'conv-hrtf', isPluginActive: () => true,
+    })
+  try {
+    await ownedCall('setQueue', { ids: [1] })
+    const { data } = await ownedCall('getAudioEffects')
+    expect(data).toMatchObject({
+      supported: {
+        reverb: { presets: ['room', 'hall'], numeric: true, ir: true },
+        hrtf: { strength: [0, 1], azimuthDeg: [-90, 90], elevationDeg: [-45, 45] },
+      },
+    })
+    const { playbackId } = data as { playbackId: string }
+    const effects = {
+      reverb: { size: 0.6, level: 0.5, decay: 1.8, damping: 0.45, preDelayMs: 15 },
+      hrtf: { strength: 0.5, azimuthDeg: 10, elevationDeg: 5 },
+    }
+    expect(await ownedCall('applyAudioEffects', { playbackId, effects })).toEqual({ ok: true, data: effects })
+    const profile = JSON.parse(write.mock.calls[0][0])
+    expect(profile.spatial.taps).toHaveLength(0)
+    expect(profile.spatial.convolution).toMatchObject({ decaySec: 1.8, damping: 0.45, preDelayMs: 15 })
+    expect(profile.spatial.convolution.wetGain).toBeGreaterThan(0)
+    expect(profile.spatial.hrtf).toEqual(effects.hrtf)
+
+    // Plain numeric reverb still works without the IR bit.
+    mask &= ~8192
+    expect(await ownedCall('applyAudioEffects', {
+      playbackId, effects: { reverb: { size: 0.4, level: 0.5 } },
+    })).toMatchObject({ ok: true })
+    // Convolution fields must be rejected when the host has no IR bit.
+    expect(await ownedCall('applyAudioEffects', {
+      playbackId, effects: { reverb: effects.reverb },
+    })).toMatchObject({ ok: false })
+    mask = 0
+    expect(await ownedCall('applyAudioEffects', {
+      playbackId, effects: { hrtf: effects.hrtf },
+    })).toMatchObject({ ok: false })
+  } finally {
+    usePlayerStore.getState().clearPlaylist()
+    vi.unstubAllGlobals()
+  }
+})
+
 test('a foreground plugin borrows the host playback to add effects without starting its own queue', async () => {
   const write = vi.fn((_: string, reply: (ok: boolean) => void) => reply(true))
   vi.stubGlobal('NativeModules', { SongloftAudio: {

@@ -6,13 +6,15 @@ import {
 import {
   DYNAMICS_PRESETS, REVERB_PRESETS, STEREO_WIDTH_PRESETS, SURROUND_PRESETS,
   TEXTURE_PRESETS, bassConfigValid, clarityConfigValid, dynamicsConfigValid,
-  outputConfigValid, protectionConfigValid, reverbConfigValid, rotationValid,
-  spatialProfile, surroundConfigValid, textureConfigValid, widthConfigValid,
+  outputConfigValid, protectionConfigValid, reverbConfigValid, reverbUsesConvolution,
+  hrtfConfigValid, rotationValid, spatialProfile, surroundConfigValid,
+  textureConfigValid, widthConfigValid,
   type BassConfig, type ClarityConfig, type DynamicsConfig, type DynamicsInput,
-  type DynamicsPreset, type OutputConfig, type ProtectionConfig, type ReverbConfig,
-  type ReverbInput, type ReverbPreset, type RotationConfig, type StereoWidthPreset,
-  type SurroundConfig, type SurroundInput, type SurroundPreset, type TextureConfig,
-  type TextureInput, type TexturePreset, type WidthConfig, type WidthInput,
+  type DynamicsPreset, type HrtfConfig, type OutputConfig, type ProtectionConfig,
+  type ReverbConfig, type ReverbInput, type ReverbPreset, type RotationConfig,
+  type StereoWidthPreset, type SurroundConfig, type SurroundInput, type SurroundPreset,
+  type TextureConfig, type TextureInput, type TexturePreset, type WidthConfig,
+  type WidthInput,
 } from '../domain/plugin-spatial-effects.js'
 import { EQ_CENTER_FREQS } from '../../../native/audio-types.js'
 
@@ -43,6 +45,7 @@ interface AudioEffects {
   clarity?: ClarityConfig
   protection?: ProtectionConfig
   output?: OutputConfig
+  hrtf?: HrtfConfig
 }
 
 interface PlaybackSession {
@@ -147,12 +150,18 @@ export function hasPluginAudioEffects() {
 // 1 EQ presets, 8 custom EQ bands, 2 reverb, 4 stereo width, 16 rotation,
 // 32 dynamics, 64 texture, 128 surround, 256 bass, 512 clarity,
 // 1024 protection, 2048 output, 4096 numeric tuning for the five legacy
-// spatial modules (reverb/width/dynamics/texture/surround).
+// spatial modules (reverb/width/dynamics/texture/surround),
+// 8192 convolution reverb IR, 16384 HRTF binaural crossfeed.
 const NUMERIC_MASK = 4096
+const IR_MASK = 8192
+const HRTF_MASK = 16384
 
 function effectsForMask(mask: number) {
   const numeric = (mask & NUMERIC_MASK) !== 0
   const tuning = numeric ? { numeric: true } : {}
+  const reverbTuning = numeric
+    ? { numeric: true, ...(mask & IR_MASK ? { ir: true } : {}) }
+    : {}
   return {
     ...(mask & 1 ? {
       equalizer: {
@@ -160,7 +169,7 @@ function effectsForMask(mask: number) {
         ...(mask & 8 ? { bands: { count: EQ_BAND_COUNT, min: EQ_GAIN_MIN, max: EQ_GAIN_MAX } } : {}),
       },
     } : {}),
-    ...(mask & 2 ? { reverb: { presets: [...REVERB_PRESETS], ...tuning } } : {}),
+    ...(mask & 2 ? { reverb: { presets: [...REVERB_PRESETS], ...reverbTuning } } : {}),
     ...(mask & 4 ? { stereoWidth: { presets: [...STEREO_WIDTH_PRESETS], ...tuning } } : {}),
     ...(mask & 16 ? { rotation: { rate: [0.05, 2], depth: [0, 1] } } : {}),
     ...(mask & 32 ? { dynamics: { presets: [...DYNAMICS_PRESETS], ...tuning } } : {}),
@@ -172,6 +181,7 @@ function effectsForMask(mask: number) {
     ...(mask & 512 ? { clarity: { amountDb: [0, 8], airDb: [0, 6], deEss: [0, 1] } } : {}),
     ...(mask & 1024 ? { protection: { strength: [0, 1] } } : {}),
     ...(mask & 2048 ? { output: { gainDb: [-12, 12], limiterThresholdDb: [-12, 0] } } : {}),
+    ...(mask & HRTF_MASK ? { hrtf: { strength: [0, 1], azimuthDeg: [-90, 90], elevationDeg: [-45, 45] } } : {}),
   }
 }
 
@@ -216,10 +226,11 @@ function parseEffects(value: unknown): AudioEffects | null {
       if (!rotationValid(effect)) throw new Error('unsupported rotation configuration')
       continue
     }
-    if (key === 'bass' || key === 'clarity' || key === 'protection' || key === 'output') {
+    if (key === 'bass' || key === 'clarity' || key === 'protection' || key === 'output' || key === 'hrtf') {
       const valid = key === 'bass' ? bassConfigValid(effect)
         : key === 'clarity' ? clarityConfigValid(effect)
-        : key === 'protection' ? protectionConfigValid(effect) : outputConfigValid(effect)
+        : key === 'protection' ? protectionConfigValid(effect)
+        : key === 'hrtf' ? hrtfConfigValid(effect) : outputConfigValid(effect)
       if (!valid) throw new Error(`unsupported ${key} configuration`)
       continue
     }
@@ -264,12 +275,16 @@ function checkSupported(effects: AudioEffects, supported: SupportedEffects) {
   const eq = effects.equalizer
   if (eq && 'bands' in eq && !('bands' in (supported.equalizer ?? {})))
     throw new Error('unsupported audio effect')
-  const support = supported as Record<string, { numeric?: boolean } | undefined>
+  const support = supported as Record<string, { numeric?: boolean; ir?: boolean } | undefined>
   for (const key of NUMERIC_KEYS) {
     const effect = effects[key]
     if (effect && typeof effect === 'object' && !('preset' in effect) && !support[key]?.numeric)
       throw new Error('unsupported audio effect')
   }
+  const reverb = effects.reverb
+  if (reverb && typeof reverb === 'object' && !('preset' in reverb) &&
+      reverbUsesConvolution(reverb) && !support.reverb?.ir)
+    throw new Error('unsupported audio effect')
 }
 
 export async function setPluginAudioEffects(
@@ -336,7 +351,7 @@ function nativeProfile(effects: AudioEffects | null, userEqBands?: readonly numb
   const gains = customBands ?? (preset ? EQ_PRESETS[preset] : null)
   const spatialNeeded = Boolean(
     reverb || width || rotation || dynamics || texture || surround ||
-    effects.bass || effects.clarity || effects.protection || effects.output,
+    effects.bass || effects.clarity || effects.protection || effects.output || effects.hrtf,
   )
   return JSON.stringify({
     gains,
@@ -347,6 +362,7 @@ function nativeProfile(effects: AudioEffects | null, userEqBands?: readonly numb
         clarity: effects.clarity,
         protection: effects.protection,
         output: effects.output,
+        hrtf: effects.hrtf,
       }) : null,
   })
 }

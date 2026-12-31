@@ -393,6 +393,113 @@ class PluginSpatialProcessorTest {
         assert(tailPeak > 1000) { "10 ms reflection must survive a parameter-only profile swap, got $tailPeak" }
     }
 
+
+    @Test
+    fun parsesConvolutionReverbAndHrtfProfile() {
+        val raw = """
+            {"side":1.0,"dry":0.94,"taps":[],"convolution":{"decaySec":1.6,"damping":0.5,"preDelayMs":20.0,"wetGain":0.15},
+             "hrtf":{"strength":0.6,"azimuthDeg":10.0,"elevationDeg":5.0}}
+        """.trimIndent()
+        val profile = PluginSpatialProfile.parse(org.json.JSONObject(raw))
+        val convolution = profile.convolution!!
+        assert(convolution.decaySec == 1.6f && convolution.damping == 0.5f)
+        assert(convolution.preDelayMs == 20f && convolution.wetGain == 0.15f)
+        val hrtf = profile.hrtf!!
+        assert(hrtf.strength == 0.6f && hrtf.azimuthDeg == 10f && hrtf.elevationDeg == 5f)
+        // HRTF needs two output channels; convolution alone also works in mono.
+        assert(!profile.supportsChannels(1)) { "HRTF must require stereo output" }
+        assert(profile.supportsChannels(2))
+        val convOnly = PluginSpatialProfile.parse(org.json.JSONObject(
+            """{"side":1.0,"dry":0.94,"taps":[],"convolution":{"decaySec":1.0,"damping":0.2,"preDelayMs":0.0,"wetGain":0.1}}""",
+        ))
+        assert(convOnly.supportsChannels(1))
+        assert(runCatching {
+            PluginSpatialProfile.parse(org.json.JSONObject(
+                """{"side":1.0,"dry":0.94,"taps":[],"convolution":{"decaySec":9.0,"damping":0.2,"preDelayMs":0.0,"wetGain":0.1}}""",
+            ))
+        }.isFailure)
+        assert(runCatching {
+            PluginSpatialProfile.parse(org.json.JSONObject(
+                """{"side":1.0,"dry":0.94,"taps":[],"hrtf":{"strength":1.5}}""",
+            ))
+        }.isFailure)
+    }
+
+    @Test
+    fun convolutionReverbAddsADecayingWetTail() {
+        val processor = PluginSpatialProcessor()
+        processor.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        processor.profile = PluginSpatialProfile(1f, 1f, emptyList(),
+            convolution = PluginSpatialProfile.Convolution(0.5f, 0.2f, 0f, 0.4f))
+        val frames = ByteBuffer.allocateDirect(24000 * 4).order(ByteOrder.nativeOrder())
+        for (i in 0 until 24000) {
+            val value = if (i == 0) 16384 else 0
+            frames.putShort(value.toShort())
+            frames.putShort(value.toShort())
+        }
+        frames.flip()
+        processor.queueInput(frames)
+        val out = processor.output.order(ByteOrder.nativeOrder())
+        var firstDry = Int.MAX_VALUE
+        var index = 0
+        val samples = IntArray(24000)
+        while (out.remaining() >= 4) {
+            val left = out.short.toInt()
+            out.short
+            samples[index] = left
+            if (index == 0) firstDry = left
+            index++
+        }
+        assert(firstDry == 16384) { "dry impulse must pass through unchanged, got $firstDry" }
+        fun rms(from: Int, until: Int): Double {
+            var sum = 0.0
+            for (i in from until until) sum += samples[i].toDouble() * samples[i]
+            return kotlin.math.sqrt(sum / (until - from))
+        }
+        // Wet output starts after the one-block convolution latency (~1024 frames).
+        val early = rms(1200, 6000)
+        val late = rms(18000, 23000)
+        assert(early > 5.0) { "convolution wet tail must be audible, got early rms $early" }
+        assert(late < early * 0.3) { "convolution tail must decay: early=$early late=$late" }
+    }
+
+    @Test
+    fun hrtfCrossfeedsWithInterauralDelay() {
+        fun render(hrtf: PluginSpatialProfile.Hrtf?): IntArray {
+            val processor = PluginSpatialProcessor()
+            processor.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
+            processor.flush()
+            processor.profile = PluginSpatialProfile(1f, 1f, emptyList(), hrtf = hrtf)
+            val frames = ByteBuffer.allocateDirect(300 * 4).order(ByteOrder.nativeOrder())
+            for (i in 0 until 300) {
+                val left = if (i == 0) 16384 else 0
+                frames.putShort(left.toShort())
+                frames.putShort(0)
+            }
+            frames.flip()
+            processor.queueInput(frames)
+            val out = processor.output.order(ByteOrder.nativeOrder())
+            val right = IntArray(300)
+            var i = 0
+            while (out.remaining() >= 4) {
+                out.short
+                val r = out.short.toInt()
+                if (i < 300) right[i] = r
+                i++
+            }
+            return right
+        }
+        val active = render(PluginSpatialProfile.Hrtf(1f, 0f, 0f))
+        val firstRight = active.indexOfFirst { kotlin.math.abs(it) > 0 }
+        assert(firstRight in 20..45) { "crossfeed should arrive with ITD ~30 samples, got $firstRight" }
+        assert(active[firstRight] > 0) { "crossfeed must keep polarity, got ${active[firstRight]}" }
+        val bypass = render(PluginSpatialProfile.Hrtf(0f, 0f, 0f))
+        assert(bypass.all { it == 0 }) { "zero-strength HRTF must leave the right channel silent" }
+        val dry = render(null)
+        assert(dry.all { it == 0 }) { "no HRTF must leave the right channel silent" }
+    }
+
     private fun sineFrames(count: Int, amplitude: Float, freq: Float, rate: Int = 48000): ByteBuffer {
         val buffer = ByteBuffer.allocateDirect(count * 4).order(ByteOrder.nativeOrder())
         for (i in 0 until count) {

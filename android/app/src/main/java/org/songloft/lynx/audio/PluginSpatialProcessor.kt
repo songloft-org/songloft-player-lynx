@@ -33,6 +33,8 @@ internal class PluginSpatialProfile(
     val clarity: Clarity? = null,
     val protection: Protection? = null,
     val output: Output? = null,
+    val convolution: Convolution? = null,
+    val hrtf: Hrtf? = null,
 ) {
     class Tap(val milliseconds: Double, val gain: Float)
 
@@ -83,6 +85,17 @@ internal class PluginSpatialProfile(
     /** Final output trim and limiter ceiling (dBFS). */
     class Output(val gainDb: Float, val limiterThresholdDb: Float)
 
+    /** Convolution reverb impulse parameters; wetGain already includes host gain. */
+    class Convolution(
+        val decaySec: Float,
+        val damping: Float,
+        val preDelayMs: Float,
+        val wetGain: Float,
+    )
+
+    /** Binaural HRTF crossfeed (ITD, head-shadow low-pass, pinna notch). */
+    class Hrtf(val strength: Float, val azimuthDeg: Float, val elevationDeg: Float)
+
     /**
      * Capabilities of the *current* output. A song change can move playback
      * from stereo to mono while a profile is still applied; the engine uses
@@ -93,6 +106,7 @@ internal class PluginSpatialProfile(
         if (side != 1f && channels != 2) return false
         if (rotation != null && channels != 2) return false
         if (surround != null && channels != 2) return false
+        if (hrtf != null && hrtf.strength > 0f && channels != 2) return false
         return true
     }
 
@@ -179,9 +193,25 @@ internal class PluginSpatialProfile(
                 require(gain in -12.0..12.0 && limiter in -12.0..0.0)
                 Output(gain.toFloat(), limiter.toFloat())
             }
+            val convolution = json.optJSONObject("convolution")?.let {
+                val decaySec = it.getDouble("decaySec")
+                val damping = it.getDouble("damping")
+                val preDelayMs = it.getDouble("preDelayMs")
+                val wetGain = it.getDouble("wetGain")
+                require(decaySec in 0.2..3.0 && damping in 0.0..1.0 &&
+                    preDelayMs in 0.0..80.0 && wetGain in 0.0..0.5)
+                Convolution(decaySec.toFloat(), damping.toFloat(), preDelayMs.toFloat(), wetGain.toFloat())
+            }
+            val hrtf = json.optJSONObject("hrtf")?.let {
+                val strength = it.getDouble("strength")
+                val azimuth = it.optDouble("azimuthDeg", 0.0)
+                val elevation = it.optDouble("elevationDeg", 0.0)
+                require(strength in 0.0..1.0 && azimuth in -90.0..90.0 && elevation in -45.0..45.0)
+                Hrtf(strength.toFloat(), azimuth.toFloat(), elevation.toFloat())
+            }
             return PluginSpatialProfile(
                 side.toFloat(), dry.toFloat(), taps, rotation, dynamics, texture, surround,
-                midGain.toFloat(), bass, clarity, protection, output,
+                midGain.toFloat(), bass, clarity, protection, output, convolution, hrtf,
             )
         }
     }
@@ -289,6 +319,236 @@ private class ChannelChain {
     }
 }
 
+/** In-place radix-2 complex FFT used by the partitioned convolution reverb. */
+private class Fft(val size: Int) {
+    private val levels = Integer.numberOfTrailingZeros(size)
+    private val cosTable = FloatArray(size / 2)
+    private val sinTable = FloatArray(size / 2)
+    private val reverse = IntArray(size)
+
+    init {
+        require(size > 1 && size and (size - 1) == 0) { "FFT size must be a power of two" }
+        for (i in 0 until size / 2) {
+            cosTable[i] = cos(2.0 * PI * i / size).toFloat()
+            sinTable[i] = sin(2.0 * PI * i / size).toFloat()
+        }
+        for (i in 0 until size) {
+            var x = i
+            var r = 0
+            for (j in 0 until levels) {
+                r = (r shl 1) or (x and 1)
+                x = x ushr 1
+            }
+            reverse[i] = r
+        }
+    }
+
+    fun transform(re: FloatArray, im: FloatArray, inverse: Boolean) {
+        for (i in 0 until size) {
+            val j = reverse[i]
+            if (j > i) {
+                val tr = re[i]; re[i] = re[j]; re[j] = tr
+                val ti = im[i]; im[i] = im[j]; im[j] = ti
+            }
+        }
+        var len = 2
+        while (len <= size) {
+            val half = len / 2
+            val step = size / len
+            for (i in 0 until size step len) {
+                var k = 0
+                for (j in i until i + half) {
+                    val wr = cosTable[k]
+                    val wi = if (inverse) sinTable[k] else -sinTable[k]
+                    val xr = re[j + half]
+                    val xi = im[j + half]
+                    val tr = xr * wr - xi * wi
+                    val ti = xr * wi + xi * wr
+                    re[j + half] = re[j] - tr
+                    im[j + half] = im[j] - ti
+                    re[j] += tr
+                    im[j] += ti
+                    k += step
+                }
+            }
+            len = len shl 1
+        }
+        if (inverse) {
+            val scale = 1f / size
+            for (i in 0 until size) {
+                re[i] *= scale
+                im[i] *= scale
+            }
+        }
+    }
+}
+
+/**
+ * Uniform partitioned FFT convolution (overlap-add). An impulse response of
+ * up to 3 s is split into 1024-sample partitions; each block costs one forward
+ * FFT, one multiply-accumulate over the partitions and one inverse FFT, which
+ * is far cheaper than a 3 s direct FIR while still being exact convolution.
+ * Output is delayed by one block (1024 samples, ~21 ms at 48 kHz).
+ */
+private class BlockConvolver(private val blockSize: Int) {
+    private val fftSize = blockSize * 2
+    private val fft = Fft(fftSize)
+    private var partRe: Array<FloatArray> = emptyArray()
+    private var partIm: Array<FloatArray> = emptyArray()
+    private var histRe: Array<FloatArray> = emptyArray()
+    private var histIm: Array<FloatArray> = emptyArray()
+    private val inputRe = FloatArray(fftSize)
+    private val inputIm = FloatArray(fftSize)
+    private val outRe = FloatArray(fftSize)
+    private val outIm = FloatArray(fftSize)
+    private val inBlock = FloatArray(blockSize)
+    private val outBlock = FloatArray(blockSize)
+    private val tail = FloatArray(blockSize)
+    private var inPos = 0
+    private var outPos = 0
+    private var parts = 0
+
+    fun setImpulse(impulse: FloatArray) {
+        parts = max(1, (impulse.size + blockSize - 1) / blockSize)
+        partRe = Array(parts) { FloatArray(fftSize) }
+        partIm = Array(parts) { FloatArray(fftSize) }
+        for (p in 0 until parts) {
+            val dst = partRe[p]
+            val start = p * blockSize
+            val end = min(impulse.size, start + blockSize)
+            for (i in start until end) dst[i - start] = impulse[i]
+            fft.transform(dst, partIm[p], false)
+        }
+        histRe = Array(parts) { FloatArray(fftSize) }
+        histIm = Array(parts) { FloatArray(fftSize) }
+        inBlock.fill(0f)
+        outBlock.fill(0f)
+        tail.fill(0f)
+        inPos = 0
+        outPos = 0
+    }
+
+    fun reset() {
+        for (a in histRe) a.fill(0f)
+        for (a in histIm) a.fill(0f)
+        inBlock.fill(0f)
+        outBlock.fill(0f)
+        tail.fill(0f)
+        inPos = 0
+        outPos = 0
+    }
+
+    fun process(x: Float): Float {
+        val y = if (parts == 0) 0f else outBlock[outPos]
+        if (parts == 0) return 0f
+        inBlock[inPos++] = x
+        outPos++
+        if (inPos == blockSize) {
+            compute()
+            inPos = 0
+            outPos = 0
+        }
+        return y
+    }
+
+    private fun compute() {
+        inputRe.fill(0f)
+        inputIm.fill(0f)
+        for (i in 0 until blockSize) inputRe[i] = inBlock[i]
+        fft.transform(inputRe, inputIm, false)
+        for (p in parts - 1 downTo 1) {
+            System.arraycopy(histRe[p - 1], 0, histRe[p], 0, fftSize)
+            System.arraycopy(histIm[p - 1], 0, histIm[p], 0, fftSize)
+        }
+        System.arraycopy(inputRe, 0, histRe[0], 0, fftSize)
+        System.arraycopy(inputIm, 0, histIm[0], 0, fftSize)
+        outRe.fill(0f)
+        outIm.fill(0f)
+        for (p in 0 until parts) {
+            val hr = partRe[p]
+            val hi = partIm[p]
+            val xr = histRe[p]
+            val xi = histIm[p]
+            for (i in 0 until fftSize) {
+                outRe[i] += hr[i] * xr[i] - hi[i] * xi[i]
+                outIm[i] += hr[i] * xi[i] + hi[i] * xr[i]
+            }
+        }
+        fft.transform(outRe, outIm, true)
+        for (i in 0 until blockSize) {
+            outBlock[i] = outRe[i] + tail[i]
+            tail[i] = outRe[i + blockSize]
+        }
+    }
+}
+
+/** Streaming binaural HRTF renderer: ITD, head-shadow low-pass and pinna notch. */
+private class HrtfState {
+    private val delayLeft = FloatArray(512)
+    private val delayRight = FloatArray(512)
+    private var writeIndex = 0
+    private val pinnaLeft = Biquad()
+    private val pinnaRight = Biquad()
+    private var crossLpLeft = 0f
+    private var crossLpRight = 0f
+    private var delayLtoR = 0
+    private var delayRtoL = 0
+    private var lpCoefficient = 0.2f
+    private var ownGain = 1f
+    private var crossGain = 0.3f
+    var active = false
+        private set
+
+    fun configure(config: PluginSpatialProfile.Hrtf?, rate: Int) {
+        if (config == null || config.strength <= 0f || rate <= 0) {
+            active = false
+            reset()
+            return
+        }
+        active = true
+        val strength = config.strength
+        val base = 0.00062f * rate * (0.65f + 0.35f * strength)
+        val azimuth = (config.azimuthDeg / 90f).coerceIn(-1f, 1f)
+        delayLtoR = (base * (1f + 0.35f * azimuth)).roundToInt().coerceIn(1, 500)
+        delayRtoL = (base * (1f - 0.35f * azimuth)).roundToInt().coerceIn(1, 500)
+        val cutoff = max(700f, 2300f - 1000f * strength)
+        lpCoefficient = (1 - exp(-2.0 * PI * cutoff / rate)).toFloat()
+        ownGain = 1f - 0.18f * strength
+        crossGain = 0.28f + 0.4f * strength
+        val notch = (5500f + 110f * config.elevationDeg).coerceIn(2200f, min(11000f, rate * 0.45f))
+        pinnaLeft.peaking(rate, notch, 3.2f, -6f * strength)
+        pinnaRight.peaking(rate, notch, 3.2f, -6f * strength)
+    }
+
+    fun reset() {
+        delayLeft.fill(0f)
+        delayRight.fill(0f)
+        writeIndex = 0
+        pinnaLeft.reset()
+        pinnaRight.reset()
+        crossLpLeft = 0f
+        crossLpRight = 0f
+    }
+
+    /** Returns left and right samples after binaural crossfeed. */
+    fun process(left: Float, right: Float): Pair<Float, Float> {
+        if (!active) return left to right
+        val size = delayLeft.size
+        val readLeft = (writeIndex - delayLtoR + size) % size
+        val readRight = (writeIndex - delayRtoL + size) % size
+        val toRightEar = delayLeft[readLeft]
+        val toLeftEar = delayRight[readRight]
+        delayLeft[writeIndex] = left
+        delayRight[writeIndex] = right
+        writeIndex = (writeIndex + 1) % size
+        crossLpLeft += lpCoefficient * (toLeftEar - crossLpLeft)
+        crossLpRight += lpCoefficient * (toRightEar - crossLpRight)
+        val crossLeft = pinnaLeft.process(crossLpLeft) * crossGain
+        val crossRight = pinnaRight.process(crossLpRight) * crossGain
+        return (left * ownGain + crossLeft) to (right * ownGain + crossRight)
+    }
+}
+
 @UnstableApi
 internal class PluginSpatialProcessor : BaseAudioProcessor() {
     @Volatile var profile: PluginSpatialProfile? = null
@@ -314,6 +574,11 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
     private var surroundRight = DelayLine(1)
     private var chainLeft = ChannelChain()
     private var chainRight = ChannelChain()
+    private val convolverLeft = BlockConvolver(1024)
+    private val convolverRight = BlockConvolver(1024)
+    private var convolutionActive = false
+    private var convolutionKey = ""
+    private val hrtfState = HrtfState()
     private var sideLow = 0f
     private var lfeStage1 = 0f
     private var lfeStage2 = 0f
@@ -431,6 +696,9 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
         outputGain = 1f
         protectionDynamics = null
         resetDynamics()
+        convolverLeft.reset()
+        convolverRight.reset()
+        hrtfState.reset()
     }
 
     override fun onReset() {
@@ -438,6 +706,9 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
         left = FloatArray(0)
         right = FloatArray(0)
         resetDynamics()
+        convolverLeft.reset()
+        convolverRight.reset()
+        hrtfState.reset()
     }
 
     private fun resetDynamics() {
@@ -506,6 +777,58 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
             min(1f, 10.0.pow(-(2f + 10f * it.strength) / 20.0).toFloat())
         } ?: 1f
         limiterCeiling = min(outputCeiling, protectionCeiling).coerceIn(0.2f, 0.995f)
+
+        val convolution = next.convolution
+        if (convolution == null) {
+            convolutionActive = false
+            convolutionKey = ""
+        } else {
+            val key = "${convolution.decaySec}|${convolution.damping}|${convolution.preDelayMs}|" +
+                "${convolution.wetGain}|$rate"
+            if (key != convolutionKey) {
+                convolutionKey = key
+                convolutionActive = true
+                convolverLeft.setImpulse(generateImpulse(convolution, 12345L, rate))
+                convolverRight.setImpulse(generateImpulse(convolution, 54321L, rate))
+            }
+        }
+        hrtfState.configure(next.hrtf, rate)
+    }
+
+    /**
+     * Deterministic damped-noise impulse response normalised to the supplied
+     * wet gain (L2 norm), with a short fade-in and optional pre-delay.
+     */
+    private fun generateImpulse(
+        config: PluginSpatialProfile.Convolution,
+        seed: Long,
+        rate: Int,
+    ): FloatArray {
+        val seconds = config.decaySec.coerceIn(0.2f, 3f)
+        val length = (seconds * rate).toInt().coerceAtLeast(64)
+        val preDelay = (config.preDelayMs / 1000f * rate).toInt().coerceIn(0, length - 1)
+        val impulse = FloatArray(length)
+        var state = seed and 0xffffffffL
+        val cutoff = max(400f, 9000f * (1f - 0.82f * config.damping.coerceIn(0f, 1f)))
+        val lpCoefficient = (1 - exp(-2.0 * PI * cutoff / rate)).toFloat()
+        var lowPassed = 0f
+        val fadeSamples = max(1, (0.002f * rate).toInt())
+        for (i in preDelay until length) {
+            state = (state * 1664525L + 1013904223L) and 0xffffffffL
+            val noise = ((state ushr 8).toInt().toFloat() / 8388608f) - 1f
+            lowPassed += lpCoefficient * (noise - lowPassed)
+            val t = (i - preDelay).toDouble() / rate
+            val envelope = exp(-6.907755 * t / seconds).toFloat()
+            val fade = min(1f, (i - preDelay).toFloat() / fadeSamples)
+            impulse[i] = lowPassed * envelope * fade
+        }
+        var energy = 0.0
+        for (v in impulse) energy += v.toDouble() * v
+        if (energy > 1e-12) {
+            val scale = (config.wetGain / sqrt(energy)).toFloat()
+            for (i in impulse.indices) impulse[i] *= scale
+        }
+        return impulse
     }
 
     override fun queueInput(input: ByteBuffer) {
@@ -537,7 +860,9 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
                 // and envelopes so dragging a slider in live tuning does not
                 // click or reset the room tail. Only a structural change clears.
                 if (previous == null || previous.taps.size != next.taps.size ||
-                    (previous.surround == null) != (next.surround == null)) {
+                    (previous.surround == null) != (next.surround == null) ||
+                    (previous.convolution == null) != (next.convolution == null) ||
+                    (previous.hrtf == null) != (next.hrtf == null)) {
                     left.fill(0f)
                     right.fill(0f)
                     cursor = 0
@@ -547,6 +872,9 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
                     sideLow = 0f
                     lfeStage1 = 0f
                     lfeStage2 = 0f
+                    convolverLeft.reset()
+                    convolverRight.reset()
+                    hrtfState.reset()
                 }
             }
             val rotation = if (stereoOnly) next.rotation else null
@@ -598,6 +926,15 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
                 next.texture?.let { config ->
                     processedL = textureLeft.process(processedL, config)
                     if (stereoOnly) processedR = textureRight.process(processedR, config)
+                }
+                if (convolutionActive) {
+                    processedL += convolverLeft.process(processedL)
+                    if (stereoOnly) processedR += convolverRight.process(processedR)
+                }
+                if (stereoOnly && hrtfState.active) {
+                    val binaural = hrtfState.process(processedL, processedR)
+                    processedL = binaural.first
+                    processedR = binaural.second
                 }
                 if (protection != null) {
                     processedL = chainLeft.protectionShelf.process(processedL)

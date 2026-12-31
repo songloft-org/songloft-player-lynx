@@ -18,10 +18,34 @@ export interface RotationConfig {
   depth: number
 }
 
-/** Numeric reverb tuning: `size` 0 = small room .. 1 = large hall, `level` 0..1 wet amount. */
+/**
+ * Numeric reverb tuning: `size` 0 = small room .. 1 = large hall, `level`
+ * 0..1 wet amount. Supplying `decay`, `damping` or `preDelayMs` switches the
+ * native host to a real convolution impulse response (IR), where `decay` is
+ * the RT60 tail in seconds, `damping` rolls off highs in the tail and
+ * `preDelayMs` is the gap before the reverb onset.
+ */
 export interface ReverbConfig {
   size: number
   level: number
+  decay?: number
+  damping?: number
+  preDelayMs?: number
+}
+
+/** Convolution reverb resolved for the native processor. */
+export interface ConvolutionConfig {
+  decaySec: number
+  damping: number
+  preDelayMs: number
+  wetGain: number
+}
+
+/** Binaural HRTF crossfeed: `strength` wet mix, angles in degrees. */
+export interface HrtfConfig {
+  strength: number
+  azimuthDeg?: number
+  elevationDeg?: number
 }
 
 /** Numeric stereo width: `width` scales the side channel, `focus` lifts the centre image. */
@@ -106,9 +130,25 @@ export function rotationValid(value: unknown): value is RotationConfig {
 }
 
 export function reverbConfigValid(value: unknown): value is ReverbConfig {
-  if (!isPlainObject(value) || !onlyKeys(value, ['size', 'level'])) return false
-  const { size, level } = value
-  return within(size, 0, 1) && within(level, 0, 1)
+  if (!isPlainObject(value) || !onlyKeys(value, ['size', 'level', 'decay', 'damping', 'preDelayMs'])) return false
+  const { size, level, decay, damping, preDelayMs } = value
+  return within(size, 0, 1) && within(level, 0, 1) &&
+    (decay === undefined || within(decay, 0.2, 3)) &&
+    (damping === undefined || within(damping, 0, 1)) &&
+    (preDelayMs === undefined || within(preDelayMs, 0, 80))
+}
+
+/** True when the reverb config asks for convolution IR instead of early taps. */
+export function reverbUsesConvolution(config: ReverbConfig): boolean {
+  return config.decay !== undefined || config.damping !== undefined || config.preDelayMs !== undefined
+}
+
+export function hrtfConfigValid(value: unknown): value is HrtfConfig {
+  if (!isPlainObject(value) || !onlyKeys(value, ['strength', 'azimuthDeg', 'elevationDeg'])) return false
+  const { strength, azimuthDeg, elevationDeg } = value
+  return within(strength, 0, 1) &&
+    (azimuthDeg === undefined || within(azimuthDeg, -90, 90)) &&
+    (elevationDeg === undefined || within(elevationDeg, -45, 45))
 }
 
 export function widthConfigValid(value: unknown): value is WidthConfig {
@@ -278,6 +318,7 @@ export interface SpatialTuning {
   clarity?: ClarityConfig
   protection?: ProtectionConfig
   output?: OutputConfig
+  hrtf?: HrtfConfig
 }
 
 export interface SpatialConfig extends SpatialTuning {
@@ -293,7 +334,14 @@ export interface SpatialConfig extends SpatialTuning {
 function resolveReverb(value: ReverbInput | undefined): ReverbConfig | undefined {
   if (!value) return undefined
   if (typeof value === 'string') return REVERB_TUNING[assertPreset(value, REVERB_PRESETS, 'reverb')]
-  if (reverbConfigValid(value)) return { size: value.size, level: value.level }
+  if (reverbConfigValid(value)) {
+    return {
+      size: value.size, level: value.level,
+      ...(value.decay !== undefined ? { decay: value.decay } : {}),
+      ...(value.damping !== undefined ? { damping: value.damping } : {}),
+      ...(value.preDelayMs !== undefined ? { preDelayMs: value.preDelayMs } : {}),
+    }
+  }
   throw new Error('unsupported reverb configuration')
 }
 
@@ -339,18 +387,27 @@ export function spatialProfileFor(config: SpatialConfig) {
   const reverbConfig = resolveReverb(config.reverb)
   const { side, focus } = resolveWidth(config.width)
   const midGain = 1 + 0.35 * focus
-  const taps = reverbConfig ? impulse(reverbConfig) : []
-  const dry = taps.length === 0 ? 1 : 0.94
+  const convolution = reverbConfig && reverbUsesConvolution(reverbConfig)
+  const taps = reverbConfig && !convolution ? impulse(reverbConfig) : []
+  const wetL1 = reverbConfig ? 0.28 * reverbConfig.level : 0
+  const dry = reverbConfig ? 0.94 : 1
   const bands = config.equalizerBands ?? []
   const bass = config.bass && bassConfigValid(config.bass) ? config.bass : undefined
   const clarity = config.clarity && clarityConfigValid(config.clarity) ? config.clarity : undefined
   const protection = config.protection && protectionConfigValid(config.protection) ? config.protection : undefined
   const output = config.output && outputConfigValid(config.output) ? config.output : undefined
+  const hrtf = config.hrtf && hrtfConfigValid(config.hrtf)
+    ? {
+      strength: config.hrtf.strength,
+      azimuthDeg: config.hrtf.azimuthDeg ?? 0,
+      elevationDeg: config.hrtf.elevationDeg ?? 0,
+    }
+    : undefined
 
   // Native profiles enforce (dry + Σ|tap|) * side <= 1. Normalise once to that
   // ceiling instead of additionally dividing by width, makeup, texture and
   // surround factors one after another.
-  const l1 = dry + taps.reduce((sum, tap) => sum + Math.abs(tap.gain), 0)
+  const l1 = dry + (convolution ? wetL1 : taps.reduce((sum, tap) => sum + Math.abs(tap.gain), 0))
   const protocolGain = 1 / (l1 * side)
 
   // Composite peak estimate: decorrelated reflections and rear channels add
@@ -358,7 +415,9 @@ export function spatialProfileFor(config: SpatialConfig) {
   // clarity boosts only shape a frequency band, so they use a small energy
   // weight instead of their full linear gain; the processor's limiter
   // catches the rest.
-  const reverbPeak = Math.sqrt(dry * dry + taps.reduce((sum, tap) => sum + tap.gain * tap.gain, 0))
+  const reverbPeak = convolution
+    ? Math.sqrt(dry * dry + wetL1 * wetL1)
+    : Math.sqrt(dry * dry + taps.reduce((sum, tap) => sum + tap.gain * tap.gain, 0))
   const widthPeak = Math.sqrt(1 + (side * side - 1) * 0.35) *
     Math.sqrt(1 + (midGain * midGain - 1) * 0.5)
   const surroundPeak = surround
@@ -370,6 +429,14 @@ export function spatialProfileFor(config: SpatialConfig) {
   const combinedPeak = reverbPeak * widthPeak * surroundPeak * makeup * eqGain * bassPeak * clarityPeak
   const peakGain = combinedPeak > 1 ? 0.98 / combinedPeak : 1
   const gain = Math.min(protocolGain, peakGain)
+  const convolutionProfile: ConvolutionConfig | undefined = convolution && reverbConfig
+    ? {
+      decaySec: reverbConfig.decay ?? 0.5 + 2 * reverbConfig.size,
+      damping: reverbConfig.damping ?? 0.4,
+      preDelayMs: reverbConfig.preDelayMs ?? 0,
+      wetGain: wetL1 * gain,
+    }
+    : undefined
 
   return {
     side, dry: dry * gain, taps: taps.map(tap => ({ ...tap, gain: tap.gain * gain })),
@@ -378,10 +445,12 @@ export function spatialProfileFor(config: SpatialConfig) {
     ...(dynamics ? { dynamics } : {}),
     ...(texture ? { texture } : {}),
     ...(surround ? { surround } : {}),
+    ...(convolutionProfile ? { convolution: convolutionProfile } : {}),
     ...(bass ? { bass } : {}),
     ...(clarity ? { clarity } : {}),
     ...(protection ? { protection } : {}),
     ...(output ? { output } : {}),
+    ...(hrtf ? { hrtf } : {}),
   }
 }
 

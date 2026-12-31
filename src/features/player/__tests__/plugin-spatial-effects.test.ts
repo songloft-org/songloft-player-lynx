@@ -3,7 +3,7 @@ import {
   DYNAMICS_PRESETS, REVERB_PRESETS, STEREO_WIDTH_PRESETS, SURROUND_CONFIGS,
   SURROUND_PRESETS, TEXTURE_PRESETS, bassConfigValid, clarityConfigValid,
   dynamicsConfigValid, equalizerPeakGain, outputConfigValid, protectionConfigValid,
-  reverbConfigValid, spatialProfile, spatialProfileFor, textureConfigValid,
+  hrtfConfigValid, reverbConfigValid, reverbUsesConvolution, spatialProfile, spatialProfileFor, textureConfigValid,
   widthConfigValid,
 } from '../domain/plugin-spatial-effects.js'
 import { EQ_PRESETS } from '../domain/eq-presets.js'
@@ -118,5 +118,51 @@ describe('plugin spatial loudness and headroom', () => {
     expect(protectionConfigValid({ strength: 1.5 })).toBe(false)
     expect(outputConfigValid({ gainDb: 0, limiterThresholdDb: -20 })).toBe(false)
     expect(() => spatialProfileFor({ reverb: { size: 2, level: 1 } })).toThrow()
+  })
+})
+
+describe('convolution reverb and HRTF modules', () => {
+  it('switches to a normalised convolution profile when decay/damping/pre-delay are supplied', () => {
+    const legacy = spatialProfileFor({ reverb: { size: 0.5, level: 0.6 } })
+    expect(legacy.convolution).toBeUndefined()
+    expect(legacy.taps.length).toBe(12)
+
+    const profile = spatialProfileFor({
+      reverb: { size: 0.7, level: 0.6, decay: 2.2, damping: 0.5, preDelayMs: 25 },
+    })
+    expect(profile.taps).toHaveLength(0)
+    expect(profile.convolution).toBeDefined()
+    expect(profile.convolution!.decaySec).toBe(2.2)
+    expect(profile.convolution!.damping).toBe(0.5)
+    expect(profile.convolution!.preDelayMs).toBe(25)
+    // Wet gain stays under the host's 0.5 ceiling and the dry budget stays safe.
+    expect(profile.convolution!.wetGain).toBeGreaterThan(0.05)
+    expect(profile.convolution!.wetGain).toBeLessThan(0.2)
+    expect(profile.dry).toBeGreaterThan(0.6)
+    expect(profile.dry).toBeLessThanOrEqual(0.94)
+    // Defaults fill in when only one convolution field is given.
+    const partial = spatialProfileFor({ reverb: { size: 0.5, level: 0.5, decay: 1.5 } })
+    expect(partial.convolution!.damping).toBeCloseTo(0.4)
+    expect(partial.convolution!.preDelayMs).toBe(0)
+    // Missing decay falls back to size-derived RT60 within range.
+    const sized = spatialProfileFor({ reverb: { size: 1, level: 0.5, damping: 0.3 } })
+    expect(sized.convolution!.decaySec).toBeCloseTo(2.5)
+    expect(reverbUsesConvolution({ size: 0.5, level: 0.5, preDelayMs: 10 })).toBe(true)
+    expect(reverbUsesConvolution({ size: 0.5, level: 0.5 })).toBe(false)
+  })
+
+  it('passes HRTF strength and angles through and rejects out-of-range values', () => {
+    const profile = spatialProfileFor({
+      hrtf: { strength: 0.6, azimuthDeg: -20, elevationDeg: 15 },
+    })
+    expect(profile.hrtf).toEqual({ strength: 0.6, azimuthDeg: -20, elevationDeg: 15 })
+    const defaults = spatialProfileFor({ hrtf: { strength: 0.3 } })
+    expect(defaults.hrtf).toEqual({ strength: 0.3, azimuthDeg: 0, elevationDeg: 0 })
+    expect(spatialProfileFor({ hrtf: { strength: 0 } }).hrtf).toEqual({ strength: 0, azimuthDeg: 0, elevationDeg: 0 })
+    expect(hrtfConfigValid({ strength: 1.2 })).toBe(false)
+    expect(hrtfConfigValid({ strength: 0.5, azimuthDeg: 120 })).toBe(false)
+    expect(hrtfConfigValid({ strength: 0.5, elevationDeg: -60 })).toBe(false)
+    expect(() => spatialProfileFor({ reverb: { size: 0.5, level: 0.5, decay: 0.05 } })).toThrow()
+    expect(() => spatialProfileFor({ reverb: { size: 0.5, level: 0.5, preDelayMs: 120 } })).toThrow()
   })
 })
