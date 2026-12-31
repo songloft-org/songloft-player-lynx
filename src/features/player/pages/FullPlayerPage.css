@@ -81,6 +81,9 @@
 }
 
 .full-player__details {
+  /* Positioned ancestor for the lyric-offset floating button, which pins
+     itself to the right of the centred title block. */
+  position: relative;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;

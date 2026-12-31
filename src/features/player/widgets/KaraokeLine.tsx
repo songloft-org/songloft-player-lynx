@@ -24,8 +24,19 @@ import {
   lyricWordProgress,
   type PlaybackAnchor,
 } from '../domain/playback-clock.js'
+import { queueSongKey } from '../domain/queue.js'
 import { usePlayerStore } from '../store/player-store.js'
+import { currentEffectiveLyricOffsetMs, useLyricOffsetStore } from '../store/lyric-offset-store.js'
 import './KaraokeLine.css'
+
+/** Effective lyric offset for whatever is playing right now. */
+function effectiveOffsetMs(): number {
+  const state = usePlayerStore.getState()
+  return currentEffectiveLyricOffsetMs({
+    songKey: state.currentSong ? queueSongKey(state.currentSong) : undefined,
+    playlistId: state.sourcePlaylistId,
+  })
+}
 
 function currentColors(video: boolean) {
   const surface = getSurfaceAppearance()
@@ -42,6 +53,9 @@ function currentColors(video: boolean) {
 /** Only the active line animates. No frame-rate updates enter the queue or lyric-list stores. */
 export function KaraokeLine({ line, video = false }: { line: LyricLine; video?: boolean }) {
   const [position, setPosition] = useState(usePlayerStore.getState().currentTime)
+  // Effective offset as local state, refreshed by the subscriptions below:
+  // the frame loop tracks the raw position, word progress runs behind it.
+  const [offsetMs, setOffsetMs] = useState(effectiveOffsetMs)
   const [colors, setColors] = useState(() => currentColors(video))
   useEffect(() => {
     let alive = true
@@ -72,7 +86,9 @@ export function KaraokeLine({ line, video = false }: { line: LyricLine; video?: 
         visible &&
         !reduced &&
         anchor.playing &&
-        value < lastWordEnd &&
+        // Word progress runs at position - offset, so the animation has to
+        // outlive the last word by the same shift.
+        value - effectiveOffsetMs() < lastWordEnd &&
         now() - anchor.atMs < 1000
       ) {
         timer = setTimeout(frame, 33)
@@ -100,6 +116,7 @@ export function KaraokeLine({ line, video = false }: { line: LyricLine; video?: 
           : estimatedPlaybackPosition(anchor, now())
       previous = state
       anchor = anchorFrom(positionMs)
+      setOffsetMs(effectiveOffsetMs())
       frame()
     })
     const stopVisibility = subscribeAppVisibility((next) => {
@@ -110,8 +127,14 @@ export function KaraokeLine({ line, video = false }: { line: LyricLine; video?: 
         frame()
       }
     })
+    // An offset change while paused must repaint the word fill at once.
+    const stopOffset = useLyricOffsetStore.subscribe(() => {
+      setOffsetMs(effectiveOffsetMs())
+      frame()
+    })
     const stops = [
       stopPlayer,
+      stopOffset,
       stopVisibility,
       subscribeSurfaceAppearance(updateColors),
       subscribeActiveThemePack(updateColors),
@@ -125,11 +148,13 @@ export function KaraokeLine({ line, video = false }: { line: LyricLine; video?: 
     }
   }, [line, video])
 
+  const displayPosition = position - offsetMs
+
   const useTextFill = readLynxGlobal()?.__globalProps?.karaokeTextFillSupported === true
   return (
     <text className={video ? 'karaoke-line karaoke-line--video' : 'karaoke-line'} text-maxline='3'>
       {line.words?.map((word, index) => {
-        const progress = lyricWordProgress(word, position)
+        const progress = lyricWordProgress(word, displayPosition)
         const partial = useTextFill && progress > 0 && progress < 1
         const stop = `${progress * 100}%`
         return (

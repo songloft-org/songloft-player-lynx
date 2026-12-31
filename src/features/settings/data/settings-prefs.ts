@@ -18,6 +18,10 @@ import {
   PREF_SERVER_URL,
 } from '../../auth/store/index.js'
 import { coercePlayMode } from '../domain/settings-model.js'
+import {
+  parseLyricOffsets,
+  type LyricOffsets,
+} from '../../player/domain/lyric-offset.js'
 
 /** prefs key for the default (preferred) play mode. */
 export const PREF_DEFAULT_PLAY_MODE = 'default_play_mode'
@@ -203,6 +207,25 @@ export async function writeNotificationLyricInTitle(
   storage: SongloftStorage = getSongloftStorage(),
 ): Promise<void> {
   await tryWritePref(storage, PREF_NOTIFICATION_LYRIC_IN_TITLE, String(enabled))
+}
+
+const PREF_LYRIC_OFFSETS = 'lyric_offsets'
+
+/**
+ * Lyric timing offsets (global / per-playlist / per-song) as one JSON pref.
+ * Parsing is tolerant: a malformed value reads back as no offsets.
+ */
+export async function readLyricOffsets(
+  storage: SongloftStorage = getSongloftStorage(),
+): Promise<LyricOffsets> {
+  return parseLyricOffsets(await tryReadPref(storage, PREF_LYRIC_OFFSETS))
+}
+
+export async function writeLyricOffsets(
+  offsets: LyricOffsets,
+  storage: SongloftStorage = getSongloftStorage(),
+): Promise<void> {
+  await tryWritePref(storage, PREF_LYRIC_OFFSETS, JSON.stringify(offsets))
 }
 
 export type FloatingLyricFontSize = 'small' | 'medium' | 'large'

@@ -1,0 +1,161 @@
+/* Lyric offset: floating entry button on the title row + compact panel
+   between the title block and the progress bar. All colors/sizes via
+   theme tokens so the control follows light/dark and the cover backdrop. */
+
+/* Round button pinned to the right of the centred title/artist block.
+   The owner (`.full-player__details`) is the positioned ancestor; the top
+   offset centres the button on the title block below its top margin. */
+.lyric-offset__fab {
+  position: absolute;
+  right: 0;
+  top: calc(var(--space-3) + 11px);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-pill);
+  background-color: var(--tertiary-system-fill);
+  border: 1px solid var(--material-border);
+}
+
+/* Effective-offset badge, only rendered while an offset applies. */
+.lyric-offset__badge {
+  position: absolute;
+  top: -7px;
+  right: -12px;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-pill);
+  background-color: var(--accent);
+}
+
+.lyric-offset__badge-text {
+  color: var(--accent-content);
+  font-size: var(--font-caption2);
+  line-height: 14px;
+}
+
+/* Panel surface comes from ModalMaterial (blur + themed fill); the owner
+   carries only the border, radius and shadow, like the player sheets. */
+.lyric-offset__panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin-bottom: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--material-border);
+  box-shadow: var(--shadow-sm);
+}
+
+.lyric-offset__row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Scope row and chip row keep the heights the design was approved at;
+   reset and close align to the segmented control's row. */
+.lyric-offset__row--scope {
+  height: 26px;
+}
+
+.lyric-offset__row--chips {
+  height: 28px;
+  margin-top: var(--space-2);
+}
+
+.lyric-offset__segmented {
+  display: flex;
+  flex-direction: row;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background-color: var(--tertiary-system-fill);
+}
+
+.lyric-offset__segment {
+  display: flex;
+  align-items: center;
+  padding: 3px var(--space-2);
+  border-radius: var(--radius-pill);
+}
+
+.lyric-offset__segment--selected {
+  background-color: var(--accent);
+}
+
+.lyric-offset__segment--disabled {
+  opacity: 0.4;
+}
+
+.lyric-offset__segment-text {
+  color: var(--secondary-label);
+  font-size: var(--font-caption1);
+  line-height: 16px;
+}
+
+.lyric-offset__segment-text--selected {
+  color: var(--accent-content);
+}
+
+.lyric-offset__spacer {
+  flex: 1;
+}
+
+.lyric-offset__reset {
+  display: flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 var(--space-1);
+}
+
+.lyric-offset__reset-text {
+  color: var(--secondary-label);
+  font-size: var(--font-caption1);
+  line-height: 26px;
+  opacity: 0.55;
+}
+
+/* Reset only lights up while the active scope carries an offset. */
+.lyric-offset__reset-text--active {
+  color: var(--system-red);
+  opacity: 1;
+}
+
+.lyric-offset__close {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-pill);
+  background-color: var(--tertiary-system-fill);
+}
+
+.lyric-offset__chip {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  background-color: var(--tertiary-system-fill);
+}
+
+.lyric-offset__chip-text {
+  color: var(--label);
+  font-size: var(--font-caption1);
+}
+
+.lyric-offset__value {
+  flex: 1;
+  color: var(--accent);
+  font-size: var(--font-footnote);
+  font-weight: var(--weight-semibold);
+  line-height: 28px;
+  text-align: center;
+}

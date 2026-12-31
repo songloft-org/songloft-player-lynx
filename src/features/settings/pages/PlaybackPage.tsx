@@ -6,6 +6,12 @@ import { getPlatformCapabilities } from '../../../native/platform-capabilities.j
 import { setAudioQualityCache, setNormalizeEnabled, usePlayerStore } from '../../player/store/player-store.js'
 import { remotePlayer, setRemotePlayerEnabled } from '../../player/data/remote-player.js'
 import { useLyricStore } from '../../player/store/lyric-store.js'
+import { useLyricOffsetStore } from '../../player/store/lyric-offset-store.js'
+import {
+  LYRIC_OFFSET_STEP_MS,
+  formatLyricOffset,
+  stepLyricOffset,
+} from '../../player/domain/lyric-offset.js'
 import { resetShortcutBindings, webShortcuts } from '../../player/data/web-shortcuts.js'
 import { SHORTCUT_ACTIONS, shortcutLabel } from '../../player/domain/shortcut-bindings.js'
 import { hasPlaybackKeys } from '../../../native/web-playback-keys.js'
@@ -82,6 +88,13 @@ export function PlaybackPage() {
   const songTitleScrolling = useSyncExternalStore(subscribeSongTitleScrolling, getSongTitleScrolling)
   const lyricsKeepScreenOn = useSyncExternalStore(lyricsScreenAwake.subscribe, () => lyricsScreenAwake.getState().enabled)
   useEffect(() => { void loadLyricsScreenAwake() }, [])
+  // Global lyric offset — the same value the player panel's "All" scope
+  // edits. Subscribed rather than the zustand hook (see LyricOffsetControl).
+  const globalLyricOffsetMs = useSyncExternalStore(
+    useLyricOffsetStore.subscribe,
+    () => useLyricOffsetStore.getState().offsets.global,
+  )
+  useEffect(() => { void useLyricOffsetStore.getState().load() }, [])
 
   // ── Playback state ───────────────────────────────────────────────────────
   const [audioQuality, setAudioQuality] = useState<AudioQuality>('original')
@@ -279,6 +292,41 @@ export function PlaybackPage() {
           checked={notificationLyricInTitle}
           onChange={(next) => { setNotificationLyricInTitle(next); void writeNotificationLyricInTitle(next); useLyricStore.getState().setNotificationLyricInTitle(next) }}
           testId='settings-notification-lyric-title'
+        />
+        <SettingsRow
+          icon='timer'
+          title={t('lyricOffset.title')}
+          subtitle={t('lyricOffset.subtitle')}
+          trailingContent={(
+            <view className='settings-stepper'>
+              <view
+                className='settings-stepper__btn'
+                data-testid='settings-lyric-offset-minus'
+                bindtap={() => {
+                  useLyricOffsetStore.getState().setOffset(
+                    'global', null, stepLyricOffset(globalLyricOffsetMs, -LYRIC_OFFSET_STEP_MS))
+                  useLyricStore.getState().syncPosition(usePlayerStore.getState().currentTime)
+                }}
+              >
+                <text className='settings-stepper__btn-text'>−</text>
+              </view>
+              <text className='settings-stepper__value' data-testid='settings-lyric-offset-value'>
+                {formatLyricOffset(globalLyricOffsetMs)}
+              </text>
+              <view
+                className='settings-stepper__btn'
+                data-testid='settings-lyric-offset-plus'
+                bindtap={() => {
+                  useLyricOffsetStore.getState().setOffset(
+                    'global', null, stepLyricOffset(globalLyricOffsetMs, LYRIC_OFFSET_STEP_MS))
+                  useLyricStore.getState().syncPosition(usePlayerStore.getState().currentTime)
+                }}
+              >
+                <text className='settings-stepper__btn-text'>+</text>
+              </view>
+            </view>
+          )}
+          testId='settings-lyric-offset'
         />
         {getPlatformCapabilities().floatingLyric
           ? (

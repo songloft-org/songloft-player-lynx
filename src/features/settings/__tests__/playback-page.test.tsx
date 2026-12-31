@@ -60,6 +60,8 @@ vi.mock('@lynx-js/lynx-ui-switch', async () =>
 )
 
 vi.mock('../data/settings-prefs.js', () => ({
+  readLyricOffsets: vi.fn(async () => ({ global: 0, playlists: {}, songs: {} })),
+  writeLyricOffsets: vi.fn(async () => {}),
   readAudioQuality: vi.fn(async () => 'original'),
   writeAudioQuality: writeQualitySpy,
   readAutoResume: vi.fn(async () => false),

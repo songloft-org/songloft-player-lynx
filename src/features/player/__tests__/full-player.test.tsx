@@ -37,6 +37,8 @@ vi.mock('@tanstack/react-router', () => ({
 // Persisting the default play mode moved here from the (now removed) Settings →
 // Playback section, so this is where the round-trip is asserted.
 vi.mock('../../settings/data/settings-prefs.js', () => ({
+  readLyricOffsets: vi.fn(async () => ({ global: 0, playlists: {}, songs: {} })),
+  writeLyricOffsets: vi.fn(async () => {}),
   writeDefaultPlayMode: writePrefSpy,
   readAudioQuality: vi.fn(async () => 'original'),
   readNormalize: vi.fn(async () => false),

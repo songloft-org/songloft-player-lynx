@@ -52,7 +52,7 @@ import { getSharedTokenStore } from '../../../core/network/api-client.js'
 import { getCachedAccessToken } from '../../../core/network/token-cache.js'
 import { getIndexedCachedPath } from '../data/cache-context.js'
 import type { CacheVariant } from '../domain/cache-identity.js'
-import { setLyricPositionProvider, useLyricStore } from './lyric-store.js'
+import { setLyricOffsetContextProvider, setLyricPositionProvider, useLyricStore } from './lyric-store.js'
 import { canLoopSegment, canSeekBy, type AbLoop, type PlayerData } from './derive.js'
 import { configureDlnaPlayer, useDlnaStore } from './dlna-store.js'
 import { useAppSessionStore } from '../../../store/app-session.js'
@@ -2216,6 +2216,13 @@ export async function restorePlaybackState({ allowAutoResume = true } = {}): Pro
   setLyricPositionProvider((songId) => {
     const state = usePlayerStore.getState()
     return state.currentSong?.id === songId ? state.currentTime : undefined
+  })
+  setLyricOffsetContextProvider(() => {
+    const state = usePlayerStore.getState()
+    return {
+      songKey: state.currentSong ? queueSongKey(state.currentSong) : undefined,
+      playlistId: state.sourcePlaylistId,
+    }
   })
   const restoreGeneration = _loadGeneration
   const [saved, speed, autoResume, videoScaleMode] = await Promise.all([

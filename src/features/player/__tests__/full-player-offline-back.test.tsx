@@ -42,6 +42,8 @@ vi.mock('@tanstack/react-router', () => ({
   useRouterState: () => '/player',
 }))
 vi.mock('../../settings/data/settings-prefs.js', () => ({
+  readLyricOffsets: vi.fn(async () => ({ global: 0, playlists: {}, songs: {} })),
+  writeLyricOffsets: vi.fn(async () => {}),
   writeDefaultPlayMode: vi.fn(),
   readAudioQuality: vi.fn(async () => 'original'),
   readNormalize: vi.fn(async () => false),

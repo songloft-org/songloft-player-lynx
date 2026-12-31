@@ -21,6 +21,7 @@ import { resolvePlayerLayout } from '../domain/player-layout.js'
 import { formatSleepRemaining } from '../domain/sleep-timer.js'
 import { Icon, ICON_COLORS } from '../../../shared/ui/Icon.js'
 import { usePlayerStore } from '../store/index.js'
+import { LyricOffsetControl } from '../widgets/LyricOffsetControl.js'
 import { LyricsView } from '../widgets/LyricsView.js'
 import { useLyricsScreenAwake } from '../widgets/use-lyrics-screen-awake.js'
 import { PAGE_DOTS_HEIGHT, PageDots } from '../widgets/PageDots.js'
@@ -446,6 +447,10 @@ export function FullPlayerPage() {
                       </view>
                     : null}
                 </view>
+
+                {/* Floating offset button on the title row; its panel
+                    expands here, between the title block and progress. */}
+                <LyricOffsetControl />
 
                 <view className='full-player__controls-enter'>
                   <ProgressBar />

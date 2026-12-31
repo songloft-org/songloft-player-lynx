@@ -15,6 +15,8 @@ export {
 } from './plugin-startup-tasks.js'
 export { useLyricStore } from './lyric-store.js'
 export type { LyricState } from './lyric-store.js'
+export { useLyricOffsetStore } from './lyric-offset-store.js'
+export type { LyricOffsetState } from './lyric-offset-store.js'
 export {
   type PlayerData,
   hasSong,

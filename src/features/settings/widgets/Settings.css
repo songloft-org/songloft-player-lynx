@@ -177,3 +177,35 @@
   margin-top: var(--space-3);
   text-align: center;
 }
+
+/* − value + stepper hosted in a row's trailing slot (lyric offset). */
+.settings-stepper {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.settings-stepper__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-pill);
+  background-color: var(--tertiary-system-fill);
+}
+
+.settings-stepper__btn-text {
+  color: var(--label);
+  font-size: var(--font-subhead);
+  line-height: 28px;
+}
+
+.settings-stepper__value {
+  min-width: 44px;
+  color: var(--accent);
+  font-size: var(--font-footnote);
+  font-weight: var(--weight-semibold);
+  text-align: center;
+}

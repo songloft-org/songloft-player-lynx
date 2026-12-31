@@ -983,6 +983,19 @@ export const en = {
     refetch: 'Re-fetch lyrics',
     loadFailed: 'Failed to load lyrics',
   },
+  /* Lyric timing offset panel on the player + the settings row. Positive
+     values delay the lyrics, negative values advance them. */
+  lyricOffset: {
+    title: 'Lyric offset',
+    subtitle: 'Shift lyrics earlier or later; positive delays, negative advances',
+    scopeGlobal: 'All',
+    scopePlaylist: 'This playlist',
+    scopeSong: 'This song',
+    advance: 'Earlier',
+    delay: 'Later',
+    reset: 'Reset',
+    close: 'Close',
+  },
   songDetail: {
     title: 'Song Detail',
     edit: 'Edit',
@@ -2357,6 +2370,18 @@ export const zh: TranslationTree = {
     discard: '放弃',
     refetch: '重新抓取歌词',
     loadFailed: '歌词加载失败',
+  },
+  /* 播放页歌词偏移面板 + 设置行。正值延后、负值提前。 */
+  lyricOffset: {
+    title: '歌词偏移',
+    subtitle: '整体提前或延后歌词，正值延后、负值提前',
+    scopeGlobal: '全部',
+    scopePlaylist: '本歌单',
+    scopeSong: '本歌曲',
+    advance: '提前',
+    delay: '延后',
+    reset: '重置',
+    close: '关闭',
   },
   songDetail: {
     title: '歌曲详情',
