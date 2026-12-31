@@ -190,8 +190,17 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  width: var(--tap-target);
+  height: var(--tap-target);
+  margin-top: -8px;
+  margin-bottom: -8px;
+}
+
+.settings-stepper-face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 28px;
-  height: 28px;
   border-radius: var(--radius-pill);
   background-color: var(--tertiary-system-fill);
 }

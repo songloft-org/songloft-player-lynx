@@ -92,7 +92,9 @@ export function LyricOffsetControl() {
         accessibility-label={t('lyricOffset.title')}
         bindtap={() => setOpen((value) => !value)}
       >
-        <Icon name='timer' size={16} color={ICON_COLORS.primary} />
+        <view className='lyric-offset__fab-face'>
+          <Icon name='timer' size={16} color={ICON_COLORS.primary} />
+        </view>
         {effectiveMs !== 0
           ? (
             <view className='lyric-offset__badge' data-testid='lyric-offset-badge'>
@@ -152,7 +154,9 @@ export function LyricOffsetControl() {
                 accessibility-label={t('lyricOffset.close')}
                 bindtap={() => setOpen(false)}
               >
-                <Icon name='x' size={13} color={ICON_COLORS.content} />
+                <view className='lyric-offset__close-face'>
+                  <Icon name='x' size={13} color={ICON_COLORS.content} />
+                </view>
               </view>
             </view>
             <view className='lyric-offset__row lyric-offset__row--chips'>
@@ -161,16 +165,16 @@ export function LyricOffsetControl() {
                 data-testid='lyric-offset-advance-quick'
                 bindtap={() => apply(stepLyricOffset(scopeMs, -LYRIC_OFFSET_QUICK_MS))}
               >
-                <text className='lyric-offset__chip-text'>
+                <view className='lyric-offset__chip-face'><text className='lyric-offset__chip-text'>
                   {`${t('lyricOffset.advance')} 0.5`}
-                </text>
+                </text></view>
               </view>
               <view
                 className='lyric-offset__chip'
                 data-testid='lyric-offset-advance-step'
                 bindtap={() => apply(stepLyricOffset(scopeMs, -LYRIC_OFFSET_STEP_MS))}
               >
-                <text className='lyric-offset__chip-text'>−0.1</text>
+                <view className='lyric-offset__chip-face'><text className='lyric-offset__chip-text'>−0.1</text></view>
               </view>
               <text className='lyric-offset__value' data-testid='lyric-offset-value'>
                 {formatLyricOffset(scopeMs)}
@@ -180,16 +184,16 @@ export function LyricOffsetControl() {
                 data-testid='lyric-offset-delay-step'
                 bindtap={() => apply(stepLyricOffset(scopeMs, LYRIC_OFFSET_STEP_MS))}
               >
-                <text className='lyric-offset__chip-text'>+0.1</text>
+                <view className='lyric-offset__chip-face'><text className='lyric-offset__chip-text'>+0.1</text></view>
               </view>
               <view
                 className='lyric-offset__chip'
                 data-testid='lyric-offset-delay-quick'
                 bindtap={() => apply(stepLyricOffset(scopeMs, LYRIC_OFFSET_QUICK_MS))}
               >
-                <text className='lyric-offset__chip-text'>
+                <view className='lyric-offset__chip-face'><text className='lyric-offset__chip-text'>
                   {`${t('lyricOffset.delay')} 0.5`}
-                </text>
+                </text></view>
               </view>
             </view>
           </view>

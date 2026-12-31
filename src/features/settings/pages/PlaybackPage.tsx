@@ -308,7 +308,7 @@ export function PlaybackPage() {
                   useLyricStore.getState().syncPosition(usePlayerStore.getState().currentTime)
                 }}
               >
-                <text className='settings-stepper__btn-text'>−</text>
+                <view className='settings-stepper-face'><text className='settings-stepper__btn-text'>−</text></view>
               </view>
               <text className='settings-stepper__value' data-testid='settings-lyric-offset-value'>
                 {formatLyricOffset(globalLyricOffsetMs)}
@@ -322,7 +322,7 @@ export function PlaybackPage() {
                   useLyricStore.getState().syncPosition(usePlayerStore.getState().currentTime)
                 }}
               >
-                <text className='settings-stepper__btn-text'>+</text>
+                <view className='settings-stepper-face'><text className='settings-stepper__btn-text'>+</text></view>
               </view>
             </view>
           )}

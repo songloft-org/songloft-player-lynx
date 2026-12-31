@@ -7,9 +7,17 @@
    offset centres the button on the title block below its top margin. */
 .lyric-offset__fab {
   position: absolute;
-  right: 0;
-  top: calc(var(--space-3) + 11px);
+  right: -7px;
+  top: calc(var(--space-3) + 4px);
   z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap-target);
+  height: var(--tap-target);
+}
+
+.lyric-offset__fab-face {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -23,8 +31,8 @@
 /* Effective-offset badge, only rendered while an offset applies. */
 .lyric-offset__badge {
   position: absolute;
-  top: -7px;
-  right: -12px;
+  top: 0;
+  right: -5px;
   display: flex;
   align-items: center;
   padding: 0 var(--space-1);
@@ -109,7 +117,9 @@
 .lyric-offset__reset {
   display: flex;
   align-items: center;
-  height: 26px;
+  height: var(--tap-target);
+  margin-top: -9px;
+  margin-bottom: -9px;
   padding: 0 var(--space-1);
 }
 
@@ -131,6 +141,17 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  width: var(--tap-target);
+  height: var(--tap-target);
+  margin-top: -9px;
+  margin-bottom: -9px;
+  margin-right: -9px;
+}
+
+.lyric-offset__close-face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 26px;
   height: 26px;
   border-radius: var(--radius-pill);
@@ -138,6 +159,14 @@
 }
 
 .lyric-offset__chip {
+  display: flex;
+  align-items: center;
+  height: var(--tap-target);
+  margin-top: -8px;
+  margin-bottom: -8px;
+}
+
+.lyric-offset__chip-face {
   display: flex;
   align-items: center;
   height: 28px;
