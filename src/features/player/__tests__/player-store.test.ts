@@ -31,6 +31,7 @@ const lyricStore = vi.hoisted(() => ({
 vi.mock('../store/lyric-store.js', () => ({
   useLyricStore: { getState: () => lyricStore },
   setLyricPositionProvider: () => {},
+  setLyricOffsetContextProvider: () => {},
 }))
 
 /** What `loadPlaybackState` answers in this file (null = nothing persisted). */

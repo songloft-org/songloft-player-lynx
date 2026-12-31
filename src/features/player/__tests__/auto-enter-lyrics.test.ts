@@ -21,6 +21,8 @@ const { navigateSpy, readPrefSpy, getStateSpy } = vi.hoisted(() => ({
 
 vi.mock('../../../router.js', () => ({ router: { navigate: navigateSpy } }))
 vi.mock('../../settings/data/settings-prefs.js', () => ({
+  readLyricOffsets: vi.fn(async () => ({ global: 0, playlists: {}, songs: {} })),
+  writeLyricOffsets: vi.fn(async () => {}),
   readAutoEnterLyrics: readPrefSpy,
 }))
 vi.mock('../store/index.js', () => ({

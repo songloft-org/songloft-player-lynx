@@ -18,6 +18,8 @@ import { defaultLyricFetcher, type LyricFetcher } from '../data/lyric-source.js'
 import { cacheLyric, getCachedLyric, removeCachedLyric } from '../data/lyric-cache.js'
 import { readNotificationLyricInTitle } from '../../settings/data/settings-prefs.js'
 import { cachedSongIdentity } from '../domain/offline-cache.js'
+import type { LyricOffsetContext } from '../domain/lyric-offset.js'
+import { currentEffectiveLyricOffsetMs, useLyricOffsetStore } from './lyric-offset-store.js'
 import { updateHostNotificationLyric } from './plugin-notification-lyric.js'
 
 export interface LyricState {
@@ -63,6 +65,17 @@ export function setLyricPositionProvider(provider: (songId: number) => number | 
   positionProvider = provider
 }
 
+/**
+ * Same circular-import workaround for the lyric-offset context: the player
+ * registers a reader for the current song key / source playlist so
+ * `syncPosition` can resolve the effective offset (song > playlist >
+ * global) without importing the player store.
+ */
+let offsetContextProvider: (() => LyricOffsetContext) | undefined
+export function setLyricOffsetContextProvider(provider: () => LyricOffsetContext): void {
+  offsetContextProvider = provider
+}
+
 /** Keep per-line log entries one line long. */
 function truncLog(text: string): string {
   const flat = text.replace(/\s+/g, ' ').trim()
@@ -102,6 +115,8 @@ export const useLyricStore = create<LyricState>((set, get) => {
     notificationLyricInTitle: true,
 
     loadForSong: async (song, fetcher = defaultLyricFetcher, opts) => {
+      // Offsets must be in before the first syncPosition picks a line.
+      void useLyricOffsetStore.getState().load()
       if (!prefLoaded) {
         prefLoaded = true
         readNotificationLyricInTitle()
@@ -269,7 +284,11 @@ export const useLyricStore = create<LyricState>((set, get) => {
     syncPosition: (positionMs) => {
       const { lyrics, synced, currentIndex } = get()
       if (!synced || lyrics.length === 0) return
-      const next = findCurrentLine(lyrics, positionMs)
+      // Positive offset = lyrics appear later, so the line lookup runs
+      // behind the playback position. Notification / floating lyrics follow
+      // `currentIndex`, so they inherit the shift for free.
+      const offsetMs = currentEffectiveLyricOffsetMs(offsetContextProvider?.() ?? {})
+      const next = findCurrentLine(lyrics, positionMs - offsetMs)
       if (next !== currentIndex) {
         set({ currentIndex: next })
         const line = lyrics[next]
