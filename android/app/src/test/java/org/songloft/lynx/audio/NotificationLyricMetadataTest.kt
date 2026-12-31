@@ -21,7 +21,11 @@ class NotificationLyricMetadataTest {
         assertEquals("第一句歌词", result.title)
         assertEquals("第一句歌词", result.displayTitle)
         assertEquals("歌曲", result.artist)
+        // Queue description subtitle must mirror artist, or the Bluetooth
+        // AVRCP metadata-sync check never passes and lines wait out 2s.
+        assertEquals("歌曲", result.subtitle)
         assertEquals(original.albumTitle, result.albumTitle)
+        assertEquals(original.albumTitle, result.description)
         assertSame(original.artworkData, result.artworkData)
         assertEquals("歌曲", original.title)
         assertEquals("歌手", original.artist)
@@ -33,6 +37,8 @@ class NotificationLyricMetadataTest {
         assertEquals("歌曲", result.title)
         assertEquals("显示标题", result.displayTitle)
         assertEquals("第二句歌词", result.artist)
+        assertEquals("第二句歌词", result.subtitle)
+        assertEquals(original.albumTitle, result.description)
     }
 
     @Test
