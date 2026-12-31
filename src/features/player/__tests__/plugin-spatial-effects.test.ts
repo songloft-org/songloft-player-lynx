@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   DYNAMICS_PRESETS, REVERB_PRESETS, STEREO_WIDTH_PRESETS, SURROUND_CONFIGS,
-  SURROUND_PRESETS, TEXTURE_PRESETS, equalizerPeakGain, spatialProfile,
+  SURROUND_PRESETS, TEXTURE_PRESETS, bassConfigValid, clarityConfigValid,
+  dynamicsConfigValid, equalizerPeakGain, outputConfigValid, protectionConfigValid,
+  reverbConfigValid, spatialProfile, spatialProfileFor, textureConfigValid,
+  widthConfigValid,
 } from '../domain/plugin-spatial-effects.js'
 import { EQ_PRESETS } from '../domain/eq-presets.js'
 
@@ -58,5 +61,62 @@ describe('plugin spatial loudness and headroom', () => {
     }
     expect(DYNAMICS_PRESETS).toHaveLength(3)
     expect(TEXTURE_PRESETS).toHaveLength(3)
+  })
+
+  it('derives the same reverb impulse from the numeric room/level pair as the presets', () => {
+    const preset = spatialProfile('hall', undefined, [])
+    const numeric = spatialProfileFor({ reverb: { size: 0.5, level: 0.2 / 0.28 } })
+    expect(numeric.taps).toHaveLength(12)
+    expect(numeric.dry).toBeCloseTo(preset.dry, 8)
+    for (let i = 0; i < 12; i++) {
+      expect(numeric.taps[i].milliseconds).toBeCloseTo(preset.taps[i].milliseconds, 8)
+      expect(numeric.taps[i].gain).toBeCloseTo(preset.taps[i].gain, 8)
+    }
+  })
+
+  it('accepts numeric width, dynamics, texture and surround with knee/auto-makeup', () => {
+    const profile = spatialProfileFor({
+      width: { width: 1.3, focus: 0.5 },
+      dynamics: {
+        thresholdDb: -20, ratio: 3, attackMs: 15, releaseMs: 200,
+        makeupDb: 1, kneeDb: 6, autoMakeup: true,
+      },
+      texture: { drive: 1.8, mix: 0.25, noise: 0.005 },
+      surround: { delayMs: 14, rearGain: 0.2, lfeGain: 0.12 },
+    })
+    expect(profile.side).toBe(1.3)
+    expect(profile.midGain).toBeCloseTo(1 + 0.35 * 0.5)
+    expect(profile.dynamics).toMatchObject({ thresholdDb: -20, ratio: 3, kneeDb: 6, autoMakeup: true })
+    expect(profile.texture).toEqual({ drive: 1.8, mix: 0.25, noise: 0.005 })
+    expect(profile.surround).toEqual({ delayMs: 14, rearGain: 0.2, lfeGain: 0.12 })
+  })
+
+  it('carries bass, clarity, protection and output modules behind a small energy headroom', () => {
+    const profile = spatialProfileFor({
+      bass: { gainDb: 8, crossoverHz: 120, harmonic: 0.5, speakerSize: 0.5, preventClip: true },
+      clarity: { amountDb: 4, airDb: 3, deEss: 0.5 },
+      protection: { strength: 0.5 },
+      output: { gainDb: 3, limiterThresholdDb: -3 },
+    })
+    expect(profile.bass).toEqual({ gainDb: 8, crossoverHz: 120, harmonic: 0.5, speakerSize: 0.5, preventClip: true })
+    expect(profile.clarity).toEqual({ amountDb: 4, airDb: 3, deEss: 0.5 })
+    expect(profile.protection).toEqual({ strength: 0.5 })
+    expect(profile.output).toEqual({ gainDb: 3, limiterThresholdDb: -3 })
+    // Bass + clarity boosts still lower the dry gain a little, but far less
+    // than their full linear gain would.
+    expect(profile.dry).toBeLessThan(1)
+    expect(profile.dry).toBeGreaterThan(0.4)
+  })
+
+  it('rejects invalid numeric configurations', () => {
+    expect(reverbConfigValid({ size: 2, level: 0.5 })).toBe(false)
+    expect(widthConfigValid({ width: 2 })).toBe(false)
+    expect(dynamicsConfigValid({ thresholdDb: -20, ratio: 3, attackMs: 10, releaseMs: 100, makeupDb: 1, kneeDb: 30 })).toBe(false)
+    expect(textureConfigValid({ drive: 1, mix: 0, noise: 0.1 })).toBe(false)
+    expect(bassConfigValid({ gainDb: 20, crossoverHz: 120, harmonic: 0, speakerSize: 0, preventClip: true })).toBe(false)
+    expect(clarityConfigValid({ amountDb: 1, airDb: 1, deEss: 2 })).toBe(false)
+    expect(protectionConfigValid({ strength: 1.5 })).toBe(false)
+    expect(outputConfigValid({ gainDb: 0, limiterThresholdDb: -20 })).toBe(false)
+    expect(() => spatialProfileFor({ reverb: { size: 2, level: 1 } })).toThrow()
   })
 })

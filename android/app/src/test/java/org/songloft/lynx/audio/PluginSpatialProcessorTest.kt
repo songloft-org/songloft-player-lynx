@@ -5,6 +5,7 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.AudioProcessor.AudioFormat
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -269,6 +270,151 @@ class PluginSpatialProcessorTest {
             hissOut.short
         }
         assert(peak > 0 && peak < 2000) { "vinyl hiss must be audible but bounded, got $peak" }
+    }
+
+    @Test
+    fun parsesExtendedNumericProfile() {
+        val raw = """
+            {"side":1.2,"dry":0.94,"taps":[],"midGain":1.14,
+             "dynamics":{"thresholdDb":-18.0,"ratio":4.0,"attackMs":10.0,"releaseMs":160.0,"makeupDb":1.0,"kneeDb":6.0,"autoMakeup":true},
+             "bass":{"gainDb":6.0,"crossoverHz":110.0,"harmonic":0.4,"speakerSize":0.6,"preventClip":true},
+             "clarity":{"amountDb":3.0,"airDb":2.0,"deEss":0.5},
+             "protection":{"strength":0.4},
+             "output":{"gainDb":2.0,"limiterThresholdDb":-3.0}}
+        """.trimIndent()
+        val profile = PluginSpatialProfile.parse(org.json.JSONObject(raw))
+        assert(profile.midGain == 1.14f)
+        assert(profile.dynamics!!.kneeDb == 6f && profile.dynamics!!.autoMakeup)
+        assert(profile.bass!!.crossoverHz == 110f && profile.bass!!.preventClip)
+        assert(profile.clarity!!.deEss == 0.5f)
+        assert(profile.protection!!.strength == 0.4f)
+        assert(profile.output!!.limiterThresholdDb == -3f)
+        assert(runCatching {
+            PluginSpatialProfile.parse(org.json.JSONObject(raw.replace("\"gainDb\":6.0", "\"gainDb\":60.0")))
+        }.isFailure)
+        assert(runCatching {
+            PluginSpatialProfile.parse(org.json.JSONObject(raw.replace("1.14", "1.8")))
+        }.isFailure)
+    }
+
+    @Test
+    fun bassModuleBoostsLowBandAndLeavesHighsAlone() {
+        fun measure(freq: Float, bass: PluginSpatialProfile.Bass?): Double {
+            val processor = PluginSpatialProcessor()
+            processor.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
+            processor.flush()
+            processor.profile = PluginSpatialProfile(1f, 1f, emptyList(), bass = bass)
+            processor.queueInput(sineFrames(24000, 0.15f, freq))
+            rmsOf(processor)
+            processor.queueInput(sineFrames(24000, 0.15f, freq))
+            return rmsOf(processor)
+        }
+        val bass = PluginSpatialProfile.Bass(10f, 120f, 0.2f, 0f, true)
+        val lowDry = measure(80f, null)
+        val lowBoost = measure(80f, bass)
+        assert(lowBoost > lowDry * 2.0) { "80 Hz should be boosted: dry=$lowDry boost=$lowBoost" }
+        val highDry = measure(4000f, null)
+        val highBoost = measure(4000f, bass)
+        assert(highBoost in highDry * 0.9..highDry * 1.1) { "highs should stay untouched: dry=$highDry boost=$highBoost" }
+    }
+
+    @Test
+    fun clarityModuleLiftsPresenceAndAirAndDeEssTamesSibilance() {
+        fun measure(freq: Float, clarity: PluginSpatialProfile.Clarity?): Double {
+            val processor = PluginSpatialProcessor()
+            processor.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
+            processor.flush()
+            processor.profile = PluginSpatialProfile(1f, 1f, emptyList(), clarity = clarity)
+            processor.queueInput(sineFrames(24000, 0.15f, freq))
+            rmsOf(processor)
+            processor.queueInput(sineFrames(24000, 0.15f, freq))
+            return rmsOf(processor)
+        }
+        val clarity = PluginSpatialProfile.Clarity(6f, 6f, 0f)
+        val dry4k = measure(3500f, null)
+        val boost4k = measure(3500f, clarity)
+        assert(boost4k > dry4k * 1.5) { "presence should lift 3.5 kHz: dry=$dry4k boost=$boost4k" }
+        val dry12k = measure(12000f, null)
+        val boost12k = measure(12000f, clarity)
+        assert(boost12k > dry12k * 1.3) { "air shelf should lift 12 kHz: dry=$dry12k boost=$boost12k" }
+
+        val open = measure(9000f, PluginSpatialProfile.Clarity(0f, 4f, 0f))
+        val deEssed = measure(9000f, PluginSpatialProfile.Clarity(0f, 4f, 1f))
+        assert(deEssed < open * 0.75) { "de-esser should pull down loud 9 kHz content: open=$open deEssed=$deEssed" }
+    }
+
+    @Test
+    fun outputGainAndProtectionLimiterStayBounded() {
+        val output = PluginSpatialProcessor()
+        output.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
+        output.flush()
+        output.profile = PluginSpatialProfile(1f, 1f, emptyList(),
+            output = PluginSpatialProfile.Output(6f, -3f))
+        output.queueInput(sineFrames(2400, 0.3f, 440f))
+        var peak = 0
+        val out = output.output.order(ByteOrder.nativeOrder())
+        while (out.remaining() >= 4) {
+            peak = maxOf(peak, kotlin.math.abs(out.short.toInt())); out.short
+        }
+        assert(peak in 15000..25000) { "output gain should scale the signal, got peak $peak" }
+
+        val protected = PluginSpatialProcessor()
+        protected.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
+        protected.flush()
+        protected.profile = PluginSpatialProfile(1f, 1f, emptyList(),
+            protection = PluginSpatialProfile.Protection(1f))
+        protected.queueInput(sineFrames(4800, 0.8f, 440f))
+        var protectedPeak = 0
+        val pout = protected.output.order(ByteOrder.nativeOrder())
+        while (pout.remaining() >= 4) {
+            protectedPeak = maxOf(protectedPeak, kotlin.math.abs(pout.short.toInt())); pout.short
+        }
+        assert(protectedPeak in 1..12000) { "hearing protection must hold peaks near its ceiling, got $protectedPeak" }
+    }
+
+    @Test
+    fun parameterOnlyProfileChangeKeepsReverbHistoryForLiveTuning() {
+        val processor = PluginSpatialProcessor()
+        processor.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        val tap = listOf(PluginSpatialProfile.Tap(10.0, 0.4f))
+        processor.profile = PluginSpatialProfile(1f, 0.5f, tap)
+        processor.queueInput(stereoFrame(20000, 20000))
+        processor.output
+        // New profile object with the same structure (live drag, same tap count).
+        processor.profile = PluginSpatialProfile(1f, 0.5f, tap)
+        processor.queueInput(stereoFrames(600, 0, 0))
+        val out = processor.output.order(ByteOrder.nativeOrder())
+        var tailPeak = 0
+        while (out.remaining() >= 4) {
+            tailPeak = maxOf(tailPeak, kotlin.math.abs(out.short.toInt())); out.short
+        }
+        assert(tailPeak > 1000) { "10 ms reflection must survive a parameter-only profile swap, got $tailPeak" }
+    }
+
+    private fun sineFrames(count: Int, amplitude: Float, freq: Float, rate: Int = 48000): ByteBuffer {
+        val buffer = ByteBuffer.allocateDirect(count * 4).order(ByteOrder.nativeOrder())
+        for (i in 0 until count) {
+            val value = (amplitude * kotlin.math.sin(2.0 * Math.PI * freq * i / rate) * 32768f)
+                .roundToInt().coerceIn(-32768, 32767)
+            buffer.putShort(value.toShort())
+            buffer.putShort(value.toShort())
+        }
+        buffer.flip()
+        return buffer
+    }
+
+    private fun rmsOf(processor: PluginSpatialProcessor): Double {
+        val out = processor.output.order(ByteOrder.nativeOrder())
+        var sum = 0.0
+        var count = 0
+        while (out.remaining() >= 4) {
+            val left = out.short.toInt()
+            out.short
+            sum += left.toDouble() * left
+            count++
+        }
+        return if (count == 0) 0.0 else kotlin.math.sqrt(sum / count)
     }
 
     private fun monoFrames(count: Int, value: Int): ByteBuffer {

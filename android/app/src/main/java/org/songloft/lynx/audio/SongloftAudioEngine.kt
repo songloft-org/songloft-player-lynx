@@ -357,11 +357,14 @@ object SongloftAudioEngine {
     }
 
     fun pluginAudioEffects(): Int {
-        // bit 1: EQ presets; bit 8: custom EQ bands (the native profile has
-        // always accepted arbitrary gains); bit 16: stereo rotation;
-        // bit 32: dynamics; bit 64: texture; bit 128: virtual surround.
+        // bit 1: EQ presets; bit 8: custom EQ bands; bit 2: reverb;
+        // bit 4: stereo width; bit 16: stereo rotation; bit 32: dynamics;
+        // bit 64: texture; bit 128: virtual surround; bit 256: bass module;
+        // bit 512: clarity/de-esser; bit 1024: hearing protection;
+        // bit 2048: output gain/limiter; bit 4096: numeric tuning for the
+        // reverb/width/dynamics/texture/surround modules.
         val eq = if (pluginEqualizerAvailable()) 1 or 8 else 0
-        val mono = 2 or 32 or 64
+        val mono = 2 or 32 or 64 or 256 or 512 or 1024 or 2048 or 4096
         return eq or when (spatialProcessor.channels) {
             1 -> mono
             2 -> mono or 4 or 16 or 128

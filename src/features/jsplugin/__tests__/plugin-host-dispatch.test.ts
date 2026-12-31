@@ -197,6 +197,70 @@ test('spatial presets use the same session as EQ and a failed update preserves t
   }
 })
 
+test('numeric tuning and the bass/clarity/protection/output modules reach the native profile', async () => {
+  let mask = 1 | 8 | 2 | 4 | 16 | 32 | 64 | 128 | 256 | 512 | 1024 | 2048 | 4096
+  const write = vi.fn((_: string, reply: (ok: boolean) => void) => reply(true))
+  vi.stubGlobal('NativeModules', { SongloftAudio: {
+    getPluginAudioEffects: (reply: (value: number) => void) => reply(mask),
+    setPluginAudioEffects: write,
+  } })
+  const ownedCall = (method: string, params?: Record<string, unknown>) =>
+    handlePluginHostCall({ ns: 'player', method, params }, {
+      ...ctx, pluginEntryPath: 'numeric', isPluginActive: () => true,
+    })
+  try {
+    await ownedCall('setQueue', { ids: [1] })
+    const { data } = await ownedCall('getAudioEffects')
+    expect(data).toMatchObject({
+      supported: {
+        reverb: { presets: ['room', 'hall'], numeric: true },
+        bass: { gainDb: [0, 12], preventClip: true },
+        clarity: { amountDb: [0, 8], airDb: [0, 6], deEss: [0, 1] },
+        protection: { strength: [0, 1] },
+        output: { gainDb: [-12, 12], limiterThresholdDb: [-12, 0] },
+      },
+    })
+    const { playbackId } = data as { playbackId: string }
+    const effects = {
+      equalizer: { preset: 'pop' },
+      stereoWidth: { width: 1.3, focus: 0.4 },
+      dynamics: {
+        thresholdDb: -20, ratio: 3, attackMs: 10, releaseMs: 180,
+        makeupDb: 1, kneeDb: 6, autoMakeup: true,
+      },
+      bass: { gainDb: 6, crossoverHz: 110, harmonic: 0.4, speakerSize: 0.6, preventClip: true },
+      clarity: { amountDb: 3, airDb: 2, deEss: 0.5 },
+      protection: { strength: 0.4 },
+      output: { gainDb: 1, limiterThresholdDb: -2 },
+    }
+    expect(await ownedCall('applyAudioEffects', { playbackId, effects })).toEqual({ ok: true, data: effects })
+    const profile = JSON.parse(write.mock.calls[0][0])
+    expect(profile.spatial.side).toBe(1.3)
+    expect(profile.spatial.midGain).toBeCloseTo(1 + 0.35 * 0.4)
+    expect(profile.spatial.dynamics).toMatchObject({ kneeDb: 6, autoMakeup: true })
+    expect(profile.spatial.bass).toEqual(effects.bass)
+    expect(profile.spatial.clarity).toEqual(effects.clarity)
+    expect(profile.spatial.protection).toEqual(effects.protection)
+    expect(profile.spatial.output).toEqual(effects.output)
+
+    expect(await ownedCall('applyAudioEffects', {
+      playbackId, effects: { bass: { ...effects.bass, gainDb: 99 } },
+    })).toMatchObject({ ok: false })
+    // A host without the numeric-tuning bit must reject numeric overrides.
+    mask &= ~4096
+    expect(await ownedCall('applyAudioEffects', {
+      playbackId, effects: { stereoWidth: { width: 1.3 } },
+    })).toMatchObject({ ok: false })
+    mask = 0
+    expect(await ownedCall('applyAudioEffects', {
+      playbackId, effects: { bass: effects.bass },
+    })).toMatchObject({ ok: false })
+  } finally {
+    usePlayerStore.getState().clearPlaylist()
+    vi.unstubAllGlobals()
+  }
+})
+
 test('a foreground plugin borrows the host playback to add effects without starting its own queue', async () => {
   const write = vi.fn((_: string, reply: (ok: boolean) => void) => reply(true))
   vi.stubGlobal('NativeModules', { SongloftAudio: {

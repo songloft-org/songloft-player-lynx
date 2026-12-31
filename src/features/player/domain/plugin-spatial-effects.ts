@@ -18,12 +18,26 @@ export interface RotationConfig {
   depth: number
 }
 
+/** Numeric reverb tuning: `size` 0 = small room .. 1 = large hall, `level` 0..1 wet amount. */
+export interface ReverbConfig {
+  size: number
+  level: number
+}
+
+/** Numeric stereo width: `width` scales the side channel, `focus` lifts the centre image. */
+export interface WidthConfig {
+  width: number
+  focus?: number
+}
+
 export interface DynamicsConfig {
   thresholdDb: number
   ratio: number
   attackMs: number
   releaseMs: number
   makeupDb: number
+  kneeDb?: number
+  autoMakeup?: boolean
 }
 
 export interface TextureConfig {
@@ -38,21 +52,115 @@ export interface SurroundConfig {
   lfeGain: number
 }
 
+/** Low-band module: split below `crossoverHz`, boost, add harmonics, adapt to speaker size. */
+export interface BassConfig {
+  gainDb: number
+  crossoverHz: number
+  harmonic: number
+  speakerSize: number
+  preventClip: boolean
+}
+
+/** Presence / air with dynamic de-essing. */
+export interface ClarityConfig {
+  amountDb: number
+  airDb: number
+  deEss: number
+}
+
+/** Hearing protection, 0 = off .. 1 = strongest. */
+export interface ProtectionConfig {
+  strength: number
+}
+
+/** Final output trim and limiter ceiling. */
+export interface OutputConfig {
+  gainDb: number
+  limiterThresholdDb: number
+}
+
 export const ROTATION_RATE_MIN = 0.05
 export const ROTATION_RATE_MAX = 2
 export const ROTATION_DEPTH_MAX = 1
 
+function within(value: unknown, min: number, max: number): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+function onlyKeys(value: Record<string, unknown>, allowed: readonly string[]): boolean {
+  return Object.keys(value).every(key => allowed.includes(key))
+}
+
 export function rotationValid(value: unknown): value is RotationConfig {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
-  const keys = Object.keys(value)
+  if (!isPlainObject(value)) return false
   // Extra fields (e.g. `phase`) are silently echoed by the bridge but never
   // reach the native profile. Reject them so the receipt matches the write.
-  if (keys.some(key => key !== 'rateHz' && key !== 'depth')) return false
-  const { rateHz, depth } = value as Partial<RotationConfig>
-  return typeof rateHz === 'number' && Number.isFinite(rateHz) &&
-    rateHz >= ROTATION_RATE_MIN && rateHz <= ROTATION_RATE_MAX &&
-    typeof depth === 'number' && Number.isFinite(depth) &&
-    depth >= 0 && depth <= ROTATION_DEPTH_MAX
+  if (!onlyKeys(value, ['rateHz', 'depth'])) return false
+  const { rateHz, depth } = value
+  return within(rateHz, ROTATION_RATE_MIN, ROTATION_RATE_MAX) &&
+    within(depth, 0, ROTATION_DEPTH_MAX)
+}
+
+export function reverbConfigValid(value: unknown): value is ReverbConfig {
+  if (!isPlainObject(value) || !onlyKeys(value, ['size', 'level'])) return false
+  const { size, level } = value
+  return within(size, 0, 1) && within(level, 0, 1)
+}
+
+export function widthConfigValid(value: unknown): value is WidthConfig {
+  if (!isPlainObject(value) || !onlyKeys(value, ['width', 'focus'])) return false
+  const { width, focus } = value
+  return within(width, 1.0, 1.5) && (focus === undefined || within(focus, 0, 1))
+}
+
+export function dynamicsConfigValid(value: unknown): value is DynamicsConfig {
+  if (!isPlainObject(value)) return false
+  if (!onlyKeys(value, ['thresholdDb', 'ratio', 'attackMs', 'releaseMs', 'makeupDb', 'kneeDb', 'autoMakeup'])) return false
+  const { thresholdDb, ratio, attackMs, releaseMs, makeupDb, kneeDb, autoMakeup } = value
+  if (autoMakeup !== undefined && typeof autoMakeup !== 'boolean') return false
+  return within(thresholdDb, -40, 0) && within(ratio, 1, 20) &&
+    within(attackMs, 1, 200) && within(releaseMs, 20, 1000) && within(makeupDb, 0, 12) &&
+    (kneeDb === undefined || within(kneeDb, 0, 24))
+}
+
+export function textureConfigValid(value: unknown): value is TextureConfig {
+  if (!isPlainObject(value) || !onlyKeys(value, ['drive', 'mix', 'noise'])) return false
+  const { drive, mix, noise } = value
+  return within(drive, 1, 4) && within(mix, 0, 1) && within(noise, 0, 0.05)
+}
+
+export function surroundConfigValid(value: unknown): value is SurroundConfig {
+  if (!isPlainObject(value) || !onlyKeys(value, ['delayMs', 'rearGain', 'lfeGain'])) return false
+  const { delayMs, rearGain, lfeGain } = value
+  return within(delayMs, 5, 80) && within(rearGain, 0, 0.8) && within(lfeGain, 0, 0.5)
+}
+
+export function bassConfigValid(value: unknown): value is BassConfig {
+  if (!isPlainObject(value) || !onlyKeys(value, ['gainDb', 'crossoverHz', 'harmonic', 'speakerSize', 'preventClip'])) return false
+  const { gainDb, crossoverHz, harmonic, speakerSize, preventClip } = value
+  return within(gainDb, 0, 12) && within(crossoverHz, 60, 200) &&
+    within(harmonic, 0, 1) && within(speakerSize, 0, 1) && typeof preventClip === 'boolean'
+}
+
+export function clarityConfigValid(value: unknown): value is ClarityConfig {
+  if (!isPlainObject(value) || !onlyKeys(value, ['amountDb', 'airDb', 'deEss'])) return false
+  const { amountDb, airDb, deEss } = value
+  return within(amountDb, 0, 8) && within(airDb, 0, 6) && within(deEss, 0, 1)
+}
+
+export function protectionConfigValid(value: unknown): value is ProtectionConfig {
+  if (!isPlainObject(value) || !onlyKeys(value, ['strength'])) return false
+  return within(value.strength, 0, 1)
+}
+
+export function outputConfigValid(value: unknown): value is OutputConfig {
+  if (!isPlainObject(value) || !onlyKeys(value, ['gainDb', 'limiterThresholdDb'])) return false
+  const { gainDb, limiterThresholdDb } = value
+  return within(gainDb, -12, 12) && within(limiterThresholdDb, -12, 0)
 }
 
 export const DYNAMICS_CONFIGS: Record<DynamicsPreset, DynamicsConfig> = {
@@ -77,32 +185,38 @@ export const SURROUND_CONFIGS: Record<SurroundPreset, SurroundConfig> = {
   cinema: { delayMs: 16, rearGain: 0.24, lfeGain: 0.14 },
 }
 
+export const REVERB_TUNING: Record<ReverbPreset, ReverbConfig> = {
+  room: { size: 0, level: 0.5 },
+  hall: { size: 0.5, level: 0.2 / 0.28 },
+}
+
+export const SIDE_GAIN: Record<StereoWidthPreset, number> = { subtle: 1.10, wide: 1.25 }
+
 function assertPreset<T extends string>(value: T | undefined, presets: readonly T[], name: string): T {
   if (!value || !presets.includes(value)) throw new Error(`unsupported ${name} preset`)
   return value
 }
 
 /**
- * A compact early-reflection impulse. The old 48-tap sparse tail had an L1
- * amplitude of 0.38..0.58, forcing the dry signal down to ~0.6 before stereo
- * width was even applied. Twelve decaying taps at a fraction of that L1 keep
- * the room feel while leaving the dry signal nearly intact.
+ * Parametric early-reflection impulse. The old fixed `room` / `hall` presets
+ * are exactly size 0 / 0.5 with level 0.5 / 0.714, so preset output stays
+ * unchanged while the plugin can now sweep room size and wet level.
  */
-function impulse(preset: ReverbPreset) {
-  const room = preset === 'room'
+function impulse(config: ReverbConfig) {
+  const { size, level } = config
+  const origin = 9 + 12 * size
+  const spacing = 6 + 10 * size
+  const decay = 3.6 + 2.4 * size
   const taps = Array.from({ length: 12 }, (_, i) => {
-    const milliseconds = (room ? 9 : 15) + i * (room ? 6 : 11) + ((i * i * 7) % 5)
-    const decay = Math.exp(-i / (room ? 3.6 : 4.8))
+    const milliseconds = origin + i * spacing + ((i * i * 7) % 5)
+    const amplitude = Math.exp(-i / decay)
     const sign = i % 2 === 0 ? 1 : -1
-    return { milliseconds, gain: sign * decay }
+    return { milliseconds, gain: sign * amplitude }
   })
   const total = taps.reduce((sum, tap) => sum + Math.abs(tap.gain), 0)
-  const l1 = room ? 0.14 : 0.20
+  const l1 = 0.28 * level
   return taps.map(({ milliseconds, gain }) => ({ milliseconds, gain: gain * l1 / total }))
 }
-
-const reverb = { room: impulse('room'), hall: impulse('hall') }
-const sideGain = { subtle: 1.10, wide: 1.25 }
 
 /**
  * Actual composite peak of the ten peaking EQ bands. Overlapping bands are
@@ -144,21 +258,94 @@ export function equalizerEnergyGain(bands: readonly number[]): number {
   return 10 ** (Math.max(0, meanDb) / 20)
 }
 
-export function spatialProfile(
-  reverbPreset?: ReverbPreset,
-  widthPreset?: StereoWidthPreset,
-  equalizerBands: readonly number[] = [],
-  rotation?: RotationConfig,
-  dynamicsPreset?: DynamicsPreset,
-  texturePreset?: TexturePreset,
-  surroundPreset?: SurroundPreset,
-) {
-  const dynamics = dynamicsPreset ? DYNAMICS_CONFIGS[assertPreset(dynamicsPreset, DYNAMICS_PRESETS, 'dynamics')] : undefined
-  const texture = texturePreset ? TEXTURE_CONFIGS[assertPreset(texturePreset, TEXTURE_PRESETS, texturePreset)] : undefined
-  const surround = surroundPreset ? SURROUND_CONFIGS[assertPreset(surroundPreset, SURROUND_PRESETS, 'surround')] : undefined
-  const side = widthPreset ? sideGain[widthPreset] : 1
-  const taps = reverbPreset ? reverb[reverbPreset] : []
+/** Auto makeup estimate shared with the native compressor. */
+export function autoMakeupDb(config: Pick<DynamicsConfig, 'thresholdDb' | 'ratio'>): number {
+  return (0 - config.thresholdDb) * (1 - 1 / config.ratio) * 0.6
+}
+
+export function effectiveMakeupDb(config: DynamicsConfig): number {
+  return config.autoMakeup ? autoMakeupDb(config) : config.makeupDb
+}
+
+export type ReverbInput = ReverbPreset | ReverbConfig
+export type WidthInput = StereoWidthPreset | WidthConfig
+export type DynamicsInput = DynamicsPreset | DynamicsConfig
+export type TextureInput = TexturePreset | TextureConfig
+export type SurroundInput = SurroundPreset | SurroundConfig
+
+export interface SpatialTuning {
+  bass?: BassConfig
+  clarity?: ClarityConfig
+  protection?: ProtectionConfig
+  output?: OutputConfig
+}
+
+export interface SpatialConfig extends SpatialTuning {
+  reverb?: ReverbInput
+  width?: WidthInput
+  equalizerBands?: readonly number[]
+  rotation?: RotationConfig
+  dynamics?: DynamicsInput
+  texture?: TextureInput
+  surround?: SurroundInput
+}
+
+function resolveReverb(value: ReverbInput | undefined): ReverbConfig | undefined {
+  if (!value) return undefined
+  if (typeof value === 'string') return REVERB_TUNING[assertPreset(value, REVERB_PRESETS, 'reverb')]
+  if (reverbConfigValid(value)) return { size: value.size, level: value.level }
+  throw new Error('unsupported reverb configuration')
+}
+
+function resolveWidth(value: WidthInput | undefined): { side: number; focus: number } {
+  if (!value) return { side: 1, focus: 0 }
+  if (typeof value === 'string') return { side: SIDE_GAIN[assertPreset(value, STEREO_WIDTH_PRESETS, 'stereoWidth')], focus: 0 }
+  if (widthConfigValid(value)) return { side: value.width, focus: value.focus ?? 0 }
+  throw new Error('unsupported stereoWidth configuration')
+}
+
+function resolveDynamics(value: DynamicsInput | undefined): DynamicsConfig | undefined {
+  if (!value) return undefined
+  if (typeof value === 'string') return DYNAMICS_CONFIGS[assertPreset(value, DYNAMICS_PRESETS, 'dynamics')]
+  if (dynamicsConfigValid(value)) {
+    return {
+      thresholdDb: value.thresholdDb, ratio: value.ratio, attackMs: value.attackMs,
+      releaseMs: value.releaseMs, makeupDb: value.makeupDb,
+      ...(value.kneeDb !== undefined ? { kneeDb: value.kneeDb } : {}),
+      ...(value.autoMakeup !== undefined ? { autoMakeup: value.autoMakeup } : {}),
+    }
+  }
+  throw new Error('unsupported dynamics configuration')
+}
+
+function resolveTexture(value: TextureInput | undefined): TextureConfig | undefined {
+  if (!value) return undefined
+  if (typeof value === 'string') return TEXTURE_CONFIGS[assertPreset(value, TEXTURE_PRESETS, 'texture')]
+  if (textureConfigValid(value)) return { drive: value.drive, mix: value.mix, noise: value.noise }
+  throw new Error('unsupported texture configuration')
+}
+
+function resolveSurround(value: SurroundInput | undefined): SurroundConfig | undefined {
+  if (!value) return undefined
+  if (typeof value === 'string') return SURROUND_CONFIGS[assertPreset(value, SURROUND_PRESETS, 'surround')]
+  if (surroundConfigValid(value)) return { delayMs: value.delayMs, rearGain: value.rearGain, lfeGain: value.lfeGain }
+  throw new Error('unsupported surround configuration')
+}
+
+export function spatialProfileFor(config: SpatialConfig) {
+  const dynamics = resolveDynamics(config.dynamics)
+  const texture = resolveTexture(config.texture)
+  const surround = resolveSurround(config.surround)
+  const reverbConfig = resolveReverb(config.reverb)
+  const { side, focus } = resolveWidth(config.width)
+  const midGain = 1 + 0.35 * focus
+  const taps = reverbConfig ? impulse(reverbConfig) : []
   const dry = taps.length === 0 ? 1 : 0.94
+  const bands = config.equalizerBands ?? []
+  const bass = config.bass && bassConfigValid(config.bass) ? config.bass : undefined
+  const clarity = config.clarity && clarityConfigValid(config.clarity) ? config.clarity : undefined
+  const protection = config.protection && protectionConfigValid(config.protection) ? config.protection : undefined
+  const output = config.output && outputConfigValid(config.output) ? config.output : undefined
 
   // Native profiles enforce (dry + Σ|tap|) * side <= 1. Normalise once to that
   // ceiling instead of additionally dividing by width, makeup, texture and
@@ -167,22 +354,55 @@ export function spatialProfile(
   const protocolGain = 1 / (l1 * side)
 
   // Composite peak estimate: decorrelated reflections and rear channels add
-  // by energy, while EQ and makeup raise the instantaneous peak.
+  // by energy, while EQ and makeup raise the instantaneous peak. Bass and
+  // clarity boosts only shape a frequency band, so they use a small energy
+  // weight instead of their full linear gain; the processor's limiter
+  // catches the rest.
   const reverbPeak = Math.sqrt(dry * dry + taps.reduce((sum, tap) => sum + tap.gain * tap.gain, 0))
-  const widthPeak = Math.sqrt(1 + (side * side - 1) * 0.35)
+  const widthPeak = Math.sqrt(1 + (side * side - 1) * 0.35) *
+    Math.sqrt(1 + (midGain * midGain - 1) * 0.5)
   const surroundPeak = surround
     ? Math.sqrt(1 + (surround.rearGain ** 2 + surround.lfeGain ** 2) * 0.35) : 1
-  const makeup = dynamics ? 10 ** (dynamics.makeupDb / 20) : 1
-  const eqGain = equalizerEnergyGain(equalizerBands)
-  const combinedPeak = reverbPeak * widthPeak * surroundPeak * makeup * eqGain
+  const makeup = dynamics ? 10 ** (effectiveMakeupDb(dynamics) / 20) : 1
+  const eqGain = equalizerEnergyGain(bands)
+  const bassPeak = bass ? Math.sqrt(1 + (10 ** (bass.gainDb / 10) - 1) * 0.15) : 1
+  const clarityPeak = clarity ? Math.sqrt(1 + (10 ** (clarity.amountDb / 10) - 1) * 0.15) : 1
+  const combinedPeak = reverbPeak * widthPeak * surroundPeak * makeup * eqGain * bassPeak * clarityPeak
   const peakGain = combinedPeak > 1 ? 0.98 / combinedPeak : 1
   const gain = Math.min(protocolGain, peakGain)
 
   return {
     side, dry: dry * gain, taps: taps.map(tap => ({ ...tap, gain: tap.gain * gain })),
-    ...(rotation ? { rotation: { rateHz: rotation.rateHz, depth: rotation.depth } } : {}),
+    ...(midGain !== 1 ? { midGain } : {}),
+    ...(config.rotation ? { rotation: { rateHz: config.rotation.rateHz, depth: config.rotation.depth } } : {}),
     ...(dynamics ? { dynamics } : {}),
     ...(texture ? { texture } : {}),
     ...(surround ? { surround } : {}),
+    ...(bass ? { bass } : {}),
+    ...(clarity ? { clarity } : {}),
+    ...(protection ? { protection } : {}),
+    ...(output ? { output } : {}),
   }
+}
+
+export function spatialProfile(
+  reverbPreset?: ReverbInput,
+  widthPreset?: WidthInput,
+  equalizerBands: readonly number[] = [],
+  rotation?: RotationConfig,
+  dynamicsPreset?: DynamicsInput,
+  texturePreset?: TextureInput,
+  surroundPreset?: SurroundInput,
+  tuning: SpatialTuning = {},
+) {
+  return spatialProfileFor({
+    reverb: reverbPreset,
+    width: widthPreset,
+    equalizerBands,
+    rotation,
+    dynamics: dynamicsPreset,
+    texture: texturePreset,
+    surround: surroundPreset,
+    ...tuning,
+  })
 }
