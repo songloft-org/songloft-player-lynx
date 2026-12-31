@@ -500,6 +500,124 @@ class PluginSpatialProcessorTest {
         assert(dry.all { it == 0 }) { "no HRTF must leave the right channel silent" }
     }
 
+    @Test
+    fun parsesLoudnessAndMixProfile() {
+        val profile = PluginSpatialProfile.parse(org.json.JSONObject(
+            """{"side":1.0,"dry":1.0,"taps":[],"loudness":{"targetDb":-20.0,"rangeDb":8.0,"speed":0.5},"mix":0.6}""",
+        ))
+        assert(profile.loudness?.targetDb == -20f && profile.loudness?.rangeDb == 8f && profile.loudness?.speed == 0.5f)
+        assert(profile.mix == 0.6f) { "mix should parse, got ${profile.mix}" }
+        assert(runCatching {
+            PluginSpatialProfile.parse(org.json.JSONObject("""{"side":1.0,"dry":1.0,"taps":[],"mix":1.5}"""))
+        }.isFailure)
+        assert(runCatching {
+            PluginSpatialProfile.parse(org.json.JSONObject(
+                """{"side":1.0,"dry":1.0,"taps":[],"loudness":{"targetDb":-40.0,"rangeDb":8.0,"speed":0.5}}""",
+            ))
+        }.isFailure)
+        val plain = PluginSpatialProfile.parse(org.json.JSONObject("""{"side":1.0,"dry":1.0,"taps":[]}"""))
+        assert(plain.mix == 1f && plain.loudness == null)
+    }
+
+    @Test
+    fun loudnessLevellingPullsQuietSignalUpWithinRange() {
+        fun render(loudness: PluginSpatialProfile.Loudness?): Double {
+            val processor = PluginSpatialProcessor()
+            processor.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
+            processor.flush()
+            processor.profile = PluginSpatialProfile(1f, 1f, emptyList(), loudness = loudness)
+            var lastRms = 0.0
+            // 3 seconds of a quiet 1 kHz sine (amplitude 0.05 = -26 dBFS peak).
+            for (chunk in 0 until 3) {
+                processor.queueInput(sineFrames(48000, 0.05f, 1000f))
+                lastRms = rmsOf(processor)
+            }
+            return lastRms
+        }
+        val flat = render(null)
+        val leveled = render(PluginSpatialProfile.Loudness(-18f, 6f, 1f))
+        assert(leveled > flat * 1.7) { "AGC should lift quiet audio, flat=$flat leveled=$leveled" }
+        assert(leveled < flat * 2.15) { "AGC must stay within its +-6 dB range, flat=$flat leveled=$leveled" }
+        val neutral = render(PluginSpatialProfile.Loudness(-18f, 0f, 1f))
+        assert(kotlin.math.abs(neutral - flat) < flat * 0.02) {
+            "zero range must leave the level unchanged, flat=$flat neutral=$neutral"
+        }
+    }
+
+    @Test
+    fun globalMixBlendsDryInputWithProcessedSignal() {
+        fun render(gainDb: Float, mix: Float): Double {
+            val processor = PluginSpatialProcessor()
+            processor.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
+            processor.flush()
+            processor.profile = PluginSpatialProfile(
+                1f, 1f, emptyList(),
+                output = PluginSpatialProfile.Output(gainDb, -0.9f),
+                mix = mix,
+            )
+            processor.queueInput(sineFrames(4800, 0.1f, 1000f))
+            return rmsOf(processor)
+        }
+        val dry = render(0f, 1f)
+        val full = render(6f, 1f)
+        val half = render(6f, 0.5f)
+        assert(full > dry * 1.8) { "output gain must raise the level, dry=$dry full=$full" }
+        assert(half > dry * 1.3 && half < full * 0.8) { "half mix should sit between dry and full: dry=$dry half=$half full=$full" }
+        val bypass = render(6f, 0f)
+        assert(kotlin.math.abs(bypass - dry) < dry * 0.01) { "zero mix must bypass everything: dry=$dry bypass=$bypass" }
+    }
+
+    @Test
+    fun protectionStrengthZeroDoesNotLowerTheLimiterCeiling() {
+        fun peakOf(protection: PluginSpatialProfile.Protection?): Int {
+            val processor = PluginSpatialProcessor()
+            processor.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
+            processor.flush()
+            processor.profile = PluginSpatialProfile(1f, 1f, emptyList(), protection = protection)
+            processor.queueInput(sineFrames(4800, 0.99f, 1000f))
+            val out = processor.output.order(ByteOrder.nativeOrder())
+            var peak = 0
+            while (out.remaining() >= 4) {
+                val l = kotlin.math.abs(out.short.toInt())
+                out.short
+                if (l > peak) peak = l
+            }
+            return peak
+        }
+        val none = peakOf(null)
+        val zero = peakOf(PluginSpatialProfile.Protection(0f))
+        assert(kotlin.math.abs(none - zero) <= 2) { "protection 0 must not lower output: none=$none zero=$zero" }
+        val strong = peakOf(PluginSpatialProfile.Protection(1f))
+        assert(strong < none / 2) { "protection 1 should substantially reduce level: none=$none strong=$strong" }
+    }
+
+    @Test
+    fun monoConvolutionReverbIsNotBypassed() {
+        val processor = PluginSpatialProcessor()
+        processor.configure(AudioFormat(48000, 1, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        processor.profile = PluginSpatialProfile(
+            1f, 1f, emptyList(),
+            convolution = PluginSpatialProfile.Convolution(0.4f, 0.2f, 0f, 0.5f),
+        )
+        val buffer = ByteBuffer.allocateDirect(12000 * 2).order(ByteOrder.nativeOrder())
+        for (i in 0 until 12000) buffer.putShort((if (i == 0) 16384 else 0).toShort())
+        buffer.flip()
+        processor.queueInput(buffer)
+        val out = processor.output.order(ByteOrder.nativeOrder())
+        val samples = IntArray(12000)
+        var index = 0
+        while (out.remaining() >= 2) {
+            val sample = out.short.toInt()
+            if (index < 12000) samples[index] = sample
+            index++
+        }
+        assert(samples[0] == 16384) { "mono dry impulse must pass unchanged, got ${samples[0]}" }
+        var tailPeak = 0
+        for (i in 1100 until 4000) tailPeak = maxOf(tailPeak, kotlin.math.abs(samples[i]))
+        assert(tailPeak > 5) { "mono convolution tail must be audible, got $tailPeak" }
+    }
+
     private fun sineFrames(count: Int, amplitude: Float, freq: Float, rate: Int = 48000): ByteBuffer {
         val buffer = ByteBuffer.allocateDirect(count * 4).order(ByteOrder.nativeOrder())
         for (i in 0 until count) {

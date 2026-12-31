@@ -7,10 +7,10 @@ import {
   DYNAMICS_PRESETS, REVERB_PRESETS, STEREO_WIDTH_PRESETS, SURROUND_PRESETS,
   TEXTURE_PRESETS, bassConfigValid, clarityConfigValid, dynamicsConfigValid,
   outputConfigValid, protectionConfigValid, reverbConfigValid, reverbUsesConvolution,
-  hrtfConfigValid, rotationValid, spatialProfile, surroundConfigValid,
+  hrtfConfigValid, loudnessConfigValid, rotationValid, spatialProfile, surroundConfigValid,
   textureConfigValid, widthConfigValid,
   type BassConfig, type ClarityConfig, type DynamicsConfig, type DynamicsInput,
-  type DynamicsPreset, type HrtfConfig, type OutputConfig, type ProtectionConfig,
+  type DynamicsPreset, type HrtfConfig, type LoudnessConfig, type OutputConfig, type ProtectionConfig,
   type ReverbConfig, type ReverbInput, type ReverbPreset, type RotationConfig,
   type StereoWidthPreset, type SurroundConfig, type SurroundInput, type SurroundPreset,
   type TextureConfig, type TextureInput, type TexturePreset, type WidthConfig,
@@ -46,6 +46,9 @@ interface AudioEffects {
   protection?: ProtectionConfig
   output?: OutputConfig
   hrtf?: HrtfConfig
+  loudness?: LoudnessConfig
+  /** Global wet/dry strength of the spatial chain, 0..1. */
+  mix?: number
 }
 
 interface PlaybackSession {
@@ -155,6 +158,8 @@ export function hasPluginAudioEffects() {
 const NUMERIC_MASK = 4096
 const IR_MASK = 8192
 const HRTF_MASK = 16384
+const LOUDNESS_MASK = 32768
+const MIX_MASK = 65536
 
 function effectsForMask(mask: number) {
   const numeric = (mask & NUMERIC_MASK) !== 0
@@ -182,6 +187,8 @@ function effectsForMask(mask: number) {
     ...(mask & 1024 ? { protection: { strength: [0, 1] } } : {}),
     ...(mask & 2048 ? { output: { gainDb: [-12, 12], limiterThresholdDb: [-12, 0] } } : {}),
     ...(mask & HRTF_MASK ? { hrtf: { strength: [0, 1], azimuthDeg: [-90, 90], elevationDeg: [-45, 45] } } : {}),
+    ...(mask & LOUDNESS_MASK ? { loudness: { targetDb: [-30, -12], rangeDb: [0, 12], speed: [0, 1] } } : {}),
+    ...(mask & MIX_MASK ? { mix: { min: 0, max: 1, default: 1 } } : {}),
   }
 }
 
@@ -226,11 +233,18 @@ function parseEffects(value: unknown): AudioEffects | null {
       if (!rotationValid(effect)) throw new Error('unsupported rotation configuration')
       continue
     }
-    if (key === 'bass' || key === 'clarity' || key === 'protection' || key === 'output' || key === 'hrtf') {
+    if (key === 'mix') {
+      if (typeof effect !== 'number' || !Number.isFinite(effect) || effect < 0 || effect > 1)
+        throw new Error('unsupported mix configuration')
+      continue
+    }
+    if (key === 'bass' || key === 'clarity' || key === 'protection' || key === 'output' ||
+        key === 'hrtf' || key === 'loudness') {
       const valid = key === 'bass' ? bassConfigValid(effect)
         : key === 'clarity' ? clarityConfigValid(effect)
         : key === 'protection' ? protectionConfigValid(effect)
-        : key === 'hrtf' ? hrtfConfigValid(effect) : outputConfigValid(effect)
+        : key === 'hrtf' ? hrtfConfigValid(effect)
+        : key === 'loudness' ? loudnessConfigValid(effect) : outputConfigValid(effect)
       if (!valid) throw new Error(`unsupported ${key} configuration`)
       continue
     }
@@ -351,7 +365,8 @@ function nativeProfile(effects: AudioEffects | null, userEqBands?: readonly numb
   const gains = customBands ?? (preset ? EQ_PRESETS[preset] : null)
   const spatialNeeded = Boolean(
     reverb || width || rotation || dynamics || texture || surround ||
-    effects.bass || effects.clarity || effects.protection || effects.output || effects.hrtf,
+    effects.bass || effects.clarity || effects.protection || effects.output || effects.hrtf ||
+    effects.loudness || (effects.mix !== undefined && effects.mix !== 1),
   )
   return JSON.stringify({
     gains,
@@ -363,6 +378,8 @@ function nativeProfile(effects: AudioEffects | null, userEqBands?: readonly numb
         protection: effects.protection,
         output: effects.output,
         hrtf: effects.hrtf,
+        loudness: effects.loudness,
+        mix: effects.mix,
       }) : null,
   })
 }

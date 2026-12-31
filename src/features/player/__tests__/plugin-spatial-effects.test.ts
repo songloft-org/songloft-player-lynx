@@ -3,7 +3,7 @@ import {
   DYNAMICS_PRESETS, REVERB_PRESETS, STEREO_WIDTH_PRESETS, SURROUND_CONFIGS,
   SURROUND_PRESETS, TEXTURE_PRESETS, bassConfigValid, clarityConfigValid,
   dynamicsConfigValid, equalizerPeakGain, outputConfigValid, protectionConfigValid,
-  hrtfConfigValid, reverbConfigValid, reverbUsesConvolution, spatialProfile, spatialProfileFor, textureConfigValid,
+  hrtfConfigValid, loudnessConfigValid, reverbConfigValid, reverbUsesConvolution, spatialProfile, spatialProfileFor, textureConfigValid,
   widthConfigValid,
 } from '../domain/plugin-spatial-effects.js'
 import { EQ_PRESETS } from '../domain/eq-presets.js'
@@ -164,5 +164,46 @@ describe('convolution reverb and HRTF modules', () => {
     expect(hrtfConfigValid({ strength: 0.5, elevationDeg: -60 })).toBe(false)
     expect(() => spatialProfileFor({ reverb: { size: 0.5, level: 0.5, decay: 0.05 } })).toThrow()
     expect(() => spatialProfileFor({ reverb: { size: 0.5, level: 0.5, preDelayMs: 120 } })).toThrow()
+  })
+})
+
+describe('loudness levelling, global mix and HRTF headroom', () => {
+  it('passes a validated loudness configuration through', () => {
+    const profile = spatialProfileFor({ loudness: { targetDb: -20, rangeDb: 8, speed: 0.4 } })
+    expect(profile.loudness).toEqual({ targetDb: -20, rangeDb: 8, speed: 0.4 })
+    expect(spatialProfileFor({}).loudness).toBeUndefined()
+    expect(loudnessConfigValid({ targetDb: -18, rangeDb: 6, speed: 0.5 })).toBe(true)
+    expect(loudnessConfigValid({ targetDb: -40, rangeDb: 6, speed: 0.5 })).toBe(false)
+    expect(loudnessConfigValid({ targetDb: -18, rangeDb: 13, speed: 0.5 })).toBe(false)
+    expect(loudnessConfigValid({ targetDb: -18, rangeDb: 6, speed: 1.5 })).toBe(false)
+    // An invalid loudness payload is ignored rather than silently half-applied.
+    expect(spatialProfileFor({ loudness: { targetDb: -18, rangeDb: 99, speed: 0.5 } }).loudness).toBeUndefined()
+  })
+
+  it('carries the global wet/dry mix only when it is not at full strength', () => {
+    const half = spatialProfileFor({ mix: 0.4, reverb: 'room' })
+    expect(half.mix).toBe(0.4)
+    expect(spatialProfileFor({ mix: 1, reverb: 'room' })).not.toHaveProperty('mix')
+    expect(spatialProfileFor({ mix: 0 }).mix).toBe(0)
+    expect(spatialProfileFor({ mix: 5 })).not.toHaveProperty('mix')
+    expect(spatialProfileFor({ mix: -2 }).mix).toBe(0)
+    // The legacy positional entry point forwards the tuning object too.
+    const tuned = spatialProfile(undefined, undefined, [], undefined, undefined, undefined, undefined, { mix: 0.5 })
+    expect(tuned.mix).toBe(0.5)
+  })
+
+  it('reserves headroom for the HRTF crossfeed peak', () => {
+    const dryProfile = spatialProfileFor({})
+    expect(dryProfile.dry).toBe(1)
+    const hrtf = spatialProfileFor({ hrtf: { strength: 0.5 } })
+    // own gain + filtered crossfeed = 0.91 + 0.48 * 0.7 = 1.246 -> dry trimmed below 1.
+    expect(hrtf.dry).toBeLessThan(0.85)
+    expect(hrtf.dry).toBeGreaterThan(0.7)
+    const zero = spatialProfileFor({ hrtf: { strength: 0 } })
+    expect(zero.dry).toBe(1)
+    // Adding HRTF never makes the output peak louder than the same profile without it.
+    const eq = { equalizerBands: [3, 2, 1, 0, 0, 0, 0, 1, 2, 3] }
+    expect(spatialProfileFor({ ...eq, hrtf: { strength: 0.8 } }).dry)
+      .toBeLessThanOrEqual(spatialProfileFor(eq).dry)
   })
 })

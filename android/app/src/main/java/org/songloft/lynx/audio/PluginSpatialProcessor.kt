@@ -35,6 +35,9 @@ internal class PluginSpatialProfile(
     val output: Output? = null,
     val convolution: Convolution? = null,
     val hrtf: Hrtf? = null,
+    val loudness: Loudness? = null,
+    /** Wet/dry blend of the whole spatial chain, 0 = original, 1 = full effect. */
+    val mix: Float = 1f,
 ) {
     class Tap(val milliseconds: Double, val gain: Float)
 
@@ -95,6 +98,9 @@ internal class PluginSpatialProfile(
 
     /** Binaural HRTF crossfeed (ITD, head-shadow low-pass, pinna notch). */
     class Hrtf(val strength: Float, val azimuthDeg: Float, val elevationDeg: Float)
+
+    /** Automatic loudness levelling: target RMS-ish level, +/- range, speed 0..1. */
+    class Loudness(val targetDb: Float, val rangeDb: Float, val speed: Float)
 
     /**
      * Capabilities of the *current* output. A song change can move playback
@@ -209,9 +215,19 @@ internal class PluginSpatialProfile(
                 require(strength in 0.0..1.0 && azimuth in -90.0..90.0 && elevation in -45.0..45.0)
                 Hrtf(strength.toFloat(), azimuth.toFloat(), elevation.toFloat())
             }
+            val loudness = json.optJSONObject("loudness")?.let {
+                val target = it.getDouble("targetDb")
+                val range = it.getDouble("rangeDb")
+                val speed = it.getDouble("speed")
+                require(target in -30.0..-12.0 && range in 0.0..12.0 && speed in 0.0..1.0)
+                Loudness(target.toFloat(), range.toFloat(), speed.toFloat())
+            }
+            val mix = json.optDouble("mix", 1.0)
+            require(mix in 0.0..1.0)
             return PluginSpatialProfile(
                 side.toFloat(), dry.toFloat(), taps, rotation, dynamics, texture, surround,
                 midGain.toFloat(), bass, clarity, protection, output, convolution, hrtf,
+                loudness, mix.toFloat(),
             )
         }
     }
@@ -395,8 +411,8 @@ private class BlockConvolver(private val blockSize: Int) {
     private val fft = Fft(fftSize)
     private var partRe: Array<FloatArray> = emptyArray()
     private var partIm: Array<FloatArray> = emptyArray()
-    private var histRe: Array<FloatArray> = emptyArray()
-    private var histIm: Array<FloatArray> = emptyArray()
+    private var ringRe: Array<FloatArray> = emptyArray()
+    private var ringIm: Array<FloatArray> = emptyArray()
     private val inputRe = FloatArray(fftSize)
     private val inputIm = FloatArray(fftSize)
     private val outRe = FloatArray(fftSize)
@@ -407,40 +423,48 @@ private class BlockConvolver(private val blockSize: Int) {
     private var inPos = 0
     private var outPos = 0
     private var parts = 0
+    private var newest = 0
 
     fun setImpulse(impulse: FloatArray) {
-        parts = max(1, (impulse.size + blockSize - 1) / blockSize)
-        partRe = Array(parts) { FloatArray(fftSize) }
-        partIm = Array(parts) { FloatArray(fftSize) }
+        val newParts = max(1, (impulse.size + blockSize - 1) / blockSize)
+        if (partRe.size != newParts) {
+            partRe = Array(newParts) { FloatArray(fftSize) }
+            partIm = Array(newParts) { FloatArray(fftSize) }
+            ringRe = Array(newParts) { FloatArray(fftSize) }
+            ringIm = Array(newParts) { FloatArray(fftSize) }
+        } else {
+            for (p in 0 until newParts) {
+                partRe[p].fill(0f)
+                ringRe[p].fill(0f)
+                ringIm[p].fill(0f)
+            }
+        }
+        parts = newParts
         for (p in 0 until parts) {
             val dst = partRe[p]
             val start = p * blockSize
             val end = min(impulse.size, start + blockSize)
             for (i in start until end) dst[i - start] = impulse[i]
+            partIm[p].fill(0f)
             fft.transform(dst, partIm[p], false)
         }
-        histRe = Array(parts) { FloatArray(fftSize) }
-        histIm = Array(parts) { FloatArray(fftSize) }
-        inBlock.fill(0f)
-        outBlock.fill(0f)
-        tail.fill(0f)
-        inPos = 0
-        outPos = 0
+        reset()
     }
 
     fun reset() {
-        for (a in histRe) a.fill(0f)
-        for (a in histIm) a.fill(0f)
+        for (a in ringRe) a.fill(0f)
+        for (a in ringIm) a.fill(0f)
         inBlock.fill(0f)
         outBlock.fill(0f)
         tail.fill(0f)
         inPos = 0
         outPos = 0
+        newest = 0
     }
 
     fun process(x: Float): Float {
-        val y = if (parts == 0) 0f else outBlock[outPos]
         if (parts == 0) return 0f
+        val y = outBlock[outPos]
         inBlock[inPos++] = x
         outPos++
         if (inPos == blockSize) {
@@ -456,23 +480,24 @@ private class BlockConvolver(private val blockSize: Int) {
         inputIm.fill(0f)
         for (i in 0 until blockSize) inputRe[i] = inBlock[i]
         fft.transform(inputRe, inputIm, false)
-        for (p in parts - 1 downTo 1) {
-            System.arraycopy(histRe[p - 1], 0, histRe[p], 0, fftSize)
-            System.arraycopy(histIm[p - 1], 0, histIm[p], 0, fftSize)
-        }
-        System.arraycopy(inputRe, 0, histRe[0], 0, fftSize)
-        System.arraycopy(inputIm, 0, histIm[0], 0, fftSize)
+        // Ring buffer of past input blocks: newest slot holds the block that
+        // just arrived, older blocks are found by walking backwards.
+        System.arraycopy(inputRe, 0, ringRe[newest], 0, fftSize)
+        System.arraycopy(inputIm, 0, ringIm[newest], 0, fftSize)
+        newest = (newest + 1) % parts
         outRe.fill(0f)
         outIm.fill(0f)
+        var slot = (newest - 1 + parts) % parts
         for (p in 0 until parts) {
             val hr = partRe[p]
             val hi = partIm[p]
-            val xr = histRe[p]
-            val xi = histIm[p]
+            val xr = ringRe[slot]
+            val xi = ringIm[slot]
             for (i in 0 until fftSize) {
                 outRe[i] += hr[i] * xr[i] - hi[i] * xi[i]
                 outIm[i] += hr[i] * xi[i] + hi[i] * xr[i]
             }
+            slot = if (slot == 0) parts - 1 else slot - 1
         }
         fft.transform(outRe, outIm, true)
         for (i in 0 until blockSize) {
@@ -490,7 +515,9 @@ private class HrtfState {
     private val pinnaLeft = Biquad()
     private val pinnaRight = Biquad()
     private var crossLpLeft = 0f
+    private var crossLpLeft2 = 0f
     private var crossLpRight = 0f
+    private var crossLpRight2 = 0f
     private var delayLtoR = 0
     private var delayRtoL = 0
     private var lpCoefficient = 0.2f
@@ -527,7 +554,9 @@ private class HrtfState {
         pinnaLeft.reset()
         pinnaRight.reset()
         crossLpLeft = 0f
+        crossLpLeft2 = 0f
         crossLpRight = 0f
+        crossLpRight2 = 0f
     }
 
     /** Returns left and right samples after binaural crossfeed. */
@@ -541,10 +570,14 @@ private class HrtfState {
         delayLeft[writeIndex] = left
         delayRight[writeIndex] = right
         writeIndex = (writeIndex + 1) % size
+        // Two cascaded one-pole low-passes model the head shadow with 12 dB/oct
+        // roll-off, which keeps the delayed crossfeed from combing the mids.
         crossLpLeft += lpCoefficient * (toLeftEar - crossLpLeft)
+        crossLpLeft2 += lpCoefficient * (crossLpLeft - crossLpLeft2)
         crossLpRight += lpCoefficient * (toRightEar - crossLpRight)
-        val crossLeft = pinnaLeft.process(crossLpLeft) * crossGain
-        val crossRight = pinnaRight.process(crossLpRight) * crossGain
+        crossLpRight2 += lpCoefficient * (crossLpRight - crossLpRight2)
+        val crossLeft = pinnaLeft.process(crossLpLeft2) * crossGain
+        val crossRight = pinnaRight.process(crossLpRight2) * crossGain
         return (left * ownGain + crossLeft) to (right * ownGain + crossRight)
     }
 }
@@ -578,6 +611,7 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
     private val convolverRight = BlockConvolver(1024)
     private var convolutionActive = false
     private var convolutionKey = ""
+    private var convolutionWet = 0f
     private val hrtfState = HrtfState()
     private var sideLow = 0f
     private var lfeStage1 = 0f
@@ -589,6 +623,13 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
     private var limiterCeiling = 0.9f
     private var outputGain = 1f
     private var protectionDynamics: PluginSpatialProfile.Dynamics? = null
+    private var loudnessEnvelope = 0f
+    private var loudnessGain = 1f
+    private var loudnessCoeffLevel = 0.001f
+    private var loudnessCoeffGain = 0.001f
+    private var loudnessTarget = 0.125f
+    private var loudnessMinGain = 1f
+    private var loudnessMaxGain = 1f
 
     private class DynamicsState {
         var envelope = 0f
@@ -695,6 +736,8 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
         limiterCeiling = 0.9f
         outputGain = 1f
         protectionDynamics = null
+        loudnessEnvelope = 0f
+        loudnessGain = 1f
         resetDynamics()
         convolverLeft.reset()
         convolverRight.reset()
@@ -774,17 +817,36 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
             min(0.995f, 10.0.pow(it.limiterThresholdDb / 20.0).toFloat())
         } ?: 0.9f
         val protectionCeiling = next.protection?.let {
-            min(1f, 10.0.pow(-(2f + 10f * it.strength) / 20.0).toFloat())
+            if (it.strength <= 0f) 1f
+            else min(1f, 10.0.pow(-(2f + 10f * it.strength) / 20.0).toFloat())
         } ?: 1f
         limiterCeiling = min(outputCeiling, protectionCeiling).coerceIn(0.2f, 0.995f)
+
+        next.loudness?.let { loudness ->
+            loudnessTarget = 10.0.pow(loudness.targetDb / 20.0).toFloat()
+            val range = 10.0.pow(loudness.rangeDb / 20.0).toFloat()
+            loudnessMinGain = 1f / range
+            loudnessMaxGain = range
+            val levelMs = 1500f - 1400f * loudness.speed
+            val gainMs = 1200f - 1100f * loudness.speed
+            loudnessCoeffLevel = (1 - exp(-1.0 / (levelMs / 1000.0 * rate))).toFloat()
+            loudnessCoeffGain = (1 - exp(-1.0 / (gainMs / 1000.0 * rate))).toFloat()
+        } ?: run {
+            loudnessTarget = 0.125f
+            loudnessMinGain = 1f
+            loudnessMaxGain = 1f
+        }
 
         val convolution = next.convolution
         if (convolution == null) {
             convolutionActive = false
             convolutionKey = ""
+            convolutionWet = 0f
         } else {
-            val key = "${convolution.decaySec}|${convolution.damping}|${convolution.preDelayMs}|" +
-                "${convolution.wetGain}|$rate"
+            // Wet gain is applied per sample so dragging the level slider does
+            // not rebuild the impulse and cut the reverb tail.
+            convolutionWet = convolution.wetGain
+            val key = "${convolution.decaySec}|${convolution.damping}|${convolution.preDelayMs}|$rate"
             if (key != convolutionKey) {
                 convolutionKey = key
                 convolutionActive = true
@@ -825,7 +887,7 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
         var energy = 0.0
         for (v in impulse) energy += v.toDouble() * v
         if (energy > 1e-12) {
-            val scale = (config.wetGain / sqrt(energy)).toFloat()
+            val scale = (1.0 / sqrt(energy)).toFloat()
             for (i in impulse.indices) impulse[i] *= scale
         }
         return impulse
@@ -838,9 +900,11 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
         val next = profile
         val stereoOnly = channels == 2
         val hasMonoEffect = next?.dynamics != null || next?.texture != null ||
-            next?.bass != null || next?.clarity != null ||
+            next?.bass != null || next?.clarity != null || next?.loudness != null ||
+            next?.convolution != null ||
             next?.protection != null || next?.output != null || next?.midGain != 1f
-        if (next == null || channels == 0 || (!stereoOnly && next.taps.isEmpty() && !hasMonoEffect)) {
+        if (next == null || channels == 0 || next.mix <= 0f ||
+            (!stereoOnly && next.taps.isEmpty() && !hasMonoEffect)) {
             active = null
             output.put(input)
         } else {
@@ -890,6 +954,8 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
             while (input.remaining() >= channels * Short.SIZE_BYTES) {
                 var l = input.short * toUnit
                 var r = if (stereoOnly) input.short * toUnit else l
+                val dryL = l
+                val dryR = r
 
                 if (bass != null) {
                     l = processBass(l, chainLeft, bass)
@@ -919,6 +985,19 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
                     processedL = dynamicsLeft.process(processedL, config, rate)
                     if (stereoOnly) processedR = dynamicsRight.process(processedR, config, rate)
                 }
+                if (next.loudness != null) {
+                    val level = max(abs(processedL), abs(processedR))
+                    loudnessEnvelope += loudnessCoeffLevel * (level - loudnessEnvelope)
+                    if (loudnessEnvelope > 1e-4f) {
+                        val desired = (loudnessTarget / loudnessEnvelope)
+                            .coerceIn(loudnessMinGain, loudnessMaxGain)
+                        loudnessGain += loudnessCoeffGain * (desired - loudnessGain)
+                    } else {
+                        loudnessGain += loudnessCoeffGain * (1f - loudnessGain)
+                    }
+                    processedL *= loudnessGain
+                    if (stereoOnly) processedR *= loudnessGain
+                }
                 if (clarity != null) {
                     processedL = processClarity(processedL, chainLeft, clarity)
                     if (stereoOnly) processedR = processClarity(processedR, chainRight, clarity)
@@ -928,8 +1007,8 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
                     if (stereoOnly) processedR = textureRight.process(processedR, config)
                 }
                 if (convolutionActive) {
-                    processedL += convolverLeft.process(processedL)
-                    if (stereoOnly) processedR += convolverRight.process(processedR)
+                    processedL += convolverLeft.process(processedL) * convolutionWet
+                    if (stereoOnly) processedR += convolverRight.process(processedR) * convolutionWet
                 }
                 if (stereoOnly && hrtfState.active) {
                     val binaural = hrtfState.process(processedL, processedR)
@@ -947,6 +1026,10 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
                 if (outputGain != 1f) {
                     processedL *= outputGain
                     if (stereoOnly) processedR *= outputGain
+                }
+                if (next.mix < 1f) {
+                    processedL = dryL + (processedL - dryL) * next.mix
+                    if (stereoOnly) processedR = dryR + (processedR - dryR) * next.mix
                 }
                 if (rotation == null) {
                     output.putShort(shortOf(processedL, limiterCeiling))

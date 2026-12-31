@@ -261,6 +261,59 @@ test('numeric tuning and the bass/clarity/protection/output modules reach the na
   }
 })
 
+test('loudness levelling and the global mix bit gate their profile fields', async () => {
+  let mask = 1 | 8 | 2 | 4 | 16 | 32 | 64 | 128 | 256 | 512 | 1024 | 2048 | 4096 | 8192 | 16384 | 32768 | 65536
+  const write = vi.fn((_: string, reply: (ok: boolean) => void) => reply(true))
+  vi.stubGlobal('NativeModules', { SongloftAudio: {
+    getPluginAudioEffects: (reply: (value: number) => void) => reply(mask),
+    setPluginAudioEffects: write,
+  } })
+  const ownedCall = (method: string, params?: Record<string, unknown>) =>
+    handlePluginHostCall({ ns: 'player', method, params }, {
+      ...ctx, pluginEntryPath: 'loudness-mix', isPluginActive: () => true,
+    })
+  try {
+    await ownedCall('setQueue', { ids: [1] })
+    const { data } = await ownedCall('getAudioEffects')
+    expect(data).toMatchObject({
+      supported: {
+        loudness: { targetDb: [-30, -12], rangeDb: [0, 12], speed: [0, 1] },
+        mix: { min: 0, max: 1, default: 1 },
+      },
+    })
+    const { playbackId } = data as { playbackId: string }
+    const effects = {
+      loudness: { targetDb: -20, rangeDb: 8, speed: 0.5 },
+      mix: 0.6,
+    }
+    expect(await ownedCall('applyAudioEffects', { playbackId, effects })).toEqual({ ok: true, data: effects })
+    const profile = JSON.parse(write.mock.calls[0][0])
+    expect(profile.spatial.loudness).toEqual(effects.loudness)
+    expect(profile.spatial.mix).toBe(0.6)
+
+    // Invalid values are rejected before reaching native.
+    expect(await ownedCall('applyAudioEffects', {
+      playbackId, effects: { mix: 1.5 },
+    })).toMatchObject({ ok: false })
+    expect(await ownedCall('applyAudioEffects', {
+      playbackId, effects: { loudness: { targetDb: -50, rangeDb: 6, speed: 0.5 } },
+    })).toMatchObject({ ok: false })
+
+    // Dropping the capability bits makes the host refuse them again.
+    mask &= ~65536
+    expect(await ownedCall('applyAudioEffects', {
+      playbackId, effects: { mix: 0.6 },
+    })).toMatchObject({ ok: false })
+    mask &= ~32768
+    expect(await ownedCall('applyAudioEffects', {
+      playbackId, effects: { loudness: effects.loudness },
+    })).toMatchObject({ ok: false })
+  } finally {
+    usePlayerStore.getState().clearPlaylist()
+    vi.unstubAllGlobals()
+  }
+})
+
 test('convolution reverb and HRTF capability bits gate their profile fields', async () => {
   let mask = 1 | 8 | 2 | 4 | 16 | 32 | 64 | 128 | 256 | 512 | 1024 | 2048 | 4096 | 8192 | 16384
   const write = vi.fn((_: string, reply: (ok: boolean) => void) => reply(true))

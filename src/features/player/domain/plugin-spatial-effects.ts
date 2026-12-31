@@ -103,6 +103,17 @@ export interface OutputConfig {
   limiterThresholdDb: number
 }
 
+/**
+ * Automatic loudness levelling (AGC): track the running level and steer it
+ * toward `targetDb` (RMS dBFS) by at most `rangeDb` decibels either way.
+ * `speed` 0 = slow/transparent .. 1 = fast.
+ */
+export interface LoudnessConfig {
+  targetDb: number
+  rangeDb: number
+  speed: number
+}
+
 export const ROTATION_RATE_MIN = 0.05
 export const ROTATION_RATE_MAX = 2
 export const ROTATION_DEPTH_MAX = 1
@@ -201,6 +212,12 @@ export function outputConfigValid(value: unknown): value is OutputConfig {
   if (!isPlainObject(value) || !onlyKeys(value, ['gainDb', 'limiterThresholdDb'])) return false
   const { gainDb, limiterThresholdDb } = value
   return within(gainDb, -12, 12) && within(limiterThresholdDb, -12, 0)
+}
+
+export function loudnessConfigValid(value: unknown): value is LoudnessConfig {
+  if (!isPlainObject(value) || !onlyKeys(value, ['targetDb', 'rangeDb', 'speed'])) return false
+  const { targetDb, rangeDb, speed } = value
+  return within(targetDb, -30, -12) && within(rangeDb, 0, 12) && within(speed, 0, 1)
 }
 
 export const DYNAMICS_CONFIGS: Record<DynamicsPreset, DynamicsConfig> = {
@@ -319,6 +336,9 @@ export interface SpatialTuning {
   protection?: ProtectionConfig
   output?: OutputConfig
   hrtf?: HrtfConfig
+  loudness?: LoudnessConfig
+  /** Wet/dry blend of the whole spatial chain: 0 = original signal, 1 = full effect. */
+  mix?: number
 }
 
 export interface SpatialConfig extends SpatialTuning {
@@ -403,6 +423,12 @@ export function spatialProfileFor(config: SpatialConfig) {
       elevationDeg: config.hrtf.elevationDeg ?? 0,
     }
     : undefined
+  const loudness = config.loudness && loudnessConfigValid(config.loudness)
+    ? { targetDb: config.loudness.targetDb, rangeDb: config.loudness.rangeDb, speed: config.loudness.speed }
+    : undefined
+  const mix = typeof config.mix === 'number' && Number.isFinite(config.mix)
+    ? Math.min(1, Math.max(0, config.mix))
+    : 1
 
   // Native profiles enforce (dry + Σ|tap|) * side <= 1. Normalise once to that
   // ceiling instead of additionally dividing by width, makeup, texture and
@@ -426,7 +452,12 @@ export function spatialProfileFor(config: SpatialConfig) {
   const eqGain = equalizerEnergyGain(bands)
   const bassPeak = bass ? Math.sqrt(1 + (10 ** (bass.gainDb / 10) - 1) * 0.15) : 1
   const clarityPeak = clarity ? Math.sqrt(1 + (10 ** (clarity.amountDb / 10) - 1) * 0.15) : 1
-  const combinedPeak = reverbPeak * widthPeak * surroundPeak * makeup * eqGain * bassPeak * clarityPeak
+  // HRTF crossfeed adds a delayed low-passed copy of the opposite channel;
+  // its worst-case peak is the own gain plus the (partly filtered) crossfeed.
+  const hrtfPeak = hrtf && hrtf.strength > 0
+    ? (1 - 0.18 * hrtf.strength) + (0.28 + 0.4 * hrtf.strength) * 0.7
+    : 1
+  const combinedPeak = reverbPeak * widthPeak * surroundPeak * makeup * eqGain * bassPeak * clarityPeak * hrtfPeak
   const peakGain = combinedPeak > 1 ? 0.98 / combinedPeak : 1
   const gain = Math.min(protocolGain, peakGain)
   const convolutionProfile: ConvolutionConfig | undefined = convolution && reverbConfig
@@ -451,6 +482,8 @@ export function spatialProfileFor(config: SpatialConfig) {
     ...(protection ? { protection } : {}),
     ...(output ? { output } : {}),
     ...(hrtf ? { hrtf } : {}),
+    ...(loudness ? { loudness } : {}),
+    ...(mix !== 1 ? { mix } : {}),
   }
 }
 
