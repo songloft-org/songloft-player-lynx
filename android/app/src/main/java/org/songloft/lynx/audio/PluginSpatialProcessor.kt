@@ -631,6 +631,16 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
     private var loudnessMinGain = 1f
     private var loudnessMaxGain = 1f
 
+    // Click-free profile transitions. Presence (1 = effect, 0 = dry) ramps
+    // over ~12 ms: enabling fades in from dry, disabling crossfades wet into
+    // dry, and switching presets dips through dry instead of stepping gain.
+    // Parameter-only updates still apply instantly so live slider tuning and
+    // the reverb tail stay continuous.
+    private var rampGain = 1f
+    private var rampTarget = 1f
+    private var rampIncrement = 0f
+    private var pendingProfile: PluginSpatialProfile? = null
+
     private class DynamicsState {
         var envelope = 0f
         private var attackMs = -1f
@@ -738,6 +748,10 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
         protectionDynamics = null
         loudnessEnvelope = 0f
         loudnessGain = 1f
+        rampGain = 1f
+        rampTarget = 1f
+        pendingProfile = null
+        rampIncrement = 0f
         resetDynamics()
         convolverLeft.reset()
         convolverRight.reset()
@@ -893,157 +907,274 @@ internal class PluginSpatialProcessor : BaseAudioProcessor() {
         return impulse
     }
 
+    /** Effects that also apply on mono channels (no taps required). */
+    private fun hasMonoEffect(p: PluginSpatialProfile): Boolean =
+        p.dynamics != null || p.texture != null || p.bass != null || p.clarity != null ||
+            p.loudness != null || p.convolution != null ||
+            p.protection != null || p.output != null || p.midGain != 1f
+
+    /** True when a switch needs the delay/convolver histories rebuilt. */
+    private fun needsRestart(previous: PluginSpatialProfile?, next: PluginSpatialProfile?): Boolean =
+        previous == null || next == null ||
+            previous.taps.size != next.taps.size ||
+            (previous.surround == null) != (next.surround == null) ||
+            (previous.convolution == null) != (next.convolution == null) ||
+            (previous.hrtf == null) != (next.hrtf == null) ||
+            (previous.bass == null) != (next.bass == null) ||
+            (previous.clarity == null) != (next.clarity == null) ||
+            (previous.dynamics == null) != (next.dynamics == null) ||
+            (previous.loudness == null) != (next.loudness == null) ||
+            previous.convolution?.decaySec != next.convolution?.decaySec ||
+            previous.convolution?.damping != next.convolution?.damping ||
+            previous.convolution?.preDelayMs != next.convolution?.preDelayMs
+
+    /** Linear presence step for a ~12 ms fade at the given sample rate. */
+    private fun rampStep(rate: Int): Float =
+        1f / max(1f, (rate * 0.012f).roundToInt().toFloat())
+
+    /** Make [next] the applied profile, recomputing offsets, filters and gains. */
+    private fun activate(next: PluginSpatialProfile, rate: Int) {
+        val previous = active
+        active = next
+        offsets = next.taps.map { (it.milliseconds * rate / 1000).roundToInt() }.toIntArray()
+        val near = (next.surround?.delayMs?.times(rate)?.div(1000f) ?: 0f).roundToInt()
+        val far = (next.surround?.delayMs?.times(1.19f)?.times(rate)?.div(1000f) ?: 0f).roundToInt()
+        surroundOffsets = intArrayOf(near, far)
+        sideCoefficient = (1 - exp(-2.0 * PI * 3500.0 / rate)).toFloat()
+        lfeCoefficient = (1 - exp(-2.0 * PI * 180.0 / rate)).toFloat()
+        phaseStep = (next.rotation?.rateHz?.toDouble() ?: 0.0) / rate
+        configure(next, rate)
+        // A parameter-only change keeps reverb history, filter states
+        // and envelopes so dragging a slider in live tuning does not
+        // click or reset the room tail. Only a structural change clears.
+        if (previous == null || previous.taps.size != next.taps.size ||
+            (previous.surround == null) != (next.surround == null) ||
+            (previous.convolution == null) != (next.convolution == null) ||
+            (previous.hrtf == null) != (next.hrtf == null)
+        ) {
+            left.fill(0f)
+            right.fill(0f)
+            cursor = 0
+            phase = 0.0
+            surroundLeft.clear()
+            surroundRight.clear()
+            sideLow = 0f
+            lfeStage1 = 0f
+            lfeStage2 = 0f
+            convolverLeft.reset()
+            convolverRight.reset()
+            hrtfState.reset()
+        }
+    }
+
+    /** Park the effect: bypass with all histories cleared so nothing rings. */
+    private fun deactivate() {
+        active = null
+        left.fill(0f)
+        right.fill(0f)
+        cursor = 0
+        phase = 0.0
+        phaseStep = 0.0
+        resetDynamics()
+        convolverLeft.reset()
+        convolverRight.reset()
+        hrtfState.reset()
+        convolutionActive = false
+        convolutionKey = ""
+        convolutionWet = 0f
+        protectionDynamics = null
+        outputGain = 1f
+        limiterCeiling = 0.9f
+        loudnessEnvelope = 0f
+        loudnessGain = 1f
+    }
+
+    /** Move the presence one frame; activates the pending profile at zero. */
+    private fun advanceRamp(rate: Int) {
+        if (rampGain != rampTarget) {
+            if (rampIncrement == 0f) rampIncrement = rampStep(rate)
+            rampGain = when {
+                rampGain < rampTarget -> min(rampTarget, rampGain + rampIncrement)
+                else -> max(rampTarget, rampGain - rampIncrement)
+            }
+        }
+        if (rampTarget == 0f && rampGain <= 0f && pendingProfile != null) {
+            val next = pendingProfile
+            pendingProfile = null
+            if (next == null) {
+                deactivate()
+                rampGain = 1f
+                rampTarget = 1f
+            } else {
+                activate(next, rate)
+                rampTarget = 1f
+            }
+        }
+    }
+
     override fun queueInput(input: ByteBuffer) {
         // Media3 can drain with its shared empty buffer before any samples arrive.
         if (!input.hasRemaining()) return
         val output = replaceOutputBuffer(input.remaining())
-        val next = profile
-        val stereoOnly = channels == 2
-        val hasMonoEffect = next?.dynamics != null || next?.texture != null ||
-            next?.bass != null || next?.clarity != null || next?.loudness != null ||
-            next?.convolution != null ||
-            next?.protection != null || next?.output != null || next?.midGain != 1f
-        if (next == null || channels == 0 || next.mix <= 0f ||
-            (!stereoOnly && next.taps.isEmpty() && !hasMonoEffect)) {
-            active = null
+        if (channels == 0) {
             output.put(input)
-        } else {
-            if (next !== active) {
-                val previous = active
-                active = next
-                val rate = inputAudioFormat.sampleRate
-                offsets = next.taps.map { (it.milliseconds * rate / 1000).roundToInt() }.toIntArray()
-                val near = (next.surround?.delayMs?.times(rate)?.div(1000f) ?: 0f).roundToInt()
-                val far = (next.surround?.delayMs?.times(1.19f)?.times(rate)?.div(1000f) ?: 0f).roundToInt()
-                surroundOffsets = intArrayOf(near, far)
-                sideCoefficient = (1 - exp(-2.0 * PI * 3500.0 / rate)).toFloat()
-                lfeCoefficient = (1 - exp(-2.0 * PI * 180.0 / rate)).toFloat()
-                phaseStep = (next.rotation?.rateHz?.toDouble() ?: 0.0) / rate
-                configure(next, rate)
-                // A parameter-only change keeps reverb history, filter states
-                // and envelopes so dragging a slider in live tuning does not
-                // click or reset the room tail. Only a structural change clears.
-                if (previous == null || previous.taps.size != next.taps.size ||
-                    (previous.surround == null) != (next.surround == null) ||
-                    (previous.convolution == null) != (next.convolution == null) ||
-                    (previous.hrtf == null) != (next.hrtf == null)) {
-                    left.fill(0f)
-                    right.fill(0f)
-                    cursor = 0
-                    phase = 0.0
-                    surroundLeft.clear()
-                    surroundRight.clear()
-                    sideLow = 0f
-                    lfeStage1 = 0f
-                    lfeStage2 = 0f
-                    convolverLeft.reset()
-                    convolverRight.reset()
-                    hrtfState.reset()
-                }
+            output.flip()
+            return
+        }
+        val stereoOnly = channels == 2
+        val rate = inputAudioFormat.sampleRate
+        // A muted mix or a profile without any effect applicable to the current
+        // channel layout is equivalent to bypass for transition purposes.
+        val requested = profile?.takeIf {
+            it.mix > 0f && (stereoOnly || it.taps.isNotEmpty() || hasMonoEffect(it))
+        }
+        if (requested !== active && pendingProfile == null) {
+            if (!needsRestart(active, requested)) {
+                // Parameter-only change (live slider tuning): apply instantly,
+                // keeping reverb history, filter states and envelopes.
+                activate(requested!!, rate)
+            } else if (active == null) {
+                // Enabling: activate now and fade the presence in from dry so
+                // switching the effect on mid-song cannot click.
+                activate(requested!!, rate)
+                rampGain = 0f
+                rampTarget = 1f
+                rampIncrement = rampStep(rate)
+            } else {
+                // Disabling or switching presets: fade the current state out
+                // first; the pending profile (or bypass) takes over at zero.
+                pendingProfile = requested
+                rampTarget = 0f
+                rampIncrement = rampStep(rate)
             }
-            val rotation = if (stereoOnly) next.rotation else null
-            val surround = if (stereoOnly) next.surround else null
-            val rate = inputAudioFormat.sampleRate
-            val bass = next.bass
-            val clarity = next.clarity
-            val protection = next.protection
-            // DSP below works in full-scale units (1.0 = PCM16 maximum).
-            // Converting on input keeps compressor thresholds and tanh drive
-            // meaningful at any signal level; writing back rounds and clamps.
-            val toUnit = 1f / 32768f
-            while (input.remaining() >= channels * Short.SIZE_BYTES) {
+        } else if (pendingProfile != null && requested !== pendingProfile) {
+            // The user changed the target mid-fade: keep descending toward the
+            // latest request, which activates once the ramp bottoms out.
+            pendingProfile = requested
+        }
+        if (active == null && pendingProfile == null && rampGain == 1f) {
+            // Steady bypass: nothing buffered, no transition in flight.
+            output.put(input)
+            output.flip()
+            return
+        }
+        // DSP below works in full-scale units (1.0 = PCM16 maximum).
+        // Converting on input keeps compressor thresholds and tanh drive
+        // meaningful at any signal level; writing back rounds and clamps.
+        val toUnit = 1f / 32768f
+        val frameBytes = channels * Short.SIZE_BYTES
+        while (input.remaining() >= frameBytes) {
+            // Runs of frames share one active profile; a pending activation
+            // swaps exactly on the frame where the presence bottoms out, so
+            // every run sees a single consistent profile.
+            val act = active
+            val bass = act?.bass
+            val clarity = act?.clarity
+            val protection = act?.protection
+            val rotation = if (stereoOnly) act?.rotation else null
+            val surround = if (stereoOnly) act?.surround else null
+            val mix = act?.mix ?: 1f
+            do {
                 var l = input.short * toUnit
                 var r = if (stereoOnly) input.short * toUnit else l
                 val dryL = l
                 val dryR = r
+                var processedL = l
+                var processedR = r
+                if (act != null) {
+                    if (bass != null) {
+                        processedL = processBass(processedL, chainLeft, bass)
+                        processedR = if (stereoOnly) processBass(processedR, chainRight, bass) else processedL
+                    }
 
-                if (bass != null) {
-                    l = processBass(l, chainLeft, bass)
-                    r = if (stereoOnly) processBass(r, chainRight, bass) else l
-                }
+                    val mid = (processedL + processedR) * 0.5f * act.midGain
+                    val side = (processedL - processedR) * (act.side * 0.5f)
+                    processedL = sample(mid + side, left, act)
+                    processedR = if (stereoOnly) sample(mid - side, right, act) else processedL
 
-                val mid = (l + r) * 0.5f * next.midGain
-                val side = (l - r) * (next.side * 0.5f)
-                var processedL = sample(mid + side, left, next)
-                var processedR = if (stereoOnly) sample(mid - side, right, next) else processedL
-
-                if (surround != null) {
-                    val centre = (processedL + processedR) * 0.5f
-                    val width = (processedL - processedR) * 0.5f
-                    // Same-polarity, low-passed side reflections at slightly
-                    // different left/right delays: stable envelopment without
-                    // cancelling centre vocals or producing comb filtering.
-                    sideLow += (width - sideLow) * sideCoefficient
-                    lfeStage1 += (centre - lfeStage1) * lfeCoefficient
-                    lfeStage2 += (lfeStage1 - lfeStage2) * lfeCoefficient
-                    val rearL = surroundLeft.write(sideLow * surround.rearGain, surroundOffsets[0])
-                    val rearR = surroundRight.write(sideLow * surround.rearGain, surroundOffsets[1])
-                    processedL += rearR + lfeStage2 * surround.lfeGain
-                    processedR += rearL + lfeStage2 * surround.lfeGain
-                }
-                next.dynamics?.let { config ->
-                    processedL = dynamicsLeft.process(processedL, config, rate)
-                    if (stereoOnly) processedR = dynamicsRight.process(processedR, config, rate)
-                }
-                if (next.loudness != null) {
-                    val level = max(abs(processedL), abs(processedR))
-                    loudnessEnvelope += loudnessCoeffLevel * (level - loudnessEnvelope)
-                    if (loudnessEnvelope > 1e-4f) {
-                        val desired = (loudnessTarget / loudnessEnvelope)
-                            .coerceIn(loudnessMinGain, loudnessMaxGain)
-                        loudnessGain += loudnessCoeffGain * (desired - loudnessGain)
+                    if (surround != null) {
+                        val centre = (processedL + processedR) * 0.5f
+                        val width = (processedL - processedR) * 0.5f
+                        // Same-polarity, low-passed side reflections at slightly
+                        // different left/right delays: stable envelopment without
+                        // cancelling centre vocals or producing comb filtering.
+                        sideLow += (width - sideLow) * sideCoefficient
+                        lfeStage1 += (centre - lfeStage1) * lfeCoefficient
+                        lfeStage2 += (lfeStage1 - lfeStage2) * lfeCoefficient
+                        val rearL = surroundLeft.write(sideLow * surround.rearGain, surroundOffsets[0])
+                        val rearR = surroundRight.write(sideLow * surround.rearGain, surroundOffsets[1])
+                        processedL += rearR + lfeStage2 * surround.lfeGain
+                        processedR += rearL + lfeStage2 * surround.lfeGain
+                    }
+                    act.dynamics?.let { config ->
+                        processedL = dynamicsLeft.process(processedL, config, rate)
+                        if (stereoOnly) processedR = dynamicsRight.process(processedR, config, rate)
+                    }
+                    if (act.loudness != null) {
+                        val level = max(abs(processedL), abs(processedR))
+                        loudnessEnvelope += loudnessCoeffLevel * (level - loudnessEnvelope)
+                        if (loudnessEnvelope > 1e-4f) {
+                            val desired = (loudnessTarget / loudnessEnvelope)
+                                .coerceIn(loudnessMinGain, loudnessMaxGain)
+                            loudnessGain += loudnessCoeffGain * (desired - loudnessGain)
+                        } else {
+                            loudnessGain += loudnessCoeffGain * (1f - loudnessGain)
+                        }
+                        processedL *= loudnessGain
+                        if (stereoOnly) processedR *= loudnessGain
+                    }
+                    if (clarity != null) {
+                        processedL = processClarity(processedL, chainLeft, clarity)
+                        if (stereoOnly) processedR = processClarity(processedR, chainRight, clarity)
+                    }
+                    act.texture?.let { config ->
+                        processedL = textureLeft.process(processedL, config)
+                        if (stereoOnly) processedR = textureRight.process(processedR, config)
+                    }
+                    if (convolutionActive) {
+                        processedL += convolverLeft.process(processedL) * convolutionWet
+                        if (stereoOnly) processedR += convolverRight.process(processedR) * convolutionWet
+                    }
+                    if (stereoOnly && hrtfState.active) {
+                        val binaural = hrtfState.process(processedL, processedR)
+                        processedL = binaural.first
+                        processedR = binaural.second
+                    }
+                    if (protection != null) {
+                        processedL = chainLeft.protectionShelf.process(processedL)
+                        if (stereoOnly) processedR = chainRight.protectionShelf.process(processedR)
+                        protectionDynamics?.let { config ->
+                            processedL = protectionLeft.process(processedL, config, rate)
+                            if (stereoOnly) processedR = protectionRight.process(processedR, config, rate)
+                        }
+                    }
+                    if (outputGain != 1f) {
+                        processedL *= outputGain
+                        if (stereoOnly) processedR *= outputGain
+                    }
+                    val blend = rampGain * mix
+                    processedL = dryL + (processedL - dryL) * blend
+                    processedR = if (stereoOnly) dryR + (processedR - dryR) * blend else processedL
+                    if (rotation == null) {
+                        output.putShort(shortOf(processedL, limiterCeiling))
+                        if (stereoOnly) output.putShort(shortOf(processedR, limiterCeiling))
                     } else {
-                        loudnessGain += loudnessCoeffGain * (1f - loudnessGain)
+                        val (gl, gr) = rotation.gains(phase)
+                        output.putShort(shortOf(processedL * gl, limiterCeiling))
+                        output.putShort(shortOf(processedR * gr, limiterCeiling))
+                        phase = (phase + phaseStep) % 1.0
                     }
-                    processedL *= loudnessGain
-                    if (stereoOnly) processedR *= loudnessGain
-                }
-                if (clarity != null) {
-                    processedL = processClarity(processedL, chainLeft, clarity)
-                    if (stereoOnly) processedR = processClarity(processedR, chainRight, clarity)
-                }
-                next.texture?.let { config ->
-                    processedL = textureLeft.process(processedL, config)
-                    if (stereoOnly) processedR = textureRight.process(processedR, config)
-                }
-                if (convolutionActive) {
-                    processedL += convolverLeft.process(processedL) * convolutionWet
-                    if (stereoOnly) processedR += convolverRight.process(processedR) * convolutionWet
-                }
-                if (stereoOnly && hrtfState.active) {
-                    val binaural = hrtfState.process(processedL, processedR)
-                    processedL = binaural.first
-                    processedR = binaural.second
-                }
-                if (protection != null) {
-                    processedL = chainLeft.protectionShelf.process(processedL)
-                    if (stereoOnly) processedR = chainRight.protectionShelf.process(processedR)
-                    protectionDynamics?.let { config ->
-                        processedL = protectionLeft.process(processedL, config, rate)
-                        if (stereoOnly) processedR = protectionRight.process(processedR, config, rate)
-                    }
-                }
-                if (outputGain != 1f) {
-                    processedL *= outputGain
-                    if (stereoOnly) processedR *= outputGain
-                }
-                if (next.mix < 1f) {
-                    processedL = dryL + (processedL - dryL) * next.mix
-                    if (stereoOnly) processedR = dryR + (processedR - dryR) * next.mix
-                }
-                if (rotation == null) {
-                    output.putShort(shortOf(processedL, limiterCeiling))
-                    if (stereoOnly) output.putShort(shortOf(processedR, limiterCeiling))
                 } else {
-                    val (gl, gr) = rotation.gains(phase)
-                    output.putShort(shortOf(processedL * gl, limiterCeiling))
-                    output.putShort(shortOf(processedR * gr, limiterCeiling))
-                    phase = (phase + phaseStep) % 1.0
+                    // Fade-out finished mid-block: the remaining frames are dry.
+                    output.putShort(shortOf(dryL, limiterCeiling))
+                    if (stereoOnly) output.putShort(shortOf(dryR, limiterCeiling))
                 }
                 cursor = (cursor + 1) % left.size
-            }
-            output.put(input)
+                advanceRamp(rate)
+            } while (input.remaining() >= frameBytes && active === act)
+            if (active === act) break
         }
+        output.put(input)
         output.flip()
     }
 
