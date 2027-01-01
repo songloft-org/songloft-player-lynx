@@ -16,6 +16,9 @@ class PluginSpatialProcessorTest {
         processor.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
         processor.flush()
         processor.profile = PluginSpatialProfile(1.5f, 0.4f, listOf(PluginSpatialProfile.Tap(1.0, -0.1f)))
+        // The presence ramp crossfades from dry over ~12 ms; drive it to full
+        // presence first so the assertions below see the steady-state matrix.
+        processor.queueInput(silence(700))
 
         val input = silence(49)
         input.putShort(0, 16000)
@@ -245,6 +248,9 @@ class PluginSpatialProcessorTest {
         processor.flush()
         val tube = PluginSpatialProfile.Texture(3f, 1f, 0f)
         processor.profile = PluginSpatialProfile(1f, 1f, emptyList(), null, null, tube)
+        // Fade the presence ramp in first; the assertions measure steady-state
+        // saturation, not the 12 ms crossfade from dry.
+        processor.queueInput(stereoFrames(700, 8192, 8192))
         // drive=3 lifts 0.25FS to ~0.64FS (tanh), still below clipping.
         processor.queueInput(stereoFrame(8192, 8192))
         val quiet = kotlin.math.abs(processor.output.order(ByteOrder.nativeOrder()).getShort(0).toInt())
@@ -616,6 +622,61 @@ class PluginSpatialProcessorTest {
         var tailPeak = 0
         for (i in 1100 until 4000) tailPeak = maxOf(tailPeak, kotlin.math.abs(samples[i]))
         assert(tailPeak > 5) { "mono convolution tail must be audible, got $tailPeak" }
+    }
+
+    @Test
+    fun effectSwitchAndDisableRampInsteadOfStepping() {
+        val processor = PluginSpatialProcessor()
+        processor.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        // One continuous sine split across feeds, so the sample-to-sample step
+        // metric sees no artificial phase restarts at buffer boundaries.
+        val stream = sineFrames(6000, 0.3f, 200f)
+        fun feed(fromFrame: Int, frames: Int): ShortArray {
+            stream.position(fromFrame * 4)
+            stream.limit((fromFrame + frames) * 4)
+            processor.queueInput(stream)
+            val out = processor.output.order(ByteOrder.nativeOrder())
+            val values = ArrayList<Int>(frames * 2)
+            while (out.hasRemaining()) values.add(out.short.toInt())
+            return ShortArray(values.size) { values[it].toShort() }
+        }
+
+        fun peakOf(vararg runs: ShortArray): Int =
+            runs.maxOf { run -> run.maxOf { kotlin.math.abs(it.toInt()) } }
+        fun maxStep(vararg runs: ShortArray): Int {
+            var previous = runs[0][0].toInt()
+            var worst = 0
+            for (run in runs) {
+                for (value in run) {
+                    worst = maxOf(worst, kotlin.math.abs(value.toInt() - previous))
+                    previous = value.toInt()
+                }
+            }
+            return worst
+        }
+
+        // The 200 Hz sine sits at the low-pass crossover (-3 dB), so +9 dB of
+        // band lands near 0.5FS (16214): a hard cut back to dry 0.3FS (9830)
+        // would still step ~6400 counts in one sample.
+        val bassPreset = PluginSpatialProfile(
+            side = 1f, dry = 1f, taps = emptyList(),
+            bass = PluginSpatialProfile.Bass(9f, 200f, 0.2f, 0f, true),
+        )
+        val enable = run { processor.profile = bassPreset; feed(0, 2000) }
+        // Switching to a structurally different preset must ramp through dry.
+        val hrtfPreset = PluginSpatialProfile(
+            side = 1f, dry = 1f, taps = emptyList(),
+            hrtf = PluginSpatialProfile.Hrtf(0.8f, 0f, 0f),
+        )
+        val switchOut = run { processor.profile = hrtfPreset; feed(2000, 2000) }
+        val disable = run { processor.profile = null; feed(4000, 2000) }
+
+        assert(peakOf(enable, switchOut, disable) > 12000) {
+            "the effect must actually engage, peak=${peakOf(enable, switchOut, disable)}"
+        }
+        val step = maxStep(enable, switchOut, disable)
+        assert(step < 3000) { "switch/disable must ramp instead of stepping, worst step=$step" }
     }
 
     private fun sineFrames(count: Int, amplitude: Float, freq: Float, rate: Int = 48000): ByteBuffer {
