@@ -59,3 +59,7 @@
   background-color: var(--separator);
   margin: var(--space-2) var(--space-4);
 }
+
+.folder-content__folders {
+  width: 100%;
+}

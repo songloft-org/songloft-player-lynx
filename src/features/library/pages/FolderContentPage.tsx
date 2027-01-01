@@ -129,35 +129,40 @@ export function FolderContentPage() {
 
   const folderSection = folders.length > 0
     ? (
-      <view className={viewMode === 'list' ? 'library__facet-list' : 'library__grid'}>
-        {folders.map((folder: FolderInfo) =>
-          viewMode === 'list'
-            ? (
-              <MediaListItem
-                key={folder.path}
-                name={folder.name || t('common.unknown')}
-                subtitle={t(
-                  folder.songCount === 1 ? 'common.songCountOne' : 'common.songCountOther',
-                  { count: folder.songCount },
-                )}
-                onTap={() => onTapSubfolder(folder)}
-                onPlayAll={() => { void onPlayAllFolder(folder) }}
-              />
-            )
-            : (
-              <FolderCard
-                key={folder.path}
-                folder={folder}
-                onPlayAll={onPlayAllFolder}
-                onTap={onTapSubfolder}
-              />
-            ))}
+      <view className='folder-content__folders'>
+        <view className={viewMode === 'list' ? 'library__facet-list' : 'library__grid'}>
+          {folders.map((folder: FolderInfo) =>
+            viewMode === 'list'
+              ? (
+                <MediaListItem
+                  key={folder.path}
+                  name={folder.name || t('common.unknown')}
+                  subtitle={t(
+                    folder.songCount === 1 ? 'common.songCountOne' : 'common.songCountOther',
+                    { count: folder.songCount },
+                  )}
+                  onTap={() => onTapSubfolder(folder)}
+                  onPlayAll={() => { void onPlayAllFolder(folder) }}
+                />
+              )
+              : (
+                <FolderCard
+                  key={folder.path}
+                  folder={folder}
+                  onPlayAll={onPlayAllFolder}
+                  onTap={onTapSubfolder}
+                />
+              ))}
+        </view>
       </view>
     )
     : null
 
   const songSection = songs.length > 0
     ? (
+      // VirtualList must own the page scroll: `<list>` nested inside a
+      // scroll-view collapses to zero height (no definite parent size), which
+      // hid all song rows. The folder grid rides along as the list header.
       <VirtualList<Song>
         scrollIndicator
         className='category-songs__list'
@@ -166,6 +171,14 @@ export function FolderContentPage() {
         renderItem={(song, index) => (
           <SongListRow song={song} index={index} onTap={onTapSong} />
         )}
+        header={folders.length > 0
+          ? (
+            <view>
+              {folderSection}
+              <view className='folder-content__divider' />
+            </view>
+          )
+          : undefined}
         footer={<view className='category-songs__nav-inset' />}
       />
     )
@@ -184,10 +197,9 @@ export function FolderContentPage() {
               : (
                 <scroll-view className='folder-content__scroll' scroll-y>
                   {folderSection}
-                  {folders.length > 0 && songs.length > 0
-                    ? <view className='folder-content__divider' />
-                    : null}
-                  {songSection}
+                  {/* Folder-only pages keep the plain scroller; the tail inset
+                      keeps the last rows clear of the mini player + tab bar. */}
+                  <view className='category-songs__nav-inset' />
                 </scroll-view>
               )}
       </view>
