@@ -318,7 +318,11 @@ final class AudioEqualizer {
     private var textureRight = TextureState()
     private var surroundLeft = DelayLine(1)
     private var surroundRight = DelayLine(1)
-    private var lfe: Float = 0
+    private var sideLow: Float = 0
+    private var lfeStage1: Float = 0
+    private var lfeStage2: Float = 0
+    private var sideCoefficient: Float = 0
+    private var lfeCoefficient: Float = 0
 
     func prepare(_ format: AudioStreamBasicDescription, maxFrames: CMItemCount) {
       unprepare()
@@ -413,7 +417,11 @@ final class AudioEqualizer {
       let size = max(1, Int(rate / 4))
       surroundLeft = DelayLine(size)
       surroundRight = DelayLine(size)
-      lfe = 0
+      sideLow = 0
+      lfeStage1 = 0
+      lfeStage2 = 0
+      sideCoefficient = Float(1 - exp(-2 * Double.pi * 3500 / rate))
+      lfeCoefficient = Float(1 - exp(-2 * Double.pi * 180 / rate))
     }
 
     func resetHistory() {
@@ -498,12 +506,17 @@ final class AudioEqualizer {
         if let surround {
           let centre = (outL + outR) * 0.5
           let width = (outL - outR) * 0.5
-          lfe += (centre - lfe) * 0.06
-          let rearL = surroundLeft.write(width * surround.rearGain, delayMs: surround.delayMs, rate: rate)
-          let rearR = surroundRight.write(-width * surround.rearGain,
-                                          delayMs: surround.delayMs * 1.27, rate: rate)
-          outL += rearR + lfe * surround.lfeGain
-          outR += rearL + lfe * surround.lfeGain
+          // Same-polarity, low-passed side reflections inside the Haas fusion
+          // window plus a two-pole low-passed centre LFE: envelopment without
+          // cancelling centre vocals.
+          sideLow += (width - sideLow) * sideCoefficient
+          lfeStage1 += (centre - lfeStage1) * lfeCoefficient
+          lfeStage2 += (lfeStage1 - lfeStage2) * lfeCoefficient
+          let rearL = surroundLeft.write(sideLow * surround.rearGain, delayMs: surround.delayMs, rate: rate)
+          let rearR = surroundRight.write(sideLow * surround.rearGain,
+                                          delayMs: surround.delayMs * 1.19, rate: rate)
+          outL += rearR + lfeStage2 * surround.lfeGain
+          outR += rearL + lfeStage2 * surround.lfeGain
         }
         if let dynamics = config.dynamics {
           outL = dynamicsLeft.process(outL, dynamics, sampleRate: rate)

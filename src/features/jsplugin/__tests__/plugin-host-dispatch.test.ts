@@ -177,8 +177,8 @@ test('spatial presets use the same session as EQ and a failed update preserves t
     expect(await ownedCall('applyAudioEffects', { playbackId, effects })).toEqual({ ok: true, data: effects })
     const profile = JSON.parse(write.mock.calls[0][0])
     expect(profile.gains).toHaveLength(10)
-    expect(profile.spatial.taps).toHaveLength(48)
-    expect(profile.spatial.side).toBe(1.5)
+    expect(profile.spatial.taps).toHaveLength(12)
+    expect(profile.spatial.side).toBe(1.25)
     expect(await ownedCall('applyAudioEffects', { playbackId, effects: { reverb: { preset: 'invalid' } } }))
       .toMatchObject({ ok: false })
     write.mockImplementationOnce((_, reply) => reply(false))
@@ -191,6 +191,174 @@ test('spatial presets use the same session as EQ and a failed update preserves t
     expect(write).toHaveBeenCalledTimes(2)
     expect(await ownedCall('clearAudioEffects', { playbackId })).toEqual({ ok: true, data: null })
     expect(write.mock.calls.at(-1)?.[0]).toBe('')
+  } finally {
+    usePlayerStore.getState().clearPlaylist()
+    vi.unstubAllGlobals()
+  }
+})
+
+test('numeric tuning and the bass/clarity/protection/output modules reach the native profile', async () => {
+  let mask = 1 | 8 | 2 | 4 | 16 | 32 | 64 | 128 | 256 | 512 | 1024 | 2048 | 4096
+  const write = vi.fn((_: string, reply: (ok: boolean) => void) => reply(true))
+  vi.stubGlobal('NativeModules', { SongloftAudio: {
+    getPluginAudioEffects: (reply: (value: number) => void) => reply(mask),
+    setPluginAudioEffects: write,
+  } })
+  const ownedCall = (method: string, params?: Record<string, unknown>) =>
+    handlePluginHostCall({ ns: 'player', method, params }, {
+      ...ctx, pluginEntryPath: 'numeric', isPluginActive: () => true,
+    })
+  try {
+    await ownedCall('setQueue', { ids: [1] })
+    const { data } = await ownedCall('getAudioEffects')
+    expect(data).toMatchObject({
+      supported: {
+        reverb: { presets: ['room', 'hall'], numeric: true },
+        bass: { gainDb: [0, 12], preventClip: true },
+        clarity: { amountDb: [0, 8], airDb: [0, 6], deEss: [0, 1] },
+        protection: { strength: [0, 1] },
+        output: { gainDb: [-12, 12], limiterThresholdDb: [-12, 0] },
+      },
+    })
+    const { playbackId } = data as { playbackId: string }
+    const effects = {
+      equalizer: { preset: 'pop' },
+      stereoWidth: { width: 1.3, focus: 0.4 },
+      dynamics: {
+        thresholdDb: -20, ratio: 3, attackMs: 10, releaseMs: 180,
+        makeupDb: 1, kneeDb: 6, autoMakeup: true,
+      },
+      bass: { gainDb: 6, crossoverHz: 110, harmonic: 0.4, speakerSize: 0.6, preventClip: true },
+      clarity: { amountDb: 3, airDb: 2, deEss: 0.5 },
+      protection: { strength: 0.4 },
+      output: { gainDb: 1, limiterThresholdDb: -2 },
+    }
+    expect(await ownedCall('applyAudioEffects', { playbackId, effects })).toEqual({ ok: true, data: effects })
+    const profile = JSON.parse(write.mock.calls[0][0])
+    expect(profile.spatial.side).toBe(1.3)
+    expect(profile.spatial.midGain).toBeCloseTo(1 + 0.35 * 0.4)
+    expect(profile.spatial.dynamics).toMatchObject({ kneeDb: 6, autoMakeup: true })
+    expect(profile.spatial.bass).toEqual(effects.bass)
+    expect(profile.spatial.clarity).toEqual(effects.clarity)
+    expect(profile.spatial.protection).toEqual(effects.protection)
+    expect(profile.spatial.output).toEqual(effects.output)
+
+    expect(await ownedCall('applyAudioEffects', {
+      playbackId, effects: { bass: { ...effects.bass, gainDb: 99 } },
+    })).toMatchObject({ ok: false })
+    // A host without the numeric-tuning bit must reject numeric overrides.
+    mask &= ~4096
+    expect(await ownedCall('applyAudioEffects', {
+      playbackId, effects: { stereoWidth: { width: 1.3 } },
+    })).toMatchObject({ ok: false })
+    mask = 0
+    expect(await ownedCall('applyAudioEffects', {
+      playbackId, effects: { bass: effects.bass },
+    })).toMatchObject({ ok: false })
+  } finally {
+    usePlayerStore.getState().clearPlaylist()
+    vi.unstubAllGlobals()
+  }
+})
+
+test('loudness levelling and the global mix bit gate their profile fields', async () => {
+  let mask = 1 | 8 | 2 | 4 | 16 | 32 | 64 | 128 | 256 | 512 | 1024 | 2048 | 4096 | 8192 | 16384 | 32768 | 65536
+  const write = vi.fn((_: string, reply: (ok: boolean) => void) => reply(true))
+  vi.stubGlobal('NativeModules', { SongloftAudio: {
+    getPluginAudioEffects: (reply: (value: number) => void) => reply(mask),
+    setPluginAudioEffects: write,
+  } })
+  const ownedCall = (method: string, params?: Record<string, unknown>) =>
+    handlePluginHostCall({ ns: 'player', method, params }, {
+      ...ctx, pluginEntryPath: 'loudness-mix', isPluginActive: () => true,
+    })
+  try {
+    await ownedCall('setQueue', { ids: [1] })
+    const { data } = await ownedCall('getAudioEffects')
+    expect(data).toMatchObject({
+      supported: {
+        loudness: { targetDb: [-30, -12], rangeDb: [0, 12], speed: [0, 1] },
+        mix: { min: 0, max: 1, default: 1 },
+      },
+    })
+    const { playbackId } = data as { playbackId: string }
+    const effects = {
+      loudness: { targetDb: -20, rangeDb: 8, speed: 0.5 },
+      mix: 0.6,
+    }
+    expect(await ownedCall('applyAudioEffects', { playbackId, effects })).toEqual({ ok: true, data: effects })
+    const profile = JSON.parse(write.mock.calls[0][0])
+    expect(profile.spatial.loudness).toEqual(effects.loudness)
+    expect(profile.spatial.mix).toBe(0.6)
+
+    // Invalid values are rejected before reaching native.
+    expect(await ownedCall('applyAudioEffects', {
+      playbackId, effects: { mix: 1.5 },
+    })).toMatchObject({ ok: false })
+    expect(await ownedCall('applyAudioEffects', {
+      playbackId, effects: { loudness: { targetDb: -50, rangeDb: 6, speed: 0.5 } },
+    })).toMatchObject({ ok: false })
+
+    // Dropping the capability bits makes the host refuse them again.
+    mask &= ~65536
+    expect(await ownedCall('applyAudioEffects', {
+      playbackId, effects: { mix: 0.6 },
+    })).toMatchObject({ ok: false })
+    mask &= ~32768
+    expect(await ownedCall('applyAudioEffects', {
+      playbackId, effects: { loudness: effects.loudness },
+    })).toMatchObject({ ok: false })
+  } finally {
+    usePlayerStore.getState().clearPlaylist()
+    vi.unstubAllGlobals()
+  }
+})
+
+test('convolution reverb and HRTF capability bits gate their profile fields', async () => {
+  let mask = 1 | 8 | 2 | 4 | 16 | 32 | 64 | 128 | 256 | 512 | 1024 | 2048 | 4096 | 8192 | 16384
+  const write = vi.fn((_: string, reply: (ok: boolean) => void) => reply(true))
+  vi.stubGlobal('NativeModules', { SongloftAudio: {
+    getPluginAudioEffects: (reply: (value: number) => void) => reply(mask),
+    setPluginAudioEffects: write,
+  } })
+  const ownedCall = (method: string, params?: Record<string, unknown>) =>
+    handlePluginHostCall({ ns: 'player', method, params }, {
+      ...ctx, pluginEntryPath: 'conv-hrtf', isPluginActive: () => true,
+    })
+  try {
+    await ownedCall('setQueue', { ids: [1] })
+    const { data } = await ownedCall('getAudioEffects')
+    expect(data).toMatchObject({
+      supported: {
+        reverb: { presets: ['room', 'hall'], numeric: true, ir: true },
+        hrtf: { strength: [0, 1], azimuthDeg: [-90, 90], elevationDeg: [-45, 45] },
+      },
+    })
+    const { playbackId } = data as { playbackId: string }
+    const effects = {
+      reverb: { size: 0.6, level: 0.5, decay: 1.8, damping: 0.45, preDelayMs: 15 },
+      hrtf: { strength: 0.5, azimuthDeg: 10, elevationDeg: 5 },
+    }
+    expect(await ownedCall('applyAudioEffects', { playbackId, effects })).toEqual({ ok: true, data: effects })
+    const profile = JSON.parse(write.mock.calls[0][0])
+    expect(profile.spatial.taps).toHaveLength(0)
+    expect(profile.spatial.convolution).toMatchObject({ decaySec: 1.8, damping: 0.45, preDelayMs: 15 })
+    expect(profile.spatial.convolution.wetGain).toBeGreaterThan(0)
+    expect(profile.spatial.hrtf).toEqual(effects.hrtf)
+
+    // Plain numeric reverb still works without the IR bit.
+    mask &= ~8192
+    expect(await ownedCall('applyAudioEffects', {
+      playbackId, effects: { reverb: { size: 0.4, level: 0.5 } },
+    })).toMatchObject({ ok: true })
+    // Convolution fields must be rejected when the host has no IR bit.
+    expect(await ownedCall('applyAudioEffects', {
+      playbackId, effects: { reverb: effects.reverb },
+    })).toMatchObject({ ok: false })
+    mask = 0
+    expect(await ownedCall('applyAudioEffects', {
+      playbackId, effects: { hrtf: effects.hrtf },
+    })).toMatchObject({ ok: false })
   } finally {
     usePlayerStore.getState().clearPlaylist()
     vi.unstubAllGlobals()
@@ -267,7 +435,7 @@ test('an inactive plugin cannot borrow the host playback', async () => {
   }
 })
 
-test('spatial effects reserve headroom for the EQ that stays active', async () => {
+test('spatial effects keep loudness with the EQ that stays active', async () => {
   const write = vi.fn((_: string, reply: (ok: boolean) => void) => reply(true))
   vi.stubGlobal('NativeModules', { SongloftAudio: {
     getPluginAudioEffects: (reply: (mask: number) => void) => reply(7),
@@ -290,7 +458,9 @@ test('spatial effects reserve headroom for the EQ that stays active', async () =
     useEqStore.setState({ enabled: false })
     const withoutEQ = await apply(spatial)
     const bassEQ = await apply({ ...spatial, equalizer: { preset: 'bassBoost' } })
-    expect(bassEQ.spatial.dry).toBeLessThan(withoutEQ.spatial.dry * 0.6)
+    // Headroom follows the EQ's actual composite loudness, not the sum of all
+    // positive bands, so a bass boost no longer collapses the dry signal.
+    expect(bassEQ.spatial.dry).toBeGreaterThan(withoutEQ.spatial.dry * 0.9)
     useEqStore.setState({ enabled: true, bands: bassEQ.gains })
     expect(await apply(spatial)).toMatchObject({ gains: null, spatial: bassEQ.spatial })
     expect(await apply({ ...spatial, equalizer: { preset: 'flat' } }))
@@ -700,7 +870,7 @@ test('plugin can apply dynamics, texture and virtual surround as one native prof
     const profile = JSON.parse(write.mock.calls[0][0])
     expect(profile.spatial.dynamics).toMatchObject({ thresholdDb: -18, ratio: 4 })
     expect(profile.spatial.texture).toMatchObject({ drive: 1.1, noise: 0.012 })
-    expect(profile.spatial.surround).toMatchObject({ delayMs: 23, rearGain: 0.32 })
+    expect(profile.spatial.surround).toMatchObject({ delayMs: 12, rearGain: 0.18 })
 
     for (const bad of [
       { dynamics: { preset: 'extreme' } },
