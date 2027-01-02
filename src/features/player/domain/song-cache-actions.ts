@@ -1,11 +1,13 @@
 import type { Song } from '../../../models/song.js'
 import {
   downloadSong,
+  getCacheInfo,
   getSongCacheSize,
   removeCachedSong,
   SONG_CACHE_LIMIT_ERROR,
 } from '../data/song-cache.js'
-import { readLocalCacheMaxSize } from '../data/song-cache-prefs.js'
+import { readLocalCacheMaxSize, countLimitReached } from '../data/song-cache-prefs.js'
+import { addCachedSongId, readCachedSongIds, removeCachedSongId } from '../data/song-cache-count.js'
 import { currentCacheVariant, songCacheExtOf, songUrl, usePlayerStore } from '../store/player-store.js'
 import { cacheIndexedSong, createCacheTaskId, indexedSongCacheAvailable } from '../data/indexed-song-cache.js'
 import { captureCacheContext, currentCacheNamespace, removeCurrentIndexedSong, trackCacheDownload } from '../data/cache-context.js'
@@ -44,9 +46,12 @@ export async function cacheSongToDevice(song: Song): Promise<SongCacheOutcome> {
   const ext = songCacheExtOf(song)
   const maxSize = await readLocalCacheMaxSize()
   try {
+    const info = await getCacheInfo(song.id)
+    if (await countLimitReached(info.cached)) return 'limit'
     const currentSize = await getSongCacheSize()
     if (currentSize >= maxSize) return 'limit'
     await downloadSong(song.id, url, ext, maxSize)
+    await addCachedSongId(song.id)
     return 'cached'
   } catch (e) {
     return e instanceof Error && e.message === SONG_CACHE_LIMIT_ERROR ? 'limit' : 'failed'
@@ -62,14 +67,38 @@ async function cacheIndexedSongToDevice(source: Song): Promise<SongCacheOutcome>
     const platform = getPlatformTarget()
     const taskId = createCacheTaskId()
     const maxBytes = await readLocalCacheMaxSize()
+    // 已缓存的歌重复缓存不应被首数上限挡住：native 路径传 info.cached，
+    // indexed 路径这里从 id 集合读真实状态，避免满额时误报 limit。
+    const alreadyCached = (await readCachedSongIds()).has(source.id)
+    if (await countLimitReached(alreadyCached)) return 'limit'
     const tracks = variant.track !== null ? await getSongsApi().getTracks(song.id) : undefined
     if (currentCacheNamespace() !== captured.namespace) throw new Error('cancelled')
     const request = freezeCacheDownload({ scope: captured.scope,
       context: { ...captured.context, accessToken: getCachedAccessToken() ?? '' }, song, variant, platform, tracks, taskId, maxBytes })
     const detach = trackCacheDownload(taskId, captured.namespace)
     try { await cacheIndexedSong(request) } finally { detach() }
+    await addCachedSongId(song.id)
     return 'cached'
   } catch (error) { return error instanceof Error && error.message === SONG_CACHE_LIMIT_ERROR ? 'limit' : 'failed' }
+}
+
+/**
+ * 把一个曲库目录下的歌批量缓存到本机。返回 { cached, skipped, failed }。
+ * 到容量/首数上限的歌计入 skipped，不中断后续（后续也可能因体积差异成功）。
+ */
+export async function cacheSongsToDevice(
+  songs: Song[],
+): Promise<{ cached: number; skipped: number; failed: number }> {
+  let cached = 0
+  let skipped = 0
+  let failed = 0
+  for (const song of songs) {
+    const outcome = await cacheSongToDevice(song)
+    if (outcome === 'cached') cached++
+    else if (outcome === 'limit') skipped++
+    else failed++
+  }
+  return { cached, skipped, failed }
 }
 
 /** Remove `song` from the device cache. */
@@ -77,6 +106,7 @@ export async function removeSongCache(song: Song): Promise<'removed' | 'failed'>
   try {
     if (indexedSongCacheAvailable()) await removeCurrentIndexedSong(song, currentCacheVariant(song))
     else await removeCachedSong(song.id)
+    await removeCachedSongId(song.id)
     return 'removed'
   } catch {
     return 'failed'

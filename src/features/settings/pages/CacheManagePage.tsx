@@ -9,7 +9,7 @@ import { Icon, ICON_COLORS } from '../../../shared/ui/Icon.js'
 import { getPlatformCapabilities } from '../../../native/platform-capabilities.js'
 import { toast } from '../../../shared/ui/toast-store.js'
 import { getSongCacheSize, clearSongCache } from '../../player/data/song-cache.js'
-import { readLocalCacheMaxSize, writeLocalCacheMaxSize } from '../../player/data/song-cache-prefs.js'
+import { readLocalCacheMaxSize, writeLocalCacheMaxSize, readLocalCacheMaxSongs, writeLocalCacheMaxSongs } from '../../player/data/song-cache-prefs.js'
 import { subscribePreferencesApplied } from '../../../core/storage/user-preference-events.js'
 import { useCacheConfigQuery, useCacheStatsQuery } from '../data/cache-query.js'
 import {
@@ -73,6 +73,12 @@ const DEVICE_CACHE_SIZE_OPTIONS: SizeLimitOption[] = [
 
 /** Index of the 1 GB notch — `DEFAULT_LOCAL_CACHE_MAX_SIZE`'s slot. */
 const DEVICE_MAX_SIZE_FALLBACK_INDEX = 2
+
+/** On-device cache song-count notches (0 = unlimited), in SizeLimitSlider shape. */
+const DEVICE_CACHE_SONG_OPTIONS: SizeLimitOption[] = [0, 20, 50, 100, 200, 500].map((n) => ({
+  bytes: n,
+  label: n === 0 ? '∞' : String(n),
+}))
 
 /**
  * Cache management sub-page (`/settings/cache`, inside the shell). Sections:
@@ -177,12 +183,16 @@ export function CacheManagePage() {
   const songCacheCapable = getPlatformCapabilities().songCache
   const [deviceCacheSize, setDeviceCacheSize] = useState<number | null>(null)
   const [deviceMaxSize, setDeviceMaxSize] = useState<number | null>(null)
+  const [deviceMaxSongs, setDeviceMaxSongs] = useState<number | null>(null)
 
   useEffect(() => {
     if (!songCacheCapable) return
     let alive = true
     void getSongCacheSize().then((s) => { if (alive) setDeviceCacheSize(s) })
-    const reload = () => { void readLocalCacheMaxSize().then((m) => { if (alive) setDeviceMaxSize(m) }) }
+    const reload = () => {
+      void readLocalCacheMaxSize().then((m) => { if (alive) setDeviceMaxSize(m) })
+      void readLocalCacheMaxSongs().then((n) => { if (alive) setDeviceMaxSongs(n) })
+    }
     reload()
     const stop = subscribePreferencesApplied(reload)
     return () => { alive = false; stop() }
@@ -207,6 +217,11 @@ export function CacheManagePage() {
   const onSelectDeviceMaxSize = (bytes: number) => {
     setDeviceMaxSize(bytes)
     void writeLocalCacheMaxSize(bytes)
+  }
+
+  const onSelectDeviceMaxSongs = (count: number) => {
+    setDeviceMaxSongs(count)
+    void writeLocalCacheMaxSongs(count)
   }
 
   // ── Directory validation result ────────────────────────────────────────────
@@ -336,6 +351,17 @@ export function CacheManagePage() {
                   : DEVICE_MAX_SIZE_FALLBACK_INDEX}
                 onCommit={onSelectDeviceMaxSize}
                 testId='device-max-size'
+              />
+            </view>
+            <view className='cache-manage__field'>
+              <SizeLimitSlider
+                label={t('cacheManage.deviceMaxSongs')}
+                options={DEVICE_CACHE_SONG_OPTIONS}
+                selectedIndex={deviceMaxSongs != null
+                  ? Math.max(0, DEVICE_CACHE_SONG_OPTIONS.findIndex((o) => o.bytes === deviceMaxSongs))
+                  : 0}
+                onCommit={onSelectDeviceMaxSongs}
+                testId='device-max-songs'
               />
             </view>
             <SettingsRow

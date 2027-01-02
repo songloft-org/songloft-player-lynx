@@ -12,8 +12,13 @@ import { cacheSongToDevice, removeSongCache } from '../domain/song-cache-actions
 const mocks = vi.hoisted(() => ({
   downloadSong: vi.fn(),
   getSongCacheSize: vi.fn(),
+  getCacheInfo: vi.fn(),
   removeCachedSong: vi.fn(),
   readLocalCacheMaxSize: vi.fn(),
+  countLimitReached: vi.fn(),
+  addCachedSongId: vi.fn(),
+  removeCachedSongId: vi.fn(),
+  readCachedSongIds: vi.fn(),
   songUrl: vi.fn(),
   songCacheExtOf: vi.fn(),
   player: { currentSong: null as Song | null, audioTrack: null as number | null, isAudioTrackSwitching: false },
@@ -22,11 +27,18 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../data/song-cache.js', () => ({
   downloadSong: mocks.downloadSong,
   getSongCacheSize: mocks.getSongCacheSize,
+  getCacheInfo: mocks.getCacheInfo,
   removeCachedSong: mocks.removeCachedSong,
   SONG_CACHE_LIMIT_ERROR: 'limit_exceeded',
 }))
 vi.mock('../data/song-cache-prefs.js', () => ({
   readLocalCacheMaxSize: mocks.readLocalCacheMaxSize,
+  countLimitReached: mocks.countLimitReached,
+}))
+vi.mock('../data/song-cache-count.js', () => ({
+  addCachedSongId: mocks.addCachedSongId,
+  removeCachedSongId: mocks.removeCachedSongId,
+  readCachedSongIds: mocks.readCachedSongIds,
 }))
 vi.mock('../store/player-store.js', () => ({
   songUrl: mocks.songUrl,
@@ -41,6 +53,11 @@ beforeEach(() => {
   mocks.player = { currentSong: null, audioTrack: null, isAudioTrackSwitching: false }
   mocks.readLocalCacheMaxSize.mockResolvedValue(1000)
   mocks.getSongCacheSize.mockResolvedValue(0)
+  mocks.getCacheInfo.mockResolvedValue({ cached: false })
+  mocks.countLimitReached.mockResolvedValue(false)
+  mocks.addCachedSongId.mockResolvedValue(undefined)
+  mocks.removeCachedSongId.mockResolvedValue(undefined)
+  mocks.readCachedSongIds.mockResolvedValue(new Set())
   mocks.songUrl.mockReturnValue('http://x/play')
   mocks.songCacheExtOf.mockReturnValue('mp3')
   mocks.downloadSong.mockResolvedValue(undefined)
